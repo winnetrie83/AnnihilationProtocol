@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.7 – Additional large team-color body variants
+- Add team-color variants of `tankBody_huge_outline.png` for all 14 color folders.
+- Add team-color variants of `tankBody_darkLarge_outline.png` for all 14 color folders.
+- Keep the current asset folder structure (`colors`, `neutral`, `tiles`, `map_objects`) and existing load paths unchanged.
+- Update version strings and README.
+
+## 0.2.6 – Asset organization
+- Sort Retina tank bodies, gun barrels and bullets by team color; separate neutral sprites, terrain tiles and map objects.
+- Retain outline-only tank parts and all existing generated team colors; update texture paths without changing gameplay or map IDs.
+- Replace the Remastered asset pack folder; other packs unchanged.
+
+## 0.2.5 – Team colors
+- Add 14 outline PNG color variants for the medium and heavy bodies and three barrel styles, preserving alpha and dimensions.
+- F4 cycles the local team-color preview without resetting gameplay; F3 changes tank type independently.
+- Separate team color from tank type using a one-byte enum. Future multiplayer host assigns team colors; no individual color selection menu.
+- Original assets and map format remain unchanged. Only new assets are included in the update ZIP.
+
 ## 0.2.4 – Native object proportions
 - Preserve original Retina PNG proportions and relative sizes using a shared 0.5 base scale.
 - Match rectangular collision, selection, spawn clearance and ghost bounds to object dimensions and quarter-turn rotation.

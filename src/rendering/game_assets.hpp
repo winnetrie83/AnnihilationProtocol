@@ -3,6 +3,7 @@
 #pragma once
 #include "raylib.h"
 #include "map_catalog.hpp"
+#include "team_color.hpp"
 #include <array>
 #include <filesystem>
 #include <string>
@@ -19,7 +20,8 @@ public:
     GameAssets& operator=(const GameAssets&) = delete;
     std::array<Texture2D,Battlefield::terrainCatalog.size()> terrain{};
     std::array<Texture2D,Battlefield::objectCatalog.size()> objects{};
-    std::array<Texture2D,2> bodies{}, barrels{};
+    std::array<std::array<Texture2D, Vehicles::teamColorNames.size()>,2> bodies{};
+    std::array<Texture2D, Vehicles::teamColorNames.size()> barrels{};
     Texture2D bullet{};
     const std::filesystem::path& root() const { return assetRoot; }
 private:

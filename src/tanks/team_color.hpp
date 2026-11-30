@@ -1,0 +1,13 @@
+// Vereiste 13: 13. correct protections (for header files)
+#pragma once
+#include <array>
+#include <cstdint>
+namespace Vehicles {
+// Vereiste 37: 37. 2 useful unsigned chars or other better usage of memory efficient type
+// Een kleur-ID gebruikt één byte; later bepaalt het team welke kleur wordt gebruikt.
+enum class TeamColor : std::uint8_t { Blue, Red, Green, Dark, Sand, Orange, Yellow, Purple, Cyan, Pink, White, Olive, Brown, Black };
+inline constexpr std::array<const char*,14> teamColorNames{{"blue","red","green","dark","sand","orange","yellow","purple","cyan","pink","white","olive","brown","black"}};
+inline TeamColor nextTeamColor(TeamColor color) {
+    return static_cast<TeamColor>((static_cast<unsigned>(color)+1)%teamColorNames.size());
+}
+}

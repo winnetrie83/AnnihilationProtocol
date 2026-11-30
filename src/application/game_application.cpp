@@ -21,12 +21,13 @@ struct SoundResource {
     ~SoundResource() { if (value.frameCount) UnloadSound(value); }
 };
 Vector2 toVector2(Vec position) { return {position.x,position.y}; }
-void drawHud(const Battlefield::World& world, int sw, int sh, bool playtest) {
+void drawHud(const Battlefield::World& world, int sw, int sh, bool playtest, Vehicles::TeamColor teamColor) {
     DrawRectangle(0,0,sw,48,Fade(BLACK,.8f));
     DrawText(TextFormat("%s / %s",playtest ? "MAP PLAYTEST" : "TRAINING RANGE",world.player().stats().name),14,12,22,RAYWHITE);
+    DrawText(TextFormat("Team: %s (F4)",Vehicles::teamColorNames.at(static_cast<std::size_t>(teamColor))),14,34,12,RAYWHITE);
     DrawText(TextFormat("Shots: %u",world.shotCount()),sw-150,15,18,RAYWHITE);
     DrawRectangle(0,sh-32,sw,32,Fade(BLACK,.8f));
-    DrawText("W/S Drive  A/D Turn  Mouse Aim/Fire  Wheel Zoom  G Grid  F2 Reset  F3 Tank  ESC Pause",10,sh-24,14,RAYWHITE);
+    DrawText("W/S Drive  A/D Turn  Mouse Aim/Fire  Wheel Zoom  G Grid  F2 Reset  F3 Tank  F4 Team test  ESC Pause",10,sh-24,14,RAYWHITE);
 }
 Vehicles::Input readInput(Camera2D camera, Vec position) {
     Vector2 mouse=GetScreenToWorld2D(GetMousePosition(),camera);
@@ -41,6 +42,8 @@ int GameApplication::run() {
     Battlefield::World world;
     MapEditor::Editor editor;
     bool playtest = false;
+    // Local preview only; future multiplayer host assigns team colors.
+    auto teamColor=Vehicles::TeamColor::Blue;
     enum class Screen { Menu, Game, Settings, Planned, Editor };
     Screen screen=Screen::Menu;
     std::string planned;
@@ -64,6 +67,7 @@ int GameApplication::run() {
         }
         if (screen==Screen::Game) {
             if (IsKeyPressed(KEY_G)) grid=!grid;
+            if (!paused && IsKeyPressed(KEY_F4)) teamColor=Vehicles::nextTeamColor(teamColor);
             if (IsKeyPressed(KEY_F2)) { world.resetTank(); accumulator=0; }
             if (IsKeyPressed(KEY_F3)) {
                 using Vehicles::TankType;
@@ -102,8 +106,8 @@ int GameApplication::run() {
         case Screen::Game:
             camera.target=toVector2(world.player().position());
             camera.offset={sw*.5f,sh*.5f}; camera.zoom=zoom;
-            Rendering::drawWorld(world,assets,camera,grid);
-            drawHud(world,sw,sh,playtest);
+            Rendering::drawWorld(world,assets,camera,grid,teamColor);
+            drawHud(world,sw,sh,playtest,teamColor);
             if (paused && UI::pauseMenu(sw,sh,paused,playtest)) screen=playtest ? Screen::Editor : Screen::Menu;
             break;
         case Screen::Editor:
@@ -131,7 +135,7 @@ int GameApplication::run() {
 // Een fout bij het laden van assets wordt gelogd; daarna sluiten audio en venster.
 int GameApplication::execute() {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE|FLAG_VSYNC_HINT);
-    InitWindow(1280,800,"Annihilation Protocol v0.2.4");
+    InitWindow(1280,800,"Annihilation Protocol v0.2.6");
     SetWindowMinSize(800,600);
     SetExitKey(KEY_NULL);
     SetTargetFPS(60);

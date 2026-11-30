@@ -14,8 +14,6 @@ enum class TankType : std::uint8_t { Medium, Heavy };
 struct TankStats {
     float speed, turnSpeed, collisionRadius, fireInterval, projectileSpeed;
     float spriteScale, barrelPivotY, muzzleDistance;
-    const char* bodySprite;
-    const char* barrelSprite;
     const char* name;
 };
 // Vereiste 7: 7. useful and correct base class

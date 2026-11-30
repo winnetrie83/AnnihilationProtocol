@@ -17,17 +17,22 @@ Texture2D GameAssets::load(const std::string& name) {
 GameAssets::GameAssets() {
     assetRoot=std::filesystem::path(GetApplicationDirectory())/"assets";
     if (!std::filesystem::exists(assetRoot)) assetRoot=ANNIHILATION_PROTOCOL_ASSETS;
-    textures.reserve(terrain.size()+objects.size()+5);
+    textures.reserve(terrain.size()+objects.size()+3*Vehicles::teamColorNames.size()+1);
     try {
-        for (std::size_t i=0; i<terrain.size(); ++i) terrain[i]=load(Battlefield::terrainCatalog[i].sprite);
-        for (std::size_t i=1; i<objects.size(); ++i) objects[i]=load(Battlefield::objectCatalog[i].sprite);
-        const Vehicles::MediumTank medium;
-        const Vehicles::HeavyTank heavy;
-        bodies={load(medium.stats().bodySprite),load(heavy.stats().bodySprite)};
-        barrels={load(medium.stats().barrelSprite),load(heavy.stats().barrelSprite)};
-        for (auto texture : bodies) SetTextureFilter(texture,TEXTURE_FILTER_POINT);
-        for (auto texture : barrels) SetTextureFilter(texture,TEXTURE_FILTER_POINT);
-        bullet=load("bulletBlue1_outline");
+        for (std::size_t i=0; i<terrain.size(); ++i) terrain[i]=load(std::string("tiles/")+Battlefield::terrainCatalog[i].sprite);
+        for (std::size_t i=1; i<objects.size(); ++i) objects[i]=load(std::string("map_objects/")+Battlefield::objectCatalog[i].sprite);
+        for (std::size_t i=0; i<Vehicles::teamColorNames.size(); ++i) {
+            const std::string color=Vehicles::teamColorNames[i];
+            const std::string folder="colors/"+color+"/";
+            const std::string suffix=color+"_outline";
+            bodies[0][i]=load(folder+"medium_"+suffix);
+            bodies[1][i]=load(folder+"heavy_"+suffix);
+            barrels[i]=load(folder+"barrel1_"+suffix);
+            SetTextureFilter(bodies[0][i],TEXTURE_FILTER_POINT);
+            SetTextureFilter(bodies[1][i],TEXTURE_FILTER_POINT);
+            SetTextureFilter(barrels[i],TEXTURE_FILTER_POINT);
+        }
+        bullet=load("colors/blue/bulletBlue1_outline");
     } catch (...) {
         for (auto texture : textures) UnloadTexture(texture);
         throw;

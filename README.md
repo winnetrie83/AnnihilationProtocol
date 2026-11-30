@@ -1,4 +1,4 @@
-# Annihilation Protocol v0.2.4 — Native object proportions
+# Annihilation Protocol v0.2.6 — Asset organization
 
 C++17 / CMake / raylib 5.5. Windows + Qt Creator (Desktop MinGW).
 
@@ -19,10 +19,23 @@ cmake --build build -j 4
 build\AnnihilationProtocol.exe
 ```
 
-The eight supplied asset packs remain unchanged and are not included in the v0.2.4 update ZIP. Keep the existing `assets/` folder (including licenses) from v0.1.3 beside CMakeLists.txt. For a clean PC, use a complete repository checkout containing the assets. CMake copies them next to the executable. The current game uses selected Retina sprites and a sound effect. Other assets are reserved for future releases. Both tank types use matching Retina PNG _outline chassis and barrel sprites, shared native scale, point filtering and clamped sampling. The barrel rotates around its base (80% of sprite height); muzzle distance follows the same geometry. SVG assets are not used.
+The v0.2.6 update includes a replacement `assets/Topdown Tanks Remastered` folder. Back up and remove the old folder before extracting; keep all other asset packs and custom maps. CMake copies assets next to the executable. Tank chassis and gun barrels use only outline Retina PNGs. Original dimensions, rendering scale and gameplay remain unchanged.
+
+## Asset organization
+Within `assets/Topdown Tanks Remastered/PNG/Retina/`, `colors/<color>/` contains team-colored chassis, gun barrels and available bullet sprites; `neutral/` holds non-team assets (special gun barrels, tracks, effects and unassigned chassis); `tiles/` holds terrain; `map_objects/` holds scenery including oil drums and crates, regardless of their decorative color. Original sprite names and generated team-color names are preserved. The five original bullet palettes are retained; no new bullet colors are generated in this update. Other asset packs remain unchanged. The license and reference sheets remain in the pack. Use a fresh build directory to avoid stale copies of old assets.
+
+## Team colors
+The 14 team color variants use matching outline PNG bodies and barrels with the original dimensions and alpha. F4 is a local preview only, not a player color selection feature. A future host will assign colors by team. Three barrel styles are supplied; barrel 1 is currently used by both tank types. Projectiles are unchanged.
+
+
+## Asset updates
+- Added `tankBody_huge_outline.png` in all 14 team-color folders.
+- Added `tankBody_darkLarge_outline.png` in all 14 team-color folders.
+- Existing folder structure remains the same: `colors/<team>/`, `neutral/`, `tiles/`, `map_objects/`.
+- Gameplay code is unchanged; these are extra selectable assets for future vehicle variants.
 
 ## Controls
-W/S drive, A/D rotate chassis, mouse aims turret, left mouse fires, scroll zooms, G toggles grid, F2 resets current tank, F3 switches between medium and heavy (resets training state), Esc pauses, F11 fullscreen. Training range has solid obstacles, map boundaries and projectile collisions. No opponents or damage system yet.
+W/S drive, A/D rotate chassis, mouse aims turret, left mouse fires, scroll zooms, G toggles grid, F2 resets current tank, F3 switches between medium and heavy (resets training state), F4 cycles 14 team colors in training or playtest without resetting the tank, Esc pauses, F11 fullscreen. Training range has solid obstacles, map boundaries and projectile collisions. No opponents or damage system yet.
 
 ## Architecture
 `AnnihilationProtocol::GameApplication` manages the game loop, input and audio lifetime. `UI` draws menus, `Rendering` loads textures and draws the battlefield, `Battlefield::World` owns the simulation, `Vehicles::Tank` implements shared tank behavior and `Weapons::Shot` represents a projectile. `MediumTank` and `HeavyTank` retain their existing statistics. Shared vector math lives in `common/math.hpp`. One executable, no separate core library or test target. Headers are explicitly listed in CMake. The host will run inside the graphical game, not as a separate server executable.
@@ -84,7 +97,7 @@ Search for `Vereiste X:` in the source or this README. The English descriptions 
 | Vereiste 34: | 34. useful template function or class | Open | Not yet implemented |
 | Vereiste 35: | 35. useful friend function or class | Open | Not yet implemented |
 | Vereiste 36: | 36. everything in one or more self-made useful namespace(s) | Aanwezig | world/world.hpp; meaningful namespaces |
-| Vereiste 37: | 37. 2 useful unsigned chars or other better usage of memory efficient type | Aanwezig | map/map_data.hpp; Terrain and Object |
+| Vereiste 37: | 37. 2 useful unsigned chars or other better usage of memory efficient type | Aanwezig | map/map_data.hpp; Terrain and Object; tanks/team_color.hpp |
 | Vereiste 38: | 38. at least 4 useful const references for variables | Aanwezig | tank.cpp, tank_renderer.cpp, world_renderer.cpp (two) |
 | Vereiste 39: | 39. at least 4 useful const references for functions | Aanwezig | Tank::step, drawTank, drawWorld (two parameters); also GameAssets::load |
 | Vereiste 40: | 40. 2 useful and correct smart pointers | Deels | One unique_ptr in World; second use pending |

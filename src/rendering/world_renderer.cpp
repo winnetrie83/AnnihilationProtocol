@@ -54,11 +54,12 @@ void drawMap(const Battlefield::MapData& map,const GameAssets& assets,bool grid,
         }
     }
 }
-void drawWorld(const Battlefield::World& world,const GameAssets& assets,Camera2D camera,bool grid) {
+void drawWorld(const Battlefield::World& world,const GameAssets& assets,Camera2D camera,bool grid,Vehicles::TeamColor teamColor) {
     BeginMode2D(camera);
     drawMap(world.mapData(),assets,grid,false,&camera);
     const auto index=static_cast<std::size_t>(world.player().type());
-    drawTank(world.player(),assets.bodies.at(index),assets.barrels.at(index));
+    const auto color=static_cast<std::size_t>(teamColor);
+    drawTank(world.player(),assets.bodies.at(index).at(color),assets.barrels.at(color));
     // Vereiste 38: 38. at least 4 useful const references for variables
     // Teken elk bestaand projectiel zonder een kopie te maken.
     for (const auto& shot : world.projectiles()) sprite(assets.bullet,shot.pos.x,shot.pos.y,6,14,shot.heading);
