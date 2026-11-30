@@ -66,7 +66,7 @@ void Editor::objectInput(Rectangle area,float scale,Rectangle viewport) {
         cancelTool(); pick(wx,wy);
         if (selectedX>=0) {
             contextOpen=true;
-            contextPosition={std::max(0.f,std::min(mouse.x,float(GetScreenWidth()-190))),std::max(0.f,std::min(mouse.y,float(GetScreenHeight()-220)))};
+            contextPosition={std::max(0.f,std::min(mouse.x,float(GetScreenWidth()-190))),std::max(0.f,std::min(mouse.y,float(GetScreenHeight()-250)))};
         }
         return;
     }

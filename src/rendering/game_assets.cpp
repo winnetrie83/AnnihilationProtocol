@@ -20,21 +20,15 @@ Texture2D GameAssets::loadAsset(const std::string& relativePath) {
 GameAssets::GameAssets() {
     assetRoot=std::filesystem::path(GetApplicationDirectory())/"assets";
     if (!std::filesystem::exists(assetRoot)) assetRoot=ANNIHILATION_PROTOCOL_ASSETS;
-    textures.reserve(terrain.size()+objects.size()+3*Vehicles::teamColorNames.size()+1+explosionFrames.size());
+    textures.reserve(terrain.size()+objects.size()+6*Vehicles::teamColorNames.size()+1+explosionFrames.size());
     try {
         for (std::size_t i=0; i<terrain.size(); ++i) terrain[i]=load(std::string("tiles/")+Battlefield::terrainCatalog[i].sprite);
         for (std::size_t i=1; i<std::size_t(Battlefield::Object::LightTank); ++i) objects[i]=load(std::string("map_objects/")+Battlefield::objectCatalog[i].sprite);
         for (std::size_t i=0; i<Vehicles::teamColorNames.size(); ++i) {
             const std::string color=Vehicles::teamColorNames[i];
             const std::string folder="colors/"+color+"/";
-            const std::string suffix=color+"_outline";
-            bodies[0][i]=load(folder+"medium_"+suffix);
-            bodies[1][i]=load(folder+"heavy_"+suffix);
-            barrels[i]=load(folder+"barrel1_"+suffix);
-            bodies[2][i]=bodies[0][i];
-            bodies[3][i]=load(folder+"tankBody_huge_outline");
-            lightBarrels[i]=load(folder+"barrel2_"+suffix);
-            mammothBarrels[i]=load(folder+"specialBarrel5_outline");
+            tankTurretBases[i]=load(folder+"towerDefense_tile181");
+            mammothSecondaryBarrels[i]=load(folder+"specialBarrel7_outline");
             auto colored=[&](std::string name) {
                 const auto marker=name.find("{color}");
                 if (marker!=std::string::npos) name.replace(marker,7,color);
@@ -47,9 +41,12 @@ GameAssets::GameAssets() {
                     ? objects[std::size_t(Battlefield::Object::MetalBarricade)] : colored(spec.sprite);
                 if (*spec.weapon) unitWeapons[u][i]=colored(spec.weapon);
             }
-            SetTextureFilter(bodies[0][i],TEXTURE_FILTER_POINT);
-            SetTextureFilter(bodies[1][i],TEXTURE_FILTER_POINT);
-            SetTextureFilter(barrels[i],TEXTURE_FILTER_POINT);
+            SetTextureFilter(tankTurretBases[i],TEXTURE_FILTER_POINT);
+            SetTextureFilter(mammothSecondaryBarrels[i],TEXTURE_FILTER_POINT);
+            for (std::size_t u=0;u<4;++u) {
+                SetTextureFilter(unitBodies[u][i],TEXTURE_FILTER_POINT);
+                SetTextureFilter(unitWeapons[u][i],TEXTURE_FILTER_POINT);
+            }
         }
         // Existing Kenney sprites, one for each projectile category.
         using Weapons::ProjectileType;
@@ -59,6 +56,7 @@ GameAssets::GameAssets() {
         projectile(ProjectileType::Pistol,load("colors/dark/bulletDark1_outline"));
         projectile(ProjectileType::ShotgunPellet,loadAsset("Tower Defense/PNG/Retina/towerDefense_tile275.png"));
         projectile(ProjectileType::Rifle,load("colors/dark/bulletDark3_outline"));
+        projectile(ProjectileType::Mag,projectileTextures[static_cast<std::size_t>(ProjectileType::Rifle)]);
         projectile(ProjectileType::Gatling,load("neutral/shotThin"));
         projectile(ProjectileType::CannonShell,load("colors/dark/bulletDark2_outline"));
         projectile(ProjectileType::TurretRocket,loadAsset("Tower Defense/PNG/Retina/towerDefense_tile252.png"));

@@ -4,6 +4,7 @@
 #include "game_assets.hpp"
 #include "world_renderer.hpp"
 #include "menus.hpp"
+#include "game_hud.hpp"
 #include "map_editor.hpp"
 #include <algorithm>
 #include <string>
@@ -21,15 +22,6 @@ struct SoundResource {
     ~SoundResource() { if (value.frameCount) UnloadSound(value); }
 };
 Vector2 toVector2(Vec position) { return {position.x,position.y}; }
-void drawHud(const Battlefield::World& world, int sw, int sh, bool playtest, Vehicles::TeamColor teamColor) {
-    DrawRectangle(0,0,sw,48,Fade(BLACK,.8f));
-    DrawText(TextFormat("%s / %s",playtest ? "MAP PLAYTEST" : "TRAINING RANGE",world.player().stats().name),14,12,22,RAYWHITE);
-    DrawText(TextFormat("Team: %s (F4)",Vehicles::teamColorNames.at(static_cast<std::size_t>(teamColor))),14,34,12,RAYWHITE);
-    DrawText(TextFormat("HP: %d/%d   Shots: %u   Targets: %u",world.playerHealth(),world.maxPlayerHealth(),world.shotCount(),world.destroyedCount()),sw-350,15,18,RAYWHITE);
-    if(world.playerHealth()==0) DrawText("Destroyed - F2 to reset",sw/2-145,66,22,RED);
-    DrawRectangle(0,sh-32,sw,32,Fade(BLACK,.8f));
-    DrawText("W/S Drive  A/D Turn  Mouse Aim/Fire  Wheel Zoom  G Grid  F2 Reset  F3 Tank  F4 Team test  ESC Pause",10,sh-24,14,RAYWHITE);
-}
 Vehicles::Input readInput(Camera2D camera, Vec position) {
     Vector2 mouse=GetScreenToWorld2D(GetMousePosition(),camera);
     return {float(IsKeyDown(KEY_W))-float(IsKeyDown(KEY_S)),
@@ -49,7 +41,8 @@ int GameApplication::run() {
     Screen screen=Screen::Menu;
     std::string planned;
     bool grid=false, paused=false, exit=false;
-    float zoom=1, volume=.55f, accumulator=0;
+    float zoom=1, volume=.55f, accumulator=0, noticeTime=0;
+    std::string notice;
     Camera2D camera{};
     bool audio=IsAudioDeviceReady();
     SoundResource sound;
@@ -68,27 +61,45 @@ int GameApplication::run() {
         }
         if (screen==Screen::Game) {
             if (IsKeyPressed(KEY_G)) grid=!grid;
-            if (!paused && IsKeyPressed(KEY_F4)) teamColor=Vehicles::nextTeamColor(teamColor);
-            if (IsKeyPressed(KEY_F2)) { world.resetTank(); accumulator=0; }
-            if (IsKeyPressed(KEY_F3)) {
-                using Vehicles::TankType;
-                world.selectTank(static_cast<TankType>((int(world.player().type())+1)%4));
-                accumulator=0;
+            noticeTime=std::max(0.f,noticeTime-dt);
+            if (!paused && !world.inTank() && world.playerHealth()>0 && IsKeyPressed(KEY_F4)) {
+                world.setPlayerTeam(static_cast<std::uint8_t>(Vehicles::nextTeamColor(teamColor)));
+                teamColor=static_cast<Vehicles::TeamColor>(world.team());
             }
+            if (!paused && IsKeyPressed(KEY_F2)) { world.resetBattlefield(); accumulator=0; noticeTime=0; }
+            if (!paused && IsKeyPressed(KEY_F3)) world.cycleWeapon();
             zoom=std::clamp(zoom+GetMouseWheelMove()*.12f,.55f,1.8f);
-            camera.target=toVector2(world.player().position());
+            camera.target=toVector2(world.playerPosition());
             camera.offset={sw*.5f,sh*.5f}; camera.zoom=zoom;
-            world.setPlayerTeam(static_cast<std::uint8_t>(teamColor));
             if (!paused) {
-                auto input=readInput(camera,world.player().position());
+                if (IsKeyPressed(KEY_E)) {
+                    notice=world.interact(); noticeTime=2.5f;
+                    camera.target=toVector2(world.playerPosition());
+                }
+                if (IsKeyPressed(KEY_ONE)) { notice=world.selectTurret(Vehicles::TurretSlot::Main); noticeTime=2.5f; }
+                if (IsKeyPressed(KEY_TWO)) { notice=world.selectTurret(Vehicles::TurretSlot::Secondary); noticeTime=2.5f; }
+                if (IsKeyPressed(KEY_P)) { notice=world.toggleLocalPassenger(); noticeTime=2.5f; }
+                auto input=readInput(camera,world.playerAimOrigin());
+                // Local passenger seat test: arrows aim, right Ctrl fires, right Shift reloads.
+                Battlefield::PassengerInput passenger;
+                if (world.hasPassenger()) {
+                    const float x=float(IsKeyDown(KEY_RIGHT))-float(IsKeyDown(KEY_LEFT));
+                    const float y=float(IsKeyDown(KEY_DOWN))-float(IsKeyDown(KEY_UP));
+                    passenger.aimChanged=x!=0 || y!=0;
+                    if (passenger.aimChanged) passenger.aim=std::atan2(x,-y)*180/pi;
+                    passenger.fire=IsKeyDown(KEY_RIGHT_CONTROL);
+                    if (IsKeyPressed(KEY_RIGHT_SHIFT)) world.reloadPassenger();
+                }
+                if (IsKeyPressed(KEY_R)) { notice=world.reloadWeapon(); noticeTime=2.5f; }
+                if (IsKeyPressed(KEY_Q)) { notice=world.deploySentry(input.aim); noticeTime=2.5f; }
                 unsigned before=world.shotCount();
                 accumulator+=dt;
                 while (accumulator>=1.f/60) {
-                    world.step(input,1.f/60);
+                    world.step(input,1.f/60,passenger);
                     accumulator-=1.f/60;
                 }
                 if (audio && sound.value.frameCount && before!=world.shotCount()) PlaySound(sound.value);
-                camera.target=toVector2(world.player().position());
+                camera.target=toVector2(world.playerPosition());
             }
         }
         BeginDrawing();
@@ -96,7 +107,7 @@ int GameApplication::run() {
         switch (screen) {
         case Screen::Menu:
             switch (UI::mainMenu(sw,sh)) {
-            case UI::MenuAction::Training: world.loadTraining(); playtest=false; paused=false; accumulator=0; screen=Screen::Game; break;
+            case UI::MenuAction::Training: world.loadTraining(); playtest=false; paused=false; accumulator=0; noticeTime=0; screen=Screen::Game; break;
             case UI::MenuAction::Host: planned="LAN hosting - planned for v0.4"; screen=Screen::Planned; break;
             case UI::MenuAction::Join: planned="LAN joining - planned for v0.4"; screen=Screen::Planned; break;
             case UI::MenuAction::Editor: screen=Screen::Editor; break;
@@ -106,16 +117,16 @@ int GameApplication::run() {
             }
             break;
         case Screen::Game:
-            camera.target=toVector2(world.player().position());
+            camera.target=toVector2(world.playerPosition());
             camera.offset={sw*.5f,sh*.5f}; camera.zoom=zoom;
             Rendering::drawWorld(world,assets,camera,grid,teamColor);
-            drawHud(world,sw,sh,playtest,teamColor);
+            UI::drawGameHud(world,sw,sh,playtest,noticeTime>0?notice.c_str():"");
             if (paused && UI::pauseMenu(sw,sh,paused,playtest)) screen=playtest ? Screen::Editor : Screen::Menu;
             break;
         case Screen::Editor:
             switch (editor.draw(assets,world)) {
             case MapEditor::Action::Back: screen=Screen::Menu; break;
-            case MapEditor::Action::Play: playtest=true; paused=false; accumulator=0; screen=Screen::Game; break;
+            case MapEditor::Action::Play: playtest=true; paused=false; accumulator=0; noticeTime=0; screen=Screen::Game; break;
             default: break;
             }
             break;
@@ -137,7 +148,7 @@ int GameApplication::run() {
 // Een fout bij het laden van assets wordt gelogd; daarna sluiten audio en venster.
 int GameApplication::execute() {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE|FLAG_VSYNC_HINT);
-    InitWindow(1280,800,"Annihilation Protocol v0.2.14");
+    InitWindow(1280,800,"Annihilation Protocol v0.2.18.1");
     SetWindowMinSize(800,600);
     SetExitKey(KEY_NULL);
     SetTargetFPS(60);

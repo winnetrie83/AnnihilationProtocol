@@ -20,11 +20,11 @@ void MapFile::save(const std::string& name, const MapData& map) const {
     std::filesystem::create_directories(directory);
     std::ofstream out(file);
     if (!out) throw std::runtime_error("Cannot open map for writing");
-    out << "{\n  \"version\": 5,\n  \"width\": " << map.width() << ",\n  \"height\": " << map.height() << ",\n  \"cells\": [\n";
+    out << "{\n  \"version\": 6,\n  \"width\": " << map.width() << ",\n  \"height\": " << map.height() << ",\n  \"cells\": [\n";
     for (int y = 0; y < map.height(); ++y) {
         for (int x = 0; x < map.width(); ++x) {
             const Cell& cell = map.at(x,y);
-            out << "    [" << int(cell.terrain) << ',' << int(cell.object) << ',' << int(cell.spawn) << ',' << cell.rotation << ',' << int(cell.solid) << ',' << cell.offsetX << ',' << cell.offsetY << ',' << cell.sizePercent << ',' << int(cell.team) << ']'  ;
+            out << "    [" << int(cell.terrain) << ',' << int(cell.object) << ',' << int(cell.spawn) << ',' << cell.rotation << ',' << int(cell.solid) << ',' << cell.offsetX << ',' << cell.offsetY << ',' << cell.sizePercent << ',' << int(cell.team) << ',' << int(cell.unmanned) << ']'  ;
             if (x != map.width()-1 || y != map.height()-1) out << ',';
             out << '\n';
         }
@@ -71,7 +71,7 @@ MapData MapFile::load(const std::string& name) const {
     std::ifstream in(path(name));
     if (!in) throw std::runtime_error("Map file not found");
     expect(in,'{'); key(in,"version");
-    const int version = number(in,5);
+    const int version = number(in,6);
     if (version == 0) throw std::runtime_error("Unsupported map version");
     int width=defaultCols, height=defaultRows, legacyPlayer=0;
     if (version>=3) {
@@ -99,6 +99,7 @@ MapData MapFile::load(const std::string& name) const {
             expect(in,','); cell.sizePercent=number(in,200);
         }
         if (version>=5) { expect(in,','); cell.team=static_cast<std::uint8_t>(number(in,13)); }
+        if (version>=6) { expect(in,','); cell.unmanned=number(in,1)!=0; }
         expect(in,']');
         cells.push_back(cell);
     }

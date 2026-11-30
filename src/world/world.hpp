@@ -17,6 +17,7 @@ using Vehicles::Input;
 using Vehicles::TankType;
 using Vehicles::Tank;
 using Weapons::Shot;
+struct PassengerInput { float aim=0; bool aimChanged=false, fire=false; };
 struct Impact { Vec position; float age = 0.f; };
 // Vereiste 3: 3. useful and correct encapsulation (explain why)
 // Alleen World kan de tank, projectielen en schotenteller wijzigen; de renderer
@@ -32,15 +33,39 @@ public:
     int playerCapacity() const { return map.playerCapacity(); }
     void loadTraining();
     bool blocked(Vec position, float radius) const;
-    void step(Input input, float dt);
-    void resetTank();
-    void selectTank(TankType type);
-    const Tank& player() const { return *tank; }
+    void step(Input input, float dt, PassengerInput passenger={});
+    void resetBattlefield();
+    bool inTank() const { return driving; }
+    const Tank& player() const { return *tank; } // only for mounted rendering
+    const CombatUnit& infantry() const { return soldier; }
+    Vec playerPosition() const;
+    float playerRadius() const;
+    const char* playerName() const;
+    const CombatUnit* nearbyTank() const;
+    const char* interact();
+    const char* deploySentry(float aim);
+    void cycleWeapon();
+    bool inMammoth() const { return driving && tank->type()==TankType::Mammoth; }
+    bool secondarySelected() const { return inMammoth() && crew.driverSlot()==Vehicles::TurretSlot::Secondary; }
+    bool hasPassenger() const { return inMammoth() && crew.passenger()!=0; }
+    const char* selectTurret(Vehicles::TurretSlot slot);
+    bool enterPassenger(unsigned playerId);
+    bool leavePassenger(unsigned playerId);
+    const char* toggleLocalPassenger();
+    void reloadPassenger();
+    Vec playerAimOrigin() const;
+    CombatUnit mountedUnit() const;
+    const Weapons::Ammunition& passengerAmmo() const { return secondary.ammo; }
+    const Weapons::Ammunition& mainTankAmmo() const { return tankAmmo; }
+    const Weapons::Ammunition& playerAmmo() const { return driving ? (secondarySelected()?secondary.ammo:tankAmmo) : soldier.ammo; }
+    const char* reloadWeapon();
+    bool hasSentry() const { return sentryAvailable; }
+    std::uint8_t team() const { return playerTeam; }
     const std::vector<Shot>& projectiles() const { return shots; }
     const std::vector<CombatUnit>& units() const { return combatants; }
-    int playerHealth() const { return health; }
+    int playerHealth() const { return driving ? tankHealth : soldier.health; }
     int maxPlayerHealth() const;
-    void setPlayerTeam(std::uint8_t team) { playerTeam=team%14; }
+    void setPlayerTeam(std::uint8_t team) { if (!driving && soldier.alive()) { playerTeam=team%14; soldier.team=playerTeam; } }
     unsigned shotCount() const { return fired; }
     const std::vector<Impact>& impacts() const { return activeImpacts; }
     unsigned destroyedCount() const { return destroyed; }
@@ -54,7 +79,26 @@ private:
     void damageObject(int index);
     std::vector<CombatUnit> combatants;
     std::uint8_t playerTeam=0;
-    int health=110;
+    int tankHealth=110; // current vehicle health, separate from infantry health
+    CombatUnit soldier{Object::RifleSoldier,{},0};
+    Weapons::Ammunition tankAmmo{Weapons::ProjectileType::CannonShell};
+    Vehicles::SecondaryTurret secondary;
+    Vehicles::MammothCrew crew;
+    // F3 is a test weapon selector: each weapon keeps its own ammunition.
+    std::array<Weapons::Ammunition,4> infantryAmmo{{
+        Weapons::Ammunition(Weapons::ProjectileType::Pistol),
+        Weapons::Ammunition(Weapons::ProjectileType::ShotgunPellet),
+        Weapons::Ammunition(Weapons::ProjectileType::Rifle),
+        Weapons::Ammunition(Weapons::ProjectileType::BazookaRocket)
+    }};
+    bool driving=false, sentryAvailable=true;
+    void stepInfantry(Input input,float dt);
+    void stepMounted(Input input,PassengerInput passenger,float dt);
+    bool fireTankWeapon(TankType type,Vehicles::TurretSlot slot,Vec pos,float heading,float aim,float size,
+                        std::uint8_t team,bool playerShot,Weapons::Ammunition& ammo,float& cooldown,
+                        float interval,float speed,float range,int damage);
+    bool exitTank();
+    void selectTank(TankType type);
     void spawnUnits();
     void stepUnits(float dt);
     bool hitUnit(const Shot& shot);

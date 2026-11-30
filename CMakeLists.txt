@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(AnnihilationProtocol VERSION 0.2.14 LANGUAGES C CXX)
+project(AnnihilationProtocol VERSION 0.2.18.1 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -45,16 +45,22 @@ add_executable(AnnihilationProtocol
     src/tanks/medium_tank.hpp
     src/tanks/tank.cpp
     src/tanks/tank.hpp
+    src/tanks/turret_layout.hpp
+    src/world/mammoth_crew.cpp
     src/tanks/team_color.hpp
     src/ui/menus.cpp
     src/ui/menus.hpp
+    src/ui/game_hud.cpp
+    src/ui/game_hud.hpp
     src/weapons/projectile.hpp
+    src/weapons/ammunition.hpp
     src/tanks/light_tank.cpp
     src/tanks/light_tank.hpp
     src/tanks/mammoth_tank.cpp
     src/tanks/mammoth_tank.hpp
     src/world/combat_units.hpp
     src/world/combat_units.cpp
+    src/world/player_interaction.cpp
     src/rendering/combat_unit_renderer.cpp
     src/rendering/projectile_renderer.cpp
     src/rendering/projectile_renderer.hpp

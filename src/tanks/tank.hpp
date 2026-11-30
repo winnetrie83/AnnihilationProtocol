@@ -31,11 +31,18 @@ public:
     void setPosition(Vec position) { pos = position; }
     float heading() const { return bodyAngle; }
     float aim() const { return turretAngle; }
-    std::optional<Weapons::Shot> step(const Battlefield::World& world, Input input, float dt);
+    float remainingCooldown() const { return cooldown; }
+    float sizeFactor() const { return scale; }
+    void restoreState(Vec position, float heading, float aim, float delay, float size) {
+        pos=position; bodyAngle=heading; turretAngle=aim; cooldown=delay; scale=size;
+    }
+    void step(const Battlefield::World& world, Input input, float dt);
+    void setAim(float angle) { turretAngle=std::remainder(angle,360.f); }
+    void setCooldown(float delay) { cooldown=delay; }
 private:
     // Vereiste 31: 31. useful member variabel
     // De positie blijft tussen simulatiestappen bewaard en bepaalt waar de tank rijdt.
     Vec pos{800,700};
-    float bodyAngle = 0, turretAngle = 0, cooldown = 0;
+    float bodyAngle = 0, turretAngle = 0, cooldown = 0, scale = 1;
 };
 } // namespace Vehicles

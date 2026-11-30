@@ -6,7 +6,7 @@
 
 namespace Weapons {
 // Visual and gameplay weapon categories; no magic numeric IDs in the renderer.
-enum class ProjectileType : std::uint8_t { Pistol, ShotgunPellet, Rifle, Gatling, CannonShell, TurretRocket, BazookaRocket, Count };
+enum class ProjectileType : std::uint8_t { Pistol, ShotgunPellet, Rifle, Gatling, CannonShell, TurretRocket, BazookaRocket, Mag, Count };
 struct Shot {
     AnnihilationProtocol::Vec pos;
     float heading;

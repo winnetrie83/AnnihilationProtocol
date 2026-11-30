@@ -60,6 +60,7 @@ void MapData::validate() const {
             const Cell& cell=at(x,y);
             if (int(cell.terrain)>=int(terrainCatalog.size()) || int(cell.object)>=int(objectCatalog.size()) || cell.rotation<0 || cell.rotation>3 || cell.offsetX<0 || cell.offsetX>=tile || cell.offsetY<0 || cell.offsetY>=tile || cell.sizePercent<50 || cell.sizePercent>200 || cell.team>=14)
                 throw std::runtime_error("Unknown map tile");
+            if (cell.unmanned && !isTank(cell.object)) throw std::runtime_error("Only tanks can be unmanned");
             if (!cell.spawn) continue;
             if (cell.spawn>maxPlayers || used[cell.spawn]) throw std::runtime_error("Each player needs a unique spawn");
             used[cell.spawn]=true;
@@ -114,6 +115,13 @@ MapData MapData::training() {
         Cell target = map.at(8+i*2,8);
         target.object = static_cast<Object>(static_cast<int>(Object::WoodCrate)+i);
         map.setCell(8+i*2,8,target);
+    }
+    // Friendly parked tanks are reachable from the infantry spawn.
+    const Object tanks[]{Object::LightTank,Object::MediumTank,Object::HeavyTank,Object::MammothTank};
+    for (int i=0;i<4;++i) {
+        const int x=10+4*(i%2), y=10+2*(i/2);
+        Cell parked=map.at(x,y); parked.object=tanks[i]; parked.team=0; parked.unmanned=true;
+        map.setCell(x,y,parked);
     }
     Cell spawn = map.at(12,10);
     spawn.spawn = 1;

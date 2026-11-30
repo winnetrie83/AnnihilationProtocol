@@ -5,8 +5,16 @@ namespace Battlefield {
 namespace {
 float distance(Vec a, Vec b) { return std::hypot(a.x-b.x,a.y-b.y); }
 float bearing(Vec a,Vec b) { return std::atan2(b.x-a.x,-(b.y-a.y))*180.f/AnnihilationProtocol::pi; }
+int damageAgainst(const Weapons::Shot& shot,Object target) {
+    if (shot.type!=Weapons::ProjectileType::Mag) return shot.damage;
+    // MAG is effective against infantry and light armor; heavy tanks resist it.
+    if (target==Object::HeavyTank || target==Object::MammothTank) return std::max(1,shot.damage/4);
+    if (target==Object::MediumTank) return std::max(1,shot.damage/2);
+    return shot.damage;
+}
 }
 int World::maxPlayerHealth() const {
+    if (!driving) return unitSpec(soldier.type).health;
     switch (tank->type()) {
     case TankType::Light:return 70;
     case TankType::Heavy:return 170;
@@ -19,7 +27,7 @@ void World::spawnUnits() {
     for (int y=0;y<map.height();++y) for(int x=0;x<map.width();++x) {
         Cell c=map.at(x,y);
         if (!isCombatUnit(c.object)) continue;
-        combatants.push_back({c.object,{float(x*tile+c.offsetX),float(y*tile+c.offsetY)},c.team,90.f*c.rotation,90.f*c.rotation,0,c.sizePercent/100.f,unitSpec(c.object).health,c.solid});
+        combatants.push_back({c.object,{float(x*tile+c.offsetX),float(y*tile+c.offsetY)},c.team,90.f*c.rotation,90.f*c.rotation,0,c.sizePercent/100.f,unitSpec(c.object).health,c.solid,c.unmanned});
         c.clearObject(); map.setCell(x,y,c);
     }
 }
@@ -35,11 +43,17 @@ void World::stepUnits(float dt) {
         if (!unit.alive()) continue;
         const auto& spec=unitSpec(unit.type);
         unit.cooldown=std::max(0.f,unit.cooldown-dt);
+        unit.ammo.update(dt);
+        if (unit.type==Object::MammothTank) {
+            unit.secondary.ammo.update(dt);
+            unit.secondary.cooldown=std::max(0.f,unit.secondary.cooldown-dt);
+        }
+        if (unit.unmanned) continue;
         float closest=spec.range*1.65f;
         Vec target{}; bool found=false;
-        if (health>0 && unit.team!=playerTeam) {
-            float d=distance(unit.pos,tank->position());
-            if (d<closest) { closest=d; target=tank->position(); found=true; }
+        if (playerHealth()>0 && unit.team!=playerTeam) {
+            float d=distance(unit.pos,playerPosition());
+            if (d<closest) { closest=d; target=playerPosition(); found=true; }
         }
         for (const auto& other:combatants) {
             if (!other.alive() || other.team==unit.team) continue;
@@ -57,13 +71,31 @@ void World::stepUnits(float dt) {
                 float r=unit.radius();
                 if(next.x-r>=0 && next.y-r>=0 && next.x+r<map.width()*tile && next.y+r<map.height()*tile &&
                     blockingObject(next,r)<0 && !unitBlocked(next,r,&unit) &&
-                    (health<=0 || distance(next,tank->position())>=r+tank->stats().collisionRadius)) {
+                    (playerHealth()<=0 || distance(next,playerPosition())>=r+playerRadius())) {
                     unit.pos=next;
                     unit.heading=movementHeading;
                 }
             }
         }
-        if (closest>spec.range || unit.cooldown>0) continue;
+        if (isTank(unit.type)) {
+            using namespace Vehicles;
+            const auto type=tankTypeFor(unit.type);
+            auto mainCenter=turretPosition(unit.pos,unit.heading,unit.size,type,TurretSlot::Main);
+            unit.aim=bearing(mainCenter,target);
+            if (distance(mainCenter,target)<=spec.range)
+                fireTankWeapon(type,TurretSlot::Main,unit.pos,unit.heading,unit.aim,unit.size,unit.team,false,
+                               unit.ammo,unit.cooldown,spec.interval,spec.shotSpeed,spec.range,
+                               spec.damage/(type==TankType::Mammoth?2:1));
+            if (type==TankType::Mammoth) {
+                auto front=turretPosition(unit.pos,unit.heading,unit.size,type,TurretSlot::Secondary);
+                unit.secondary.aim=bearing(front,target);
+                if (distance(front,target)<=magRange)
+                    fireTankWeapon(type,TurretSlot::Secondary,unit.pos,unit.heading,unit.secondary.aim,unit.size,unit.team,false,
+                                   unit.secondary.ammo,unit.secondary.cooldown,magInterval,magSpeed,magRange,magDamage);
+            }
+            continue;
+        }
+        if (closest>spec.range || unit.cooldown>0 || !unit.ammo.canFire()) continue;
         auto dir=AnnihilationProtocol::forward(unit.aim);
         // Spawn beyond the source's collision radius; do not fire through a wall.
         float muzzle=std::max(spec.muzzle*unit.size,unit.radius()+4);
@@ -74,6 +106,7 @@ void World::stepUnits(float dt) {
             if (blockingObject(sample,2)>=0) { blockedMuzzle=true; break; }
         }
         if(blockedMuzzle) continue;
+        unit.ammo.consume(); // One round per trigger, also for a shotgun spread.
         unit.cooldown=spec.interval;
         for(int i=0;i<spec.pellets;++i) {
             const float spread=(i-(spec.pellets-1)*.5f)*7.f;
@@ -82,14 +115,15 @@ void World::stepUnits(float dt) {
     }
 }
 bool World::hitUnit(const Shot& shot) {
-    if (!shot.playerShot && health>0 && shot.team!=playerTeam && distance(shot.pos,tank->position())<=tank->stats().collisionRadius+3) {
-        health=std::max(0,health-shot.damage);
-        if (!health) activeImpacts.push_back({tank->position(),0.f});
+    if (!shot.playerShot && playerHealth()>0 && shot.team!=playerTeam && distance(shot.pos,playerPosition())<=playerRadius()+3) {
+        int& hp=driving?tankHealth:soldier.health;
+        hp=std::max(0,hp-damageAgainst(shot,driving?tankObjectFor(tank->type()):soldier.type));
+        if (!hp) { activeImpacts.push_back({playerPosition(),0.f}); if (driving) { soldier.health=0; crew.reset(); } }
         return true;
     }
     for(auto& unit:combatants) {
         if (!unit.alive() || unit.team==shot.team || distance(shot.pos,unit.pos)>unit.radius()+3) continue;
-        unit.health=std::max(0,unit.health-shot.damage);
+        unit.health=std::max(0,unit.health-damageAgainst(shot,unit.type));
         if (!unit.health) { ++destroyed; activeImpacts.push_back({unit.pos,0.f}); }
         return true;
     }

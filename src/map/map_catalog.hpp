@@ -83,7 +83,7 @@ inline constexpr std::array<AssetEntry, 47> objectCatalog{{
     {"Black barrel wreck", "barrelBlack_top_wreck", 48, 48},
     {"Rust barrel wreck", "barrelRust_top_wreck", 48, 48},
     {"Light tank", "", 80, 80},
-    {"Medium tank", "", 115, 115},
+    {"Medium tank", "", 142, 164},
     {"Heavy tank", "", 142, 142},
     {"Mammoth tank", "", 154, 179},
     {"Pistol soldier", "", 38, 40},

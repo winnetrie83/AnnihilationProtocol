@@ -8,7 +8,7 @@ struct ProjectileAppearance {
 };
 // Sizes in world pixels. Tower Defense tiles include transparent margins;
 // crop those in the source rectangle, keeping the original artwork untouched.
-constexpr std::array<ProjectileAppearance,7> appearances{{
+constexpr std::array<ProjectileAppearance,8> appearances{{
     {4,7},                    // Pistol
     {4,4,{48,48,32,32}},      // Shotgun pellet
     {4,12},                   // Rifle
@@ -16,6 +16,7 @@ constexpr std::array<ProjectileAppearance,7> appearances{{
     {8,11},                   // Cannon shell
     {10,21,{46,24,38,80}},    // Turret rocket with fins
     {7,19,{52,30,26,69}},     // Bazooka rocket
+    {5,14},                   // MAG heavy rifle bullet
 }};
 static_assert(appearances.size()==static_cast<std::size_t>(Weapons::ProjectileType::Count));
 }

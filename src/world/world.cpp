@@ -11,20 +11,31 @@ using Vehicles::MediumTank;
 using Vehicles::HeavyTank;
 // Vereiste 25: 25. member initialization in constructors (the stuff behind a colon)
 // De wereld krijgt meteen een trainingskaart en een concrete tank.
-World::World() : map(MapData::training()), originalMap(map), tank(std::make_unique<MediumTank>()) { spawn=map.spawnPosition(); resetTank(); }
+World::World() : map(MapData::training()), originalMap(map), tank(std::make_unique<MediumTank>()) { spawn=map.spawnPosition(); resetBattlefield(); }
 void World::loadMap(const MapData& newMap, int playerNumber) {
     Vec newSpawn = newMap.spawnPosition(playerNumber);
     originalMap = newMap;
     spawn = newSpawn;
-    resetTank();
+    resetBattlefield();
 }
 void World::loadTraining() {
     originalMap = MapData::training();
     spawn = originalMap.spawnPosition();
-    resetTank();
+    resetBattlefield();
 }
-void World::resetTank() {
-    selectTank(tank->type());
+void World::resetBattlefield() {
+    driving=false; sentryAvailable=true; crew.reset(); secondary={};
+    soldier={Object::RifleSoldier,spawn,playerTeam};
+    soldier.health=unitSpec(soldier.type).health;
+    for (int i=0;i<4;++i) {
+        auto type=static_cast<Object>(static_cast<int>(Object::PistolSoldier)+i);
+        infantryAmmo[i]=Weapons::Ammunition(unitSpec(type).projectile);
+    }
+    map=originalMap;
+    shots.clear(); activeImpacts.clear();
+    objectHits.assign(static_cast<std::size_t>(map.width()*map.height()),0);
+    fired=destroyed=0;
+    spawnUnits();
 }
 
 void World::selectTank(TankType type) {
@@ -36,14 +47,7 @@ void World::selectTank(TankType type) {
     else if (type == TankType::Light) tank = std::make_unique<Vehicles::LightTank>();
     else if (type == TankType::Mammoth) tank = std::make_unique<Vehicles::MammothTank>();
     else tank = std::make_unique<MediumTank>();
-    map = originalMap;
-    tank->setPosition(spawn);
-    shots.clear();
-    activeImpacts.clear();
-    objectHits.assign(static_cast<std::size_t>(map.width()*map.height()), 0);
-    fired = destroyed = 0;
-    health=maxPlayerHealth();
-    spawnUnits();
+    // Mounting changes only the controlled vehicle, never the map or combat state.
 }
 
 bool World::blocked(Vec p, float r) const {
@@ -69,7 +73,7 @@ int World::blockingObject(Vec p, float r) const {
     return -1;
 }
 
-void World::step(Input input, float dt) {
+void World::step(Input input, float dt, PassengerInput passenger) {
     if (!std::isfinite(dt) || dt <= 0 || !std::isfinite(input.aim) ||
         !std::isfinite(input.turn) || !std::isfinite(input.throttle)) return;
     dt = std::min(dt, 0.05f);
@@ -78,13 +82,8 @@ void World::step(Input input, float dt) {
     // stats() bepaalt tijdens uitvoering snelheid, draaigedrag en vuursnelheid.
     // Vereiste 27: 27. useful proven (dynamic) polymorphism
     // Wisselen van tanktype verandert de simulatie zonder aparte bewegingscode.
-    if (health>0) if (auto shot = tank->step(*this, input, dt)) {
-        shot->team=playerTeam;
-        shot->damage=tank->type()==TankType::Mammoth?48:tank->type()==TankType::Heavy?35:tank->type()==TankType::Light?12:22;
-        shot->type=Weapons::ProjectileType::CannonShell;
-        shots.push_back(*shot);
-        ++fired;
-    }
+    if (!driving) stepInfantry(input,dt);
+    else if (tankHealth>0) stepMounted(input,passenger,dt);
     stepUnits(dt);
     for (auto& impact : activeImpacts) impact.age += dt;
     activeImpacts.erase(std::remove_if(activeImpacts.begin(),activeImpacts.end(),

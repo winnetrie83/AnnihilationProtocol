@@ -20,6 +20,7 @@ enum class Object : std::uint8_t { None, Sandbag, Tree, BeigeSandbag, OpenSandba
     MetalBarricade, WoodBarricade, RedFence, YellowFence, LargeOilSpill, SmallOilSpill, GreenTwigs, BrownTwigs,
     BeigeOpenSandbag, CrookedWire, StraightWire, GreenLeaf, BrownLeaf, WoodCrateWreck, MetalCrateWreck, RedBarrelWreck, GreenBarrelWreck, BlackBarrelWreck, RustBarrelWreck, LightTank, MediumTank, HeavyTank, MammothTank, PistolSoldier, ShotgunSoldier, RifleSoldier, BazookaSoldier, CombatRobot, HeavyRobot, GatlingTurret, CannonTurret, RocketTurret, SentryGun };
 inline constexpr bool isCombatUnit(Object object) { return object >= Object::LightTank && object <= Object::SentryGun; }
+inline constexpr bool isTank(Object object) { return object >= Object::LightTank && object <= Object::MammothTank; }
 inline constexpr int unitIndex(Object object) { return int(object)-int(Object::LightTank); }
 // Default placement collision; the editor can still override it.
 inline constexpr bool defaultSolid(Object object) {
@@ -37,6 +38,7 @@ struct Cell {
     int offsetX = 32, offsetY = 32; // object centre within its cell
     int sizePercent = 100;
     std::uint8_t team = 1; // red by default for local enemy placement (0 = blue)
+    bool unmanned = false; // only tanks: no AI, available for friendly drivers
     // Native sprite proportions are shared by rendering, selection and collision.
     AnnihilationProtocol::Vec objectSize() const {
         const auto& asset = objectCatalog.at(static_cast<std::size_t>(object));

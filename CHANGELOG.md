@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.2.18.1 - SpecialBarrel orientation fix
+- Rotate the native downward-facing tank and sentry barrels by 180 degrees and correct their mounting pivots.
+- Preserve muzzle direction, mirrored Mammoth barrels, turret positions and existing scale.
+- No asset or map changes.
+
+## 0.2.18 - Mammoth dual turrets and crew
+- Two independent Mammoth turrets with separate aim, ammunition and reload. Rear twin cannon and front MAG.
+- Shared player, AI and editor tank rendering and muzzle offsets.
+- Dedicated MAG projectile with reduced damage against medium/heavy armor; correct native sentry barrel orientation.
+- Local second-seat test, automatic return to main upon admission, passenger-exclusive MAG. LAN not implemented.
+- Swap Medium/Heavy hull sprites and use requested special barrels; retain existing assets and map format.
+
+## 0.2.17.3 - Turret size adjustment
+- Render all four tank turret bases at 80% of their original v0.2.17.1 size in both renderers.
+- Leave barrel scales, assets and maps unchanged.
+
+## 0.2.17.2 - Smaller tank turret bases
+- Reduced turret base scale to 50% in both renderers.
+
+## 0.2.17.1 - Build fix
+- Remove duplicate renderer `isTank` and explicitly call `Battlefield::isTank`.
+- Restore historical README and changelog entries accidentally omitted or mislabeled in 0.2.17.
+
+## 0.2.17 - Tank turrets and sentry update
+- Replaced the sentry weapon sprite with `specialBarrel3_outline`.
+- Added a rotating colored turret base for all tanks using `towerDefense_tile181`.
+- Tanks now use four distinct body textures instead of two scaled duplicates.
+- Adjusted turret and barrel alignment for player tanks and placed tank units.
+
+## 0.2.16 - Ammunition, reload and HUD
+- Add finite per-weapon and per-unit magazines, reserve rounds and timed automatic/manual reloads (R).
+- Preserve ammunition across weapon switching and tank entry/exit; one shotgun blast consumes one shell.
+- Give AI units and deployed sentries finite ammo and automatic reloads.
+- Extract the game HUD into its own source/header and show health, loaded/reserve ammunition, reload progress and sentry availability.
+- Preserve map format, all maps, Kenney assets, requirement comments and the single CMake target.
+- Ship full source but no unchanged assets or maps. Core checks pass; graphical build not verified.
+
+## 0.2.15 - Playable infantry & vehicle interaction
+- Spawn as a controllable rifle soldier; move independently from mouse aim and cycle four infantry weapons with F3.
+- Enter and exit nearby friendly unmanned tanks with E; preserve vehicle type, size, health, cooldown and orientation without resetting the world.
+- Add editor AI/unmanned property for tanks and backward-compatible map format v6.
+- Deploy one friendly autonomous Sentry Gun per reset using Q; reject blocked positions.
+- Follow the controlled unit with the camera; add context hints and HP to the HUD.
+- Add four unmanned tanks to training and a vehicle_demo map; preserve existing maps and all Kenney assets.
+- Keep one executable and existing requirement comments. Core simulation checks pass; graphical build not verified.
+
 ## 0.2.14 - Turret alignment & projectiles
 - Use the neutral Kenney metal barricade as the sentry stand; calibrate individual weapon pivots for all four defense turrets.
 - Separate AI hull movement from turret aiming; stationary and blocked tanks retain hull heading.

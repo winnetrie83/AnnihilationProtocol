@@ -7,7 +7,7 @@ using namespace Battlefield;
 void Editor::contextMenu() {
     if (!contextOpen || selectedX<0) return;
     float x=contextPosition.x,y=contextPosition.y;
-    Rectangle panel{x,y,188,216};
+    Rectangle panel{x,y,188,246};
     DrawRectangleRec(panel,{25,32,29,255}); DrawRectangleLinesEx(panel,1,GOLD);
     Cell cell=map.at(selectedX,selectedY);
     DrawText(cell.spawn?"Spawn point":objectCatalog[int(cell.object)].name,int(x+8),int(y+8),15,RAYWHITE);
@@ -36,9 +36,12 @@ void Editor::contextMenu() {
         if (UI::button("-",{x+6,y+90,40,27},cell.sizePercent>50)) { remember(); cell.sizePercent=std::max(50,cell.sizePercent-25); changed=true; }
         if (UI::button("+",{x+142,y+90,40,27},cell.sizePercent<200)) { remember(); cell.sizePercent=std::min(200,cell.sizePercent+25); changed=true; }
     }
-    if (UI::button("Move",{x+6,y+120,176,27})) { beginMove(); return; }
-    if (UI::button("Delete object",{x+6,y+150,176,27})) { remember(); cell.clearObject(); changed=true; contextOpen=false; }
+    if (isTank(cell.object) && UI::button(cell.unmanned?"Control: unmanned":"Control: AI",{x+6,y+120,176,27})) {
+        remember(); cell.unmanned=!cell.unmanned; changed=true;
+    }
+    if (UI::button("Move",{x+6,y+150,176,27})) { beginMove(); return; }
+    if (UI::button("Delete object",{x+6,y+180,176,27})) { remember(); cell.clearObject(); changed=true; contextOpen=false; }
     if (changed) { map.setCell(selectedX,selectedY,cell); dirty=true; if (cell.object==Object::None&&!cell.spawn) cancelTool(); }
-    if (UI::button("Close",{x+6,y+180,176,27}) || (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)&&!CheckCollisionPointRec(GetMousePosition(),panel))) contextOpen=false;
+    if (UI::button("Close",{x+6,y+210,176,27}) || (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)&&!CheckCollisionPointRec(GetMousePosition(),panel))) contextOpen=false;
 }
 }

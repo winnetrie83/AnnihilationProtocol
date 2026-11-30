@@ -1,6 +1,81 @@
-# Annihilation Protocol v0.2.14 — Turret alignment & projectiles
+# Annihilation Protocol v0.2.18.1 — SpecialBarrel orientation fix
+
+## v0.2.18.1 — Barrel orientation
+
+Correct the native downward-facing SpecialBarrel art: rotate 180 degrees relative to weapon aim, mount at 20% of native sprite height, and retain the forward muzzle geometry. Applies to all four tanks, both Mammoth turrets and the sentry. No assets, maps or gameplay balance changed. Extract over v0.2.18, retaining assets, maps and .git.
+
+## v0.2.18 — Mammoth dual turrets and local crew test
+
+Extract over v0.2.17.3, retaining existing assets, maps and .git. All required textures already exist in the 14 team colors. No asset or map changes.
+
+- Mammoth rear main turret: two mirrored specialBarrel4 guns, fire a simultaneous two-shell volley (24 damage each; 2 loaded / 48 spare). Front MAG: specialBarrel7, 13 damage per bullet, 50 loaded / 200 spare, 2.5 s reload. MAG damage is reduced against Medium (50%) and Heavy/Mammoth (25%) tanks. Provisional gameplay balance.
+- 1 selects main, 2 selects MAG when alone. Independent aim, cooldown and ammo persist across switching, parking and entry. AI Mammoths fire both weapons. All mounts use shared rendering and muzzle geometry.
+- Local passenger test: enter a friendly empty Mammoth with E, then press P to admit player 2. Driver automatically returns to main, and cannot select MAG while occupied. Passenger uses arrow keys (8 directions), right Ctrl to fire and right Shift to reload. P releases the seat. Driver must wait until passenger leaves before exiting with E. This tests seat logic and simultaneous inputs, not LAN or a second on-foot character; networking is not implemented yet.
+- Medium and Heavy hull sprites exchanged (statistics unchanged); Light uses specialBarrel3, Medium specialBarrel6, Heavy specialBarrel5. Existing 80% turret base scaling retained for the main mounts; smaller MAG base to fit the front panel. The sentry uses specialBarrel3 (orientation corrected in v0.2.18.1).
+- Previous map and asset formats unchanged.
+
+
+## v0.2.17.3 — Turret size adjustment
+
+Tank turret bases now render at 80% of their v0.2.17.1 width and height (instead of 50% in v0.2.17.2). This applies to player tanks, AI tanks and the editor. Cannon barrels and other units are unchanged. Extract over v0.2.17.2, keeping assets, maps and .git.
+
+## v0.2.17.2 — Smaller tank turret bases
+
+Reduced tank turret base scale to 50% of v0.2.17.1.
+
+## v0.2.17.1 — Build fix
+
+Remove the duplicate local `isTank` helper in `combat_unit_renderer.cpp` and use the existing `Battlefield::isTank` function. Full source and headers included; no assets or maps changed. Extract over v0.2.17, preserving assets, maps and .git.
+
+## v0.2.17 — Tank turrets & sentry update
+
+- The sentry gun now uses `specialBarrel3_outline.png` as its rotating weapon on top of `barricadeMetal.png`.
+- Tanks now use a colored rotating turret base based on `towerDefense_tile181.png`.
+- The turret base and cannon barrel now rotate together so the barrel no longer appears loose on the hull.
+- The four tank types now use four distinct Kenney body textures.
+- Turret and barrel alignment was adjusted for both player tanks and placed tank units.
+
+
 
 C++17 / CMake / raylib 5.5. Windows + Qt Creator (Desktop MinGW).
+
+## v0.2.16 — Ammunition, reload & HUD
+
+Update an existing v0.2.15 project by extracting this release into its root. The ZIP contains all source files, headers, CMakeLists.txt, README.md, CHANGELOG.md and .gitignore. No assets or maps changed, so they are not included. Keep your existing `assets/`, `maps/` and `.git/` folders. A clean installation still needs the assets and maps from v0.2.15.
+
+Every player weapon and AI combat unit now has a finite magazine and reserve. The following provisional values apply to each projectile category:
+
+| Weapon | Loaded | Reserve | Reload (seconds) |
+|---|---:|---:|---:|
+| Pistol | 12 | 48 | 1.1 |
+| Shotgun | 6 | 24 | 2.0 |
+| Rifle | 30 | 120 | 1.5 |
+| Gatling / sentry | 60 | 180 | 2.5 |
+| Tank / cannon turret | 1 | 24 | 1.6 |
+| Rocket turret | 4 | 12 | 2.8 |
+| Bazooka | 1 | 8 | 2.4 |
+
+Press **R** to reload manually. Empty magazines reload automatically if spare rounds remain; firing is blocked until the reload and normal weapon cooldown are finished. A shotgun blast spends one shell for all five pellets. Partially loaded magazines retain their unused rounds. Moving and aiming remain possible during reload. Holding fire continues shooting when ready. AI units also reload automatically and eventually run out; no ammo pickups or resupply exist yet. F2 resets the training/playtest battle and its ammunition. Pausing freezes the simulation and reload timers.
+
+F3 preserves the ammunition and reload state of each test infantry weapon. The reload timer of an inactive infantry weapon (or the soldier while driving) is frozen until used again. Entering and leaving an unmanned vehicle preserves its ammunition and reload state; a reload already started continues on a parked vehicle. Sentries start with their own ammunition. Existing map format v6 is unchanged; ammunition is runtime state, not stored in the editor map.
+
+The HUD now shows health as a bar and numeric value, loaded and reserve ammunition, weapon name, reload progress, empty-ammo status, sentry availability and context hints. Armor, supplies, inventory and multiplayer are not introduced here. The local C++17 simulation and ammunition scenarios were checked with a temporary harness; the graphical build/HUD rendering could not be run because raylib is unavailable here.
+
+### Historical release notes
+
+## v0.2.15 — Playable infantry & vehicles
+
+Start as a Rifle Soldier in Training or any map playtest. WASD moves the soldier in world directions; the mouse aims and left click fires. F3 cycles Rifle, Bazooka, Pistol and Shotgun as a temporary test control. It does not heal or reset the battle. Each uses the existing weapon-specific projectile and fire interval. The current sprite poses are unchanged.
+
+Place a tank in the Units tab, right-click it, choose the same team as the player (Blue by default), and set `Control: unmanned`. AI is still the default for placed tanks and for maps from versions 1–5. An unmanned tank stays still and does not shoot, but is solid and can be damaged. Move the soldier near it and press E; eligible tanks are highlighted in gold. E exits to a free nearby position. If the exit is obstructed, the player remains inside. Tanks retain their type, position, size, hull/turret orientation, cooldown and health while changing control. The soldier retains their own health and weapon. A destroyed occupied tank ends the local life; F2 resets the battlefield, including vehicles and infantry.
+
+Q deploys one friendly Sentry Gun in the aim direction per reset, on foot only. Deployment fails without consuming the sentry if the route or destination is blocked. The sentry has the existing neutral metal stand and rotates/fires via the local AI. F4 is a team-test shortcut only while alive and on foot. The camera follows the currently controlled unit; in a tank, W/S drives and A/D turns the hull independently of mouse aim.
+
+Training and `vehicle_demo` offer all four friendly unmanned tanks. The new save format is v6: the tenth cell field is `unmanned` (0/1, tanks only). Versions 1–5 still load; existing saved maps and assets are unchanged. Keep your own newer map files when updating.
+
+The local simulation is C++17; entry/exit, shot types, health/cooldown preservation, deployment and map compatibility were checked in a temporary core harness. No test files are shipped. The full graphical build still requires raylib and has not been run here. This version does not implement ammo limits, walking animation, a driver-transfer animation, LAN or vehicle capture.
+
+### Historical release notes
 
 ## v0.2.14 — Turret alignment & projectiles
 
@@ -72,26 +147,26 @@ F4 cycles the 14 existing colors for local testing only. A future host assigns t
 - Effects: reuse available explosion, smoke and impact artwork; never bake smoke or flames into damaged sprites.
 
 ## Controls
-W/S drive, A/D rotate chassis, mouse aims turret, left mouse fires, scroll zooms, G toggles grid, F2 resets current tank and map damage, F3 cycles the four player tank types (resets training state), F4 cycles 14 team colors in training or playtest without resetting the tank, Esc pauses, F11 fullscreen. Training range has solid obstacles, map boundaries and projectile collisions. Local destructible props, opponents, allied units and tank health are implemented.
+On foot: WASD move, F3 cycles infantry weapons, E enters a nearby friendly unmanned tank, Q deploys a sentry. In a tank: W/S drive, A/D turn the chassis, E exits. Both: mouse aim, left mouse fire, scroll zoom, G toggles grid, F2 resets the battlefield to infantry, F4 changes team only while alive and on foot, Esc pauses, F11 fullscreen.
 
 ## Architecture
 `AnnihilationProtocol::GameApplication` manages the game loop, input and audio lifetime. `UI` draws menus, `Rendering` loads textures and draws the battlefield, `Battlefield::World` owns the simulation, `Vehicles::Tank` implements shared tank behavior and `Weapons::Shot` represents a projectile. `MediumTank` and `HeavyTank` retain their existing statistics. Shared vector math lives in `common/math.hpp`. One executable, no separate core library or test target. Headers are explicitly listed in CMake. The host will run inside the graphical game, not as a separate server executable.
 
-The training layout now has six extra destructible targets; controls and tank stats are retained. Tank body rendering now adds 180 degrees, without changing turret aim or movement. LAN remains a placeholder; opponent/tank damage and persistent settings are not implemented. The C++17 map, tank and world sources compiled and a temporary local simulation check passed for all six destructible object types, reset, map independence and existing/new map IDs. No tests are shipped. The full graphical build has not been verified because raylib is unavailable in this environment.
+The training layout contains destructible targets and four unmanned tanks. Player interaction lives in `world/player_interaction.cpp`; the `World` owns the current soldier and mounted tank, parked tanks and other combat units. The same polymorphic Tank interface drives all four tank classes. LAN remains a placeholder.
 
 ## Map editor
 Open Map Editor in the main menu. The editor starts with a copy of the training map. Terrain and Objects tabs contain paginated thumbnail palettes (40 terrain tiles and 32 object types); the Spawn point tool is separate. Terrain painting changes only the background. Physical objects and spawn markers are placed by clicking an empty cell, with a transparent preview. Snap on centres objects in their cell; Snap off permits integer world-unit positions within the cell. Spawn markers always stay centred. Esc cancels placement or selection; Back returns to the main menu. In Select mode, click an object to highlight its bounds. Right-click an object to open its properties (rotation in 90-degree steps, collision on/off, delete); close the menu to keep the selection. Ctrl+C copies the selected object and its properties; Ctrl+V starts placement of that copy. Delete removes only the selected object or marker, leaving terrain unchanged. Oil spills, twigs, leaves and wrecks start with collision disabled. Object sprites use half their original Retina PNG dimensions at 100% size. Collision and selection use matching rectangular bounds (including quarter-turn rotation); transparent pixels are not excluded. Terrain retains its fixed tile size. One object or spawn marker per cell (64 world units per cell). The W and H +/- buttons above the map change dimensions independently in steps of 8 tiles (8–128 per axis); the default is 24 × 16. Existing tiles are preserved; shrinking is rejected if it would remove non-default terrain, an object or spawn. Scroll to zoom the editor, drag with the middle mouse button to pan, and click Fit to restore the overview.
 
-Click the name field to enter a name (1–32 ASCII letters, digits, hyphen or underscore). Save and Load use `maps/custom/<name>.json` in the configured source directory. Confirm before overwriting or discarding unsaved edits with New/Load. Playtest loads an independent copy; Esc and Return to editor return to the draft. F2/F3 reset the tank and damage state at the custom spawn. Training restores the original training map. Spawn validation is conservative: the spawn cell and four neighbours must have no objects. Each map supports up to four unique numbered spawns (players 1–4). New markers use the first free slot; right-click a marker and click Player to cycle its number (swaps with another marker if occupied). Copying a spawn assigns a new free number. Slots shows the number of available player positions, and Test P cycles available spawns for Playtest. A map may use non-consecutive player numbers. The game camera follows the locally controlled tank, including after entering a playtest or resetting. Only the local player tank is directly controlled; placed units use local AI. A future LAN lobby must assign unused map slots and enforce the map capacity via MapData::playerCapacity().
+Click the name field to enter a name (1–32 ASCII letters, digits, hyphen or underscore). Save and Load use `maps/custom/<name>.json` in the configured source directory. Confirm before overwriting or discarding unsaved edits with New/Load. Playtest loads an independent copy; Esc and Return to editor return to the draft. F2 resets the player to infantry and restores the map damage state at the custom spawn. Training restores the original training map. Spawn validation is conservative: the spawn cell and four neighbours must have no objects. Each map supports up to four unique numbered spawns (players 1–4). New markers use the first free slot; right-click a marker and click Player to cycle its number (swaps with another marker if occupied). Copying a spawn assigns a new free number. Slots shows the number of available player positions, and Test P cycles available spawns for Playtest. A map may use non-consecutive player numbers. The game camera follows the locally controlled soldier or tank. Placed tanks can be AI or unmanned; other placed units use local AI. A future LAN lobby must assign unused map slots and enforce the map capacity via MapData::playerCapacity().
 
-Map JSON version 4 stores width, height and `[terrain, object, spawn, rotation, solid, offsetX, offsetY, sizePercent]` per cell. Versions 1–3 remain readable; older objects default to centre offsets 32 and size 100%. Spawn is 0 (none) or 1–4 (player number). Rotation is 0–3 quarter turns; solid is 0 or 1. Version 1 and 2 maps remain readable at their original 24 × 16 dimensions; legacy spawn markers are numbered in row order. Legacy maps with more than four spawn markers are rejected. Version 1 defaults to rotation 0 and collision enabled. Stable asset IDs are listed in `src/map/map_catalog.hpp`; append entries instead of reordering. The editor and game share `Rendering::drawMap`: background first, then objects. The editor input and palette are split into `editor_objects.cpp`, `editor_palette.cpp` and `editor_view.cpp`. No additional dependency or CMake target. Saving writes directly to the chosen file; keep backups of important maps.
+Map JSON version 6 stores width, height and `[terrain, object, spawn, rotation, solid, offsetX, offsetY, sizePercent, team, unmanned]` per cell. Versions 1–5 remain readable; older objects default to centre offsets 32 and size 100% where absent, and tanks default to AI. Spawn is 0 (none) or 1–4 (player number). Rotation is 0–3 quarter turns; solid is 0 or 1. Version 1 and 2 maps remain readable at their original 24 × 16 dimensions; legacy spawn markers are numbered in row order. Legacy maps with more than four spawn markers are rejected. Version 1 defaults to rotation 0 and collision enabled. Stable asset IDs are listed in `src/map/map_catalog.hpp`; append entries instead of reordering. The editor and game share `Rendering::drawMap`: background first, then objects. The editor input and palette are split into `editor_objects.cpp`, `editor_palette.cpp` and `editor_view.cpp`. No additional dependency or CMake target. Saving writes directly to the chosen file; keep backups of important maps.
 
 Right-click an object and use Size +/- to scale it from 50% to 200% in steps of 25%. Select an object and press M (or Move in its context menu), then click its new position; Esc cancels without modifying the original. Ctrl+Z/Ctrl+Y undo and redo up to 30 map snapshots per direction; a continuous terrain stroke is one action. Loading a map clears history. Browse lists saved JSON files by name with pagination and confirms discarding unsaved edits. One object or spawn anchor per grid cell remains a deliberate limitation; scaled objects can overlap adjacent cells. Spawn validation rejects scaled blocking objects that are too close.
 
 Existing map files retain their format, IDs and size percentages. The new IDs are appended, not reordered. Maps using new IDs require this version or later.
 
 ## Roadmap
-Next: tank health and a local enemy target, then LAN multiplayer, more playable units and game modes. Building construction follows the playable combat loop. No separate documentation, scripts or tests are shipped.
+Next: ammunition, reloading and an expanded HUD; then additional AI modes, team/spawn configuration, buildings and construction, and LAN multiplayer. No separate documentation, scripts or tests are shipped.
 
 ## C++ assignment — requirements overview
 Search for `Vereiste X:` in the source or this README. The English descriptions are taken from the official assignment. **Aanwezig** means an implementation is visible in the source, not that the teacher has awarded the point. **Deels** means incomplete or awaiting verification; **Open** means not implemented. Green criteria (1, 20, 54, 55) belong in README; red criteria (10–12, 14–19) need no source marker. The table intentionally lists all 60, including incomplete criteria.
@@ -124,7 +199,7 @@ Search for `Vereiste X:` in the source or this README. The English descriptions 
 | Vereiste 24: | 24. at least 2 destructors | Aanwezig | GameAssets and SoundResource destructors |
 | Vereiste 25: | 25. member initialization in constructors (the stuff behind a colon) | Aanwezig | world/world.cpp |
 | Vereiste 26: | 26. constructor forwarding | Deels | map/map_data.cpp — delegating constructor; confirm grading interpretation |
-| Vereiste 27: | 27. useful proven (dynamic) polymorphism | Aanwezig | world/world.cpp; F3 selects dynamic tank type |
+| Vereiste 27: | 27. useful proven (dynamic) polymorphism | Aanwezig | world/world.cpp; entering a parked tank selects its concrete dynamic type |
 | Vereiste 28: | 28. useful usage of "this" (if the code does not work without it) | Open | Not yet implemented |
 | Vereiste 29: | 29. useful member function | Aanwezig | application/game_application.cpp |
 | Vereiste 30: | 30. default values in function definition | Aanwezig | rendering/world_renderer.cpp |

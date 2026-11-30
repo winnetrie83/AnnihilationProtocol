@@ -21,10 +21,8 @@ public:
     GameAssets& operator=(const GameAssets&) = delete;
     std::array<Texture2D,Battlefield::terrainCatalog.size()> terrain{};
     std::array<Texture2D,Battlefield::objectCatalog.size()> objects{};
-    std::array<std::array<Texture2D, Vehicles::teamColorNames.size()>,4> bodies{};
-    std::array<Texture2D, Vehicles::teamColorNames.size()> barrels{};
+    std::array<Texture2D,Vehicles::teamColorNames.size()> tankTurretBases{}, mammothSecondaryBarrels{};
     std::array<std::array<Texture2D,Vehicles::teamColorNames.size()>,Battlefield::unitSpecs.size()> unitBodies{}, unitWeapons{};
-    std::array<Texture2D,Vehicles::teamColorNames.size()> mammothBarrels{}, lightBarrels{};
     std::array<Texture2D,static_cast<std::size_t>(Weapons::ProjectileType::Count)> projectileTextures{};
     std::array<Texture2D,5> explosionFrames{};
     const std::filesystem::path& root() const { return assetRoot; }

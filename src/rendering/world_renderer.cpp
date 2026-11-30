@@ -17,7 +17,7 @@ static void sprite(Texture2D t,float x,float y,float w,float h,float angle=0) {
 void drawObject(const Battlefield::Cell& cell,const GameAssets& assets,float x,float y,Color tint) {
     if (cell.object == Battlefield::Object::None) return;
     if (Battlefield::isCombatUnit(cell.object)) {
-        Battlefield::CombatUnit unit{cell.object,{x,y},cell.team,90.f*cell.rotation,90.f*cell.rotation,0,cell.sizePercent/100.f,Battlefield::unitSpec(cell.object).health,cell.solid};
+        Battlefield::CombatUnit unit{cell.object,{x,y},cell.team,90.f*cell.rotation,90.f*cell.rotation,0,cell.sizePercent/100.f,Battlefield::unitSpec(cell.object).health,cell.solid,cell.unmanned};
         drawCombatUnit(unit,assets,tint); return;
     }
     const auto texture = assets.objects.at(int(cell.object));
@@ -62,11 +62,15 @@ void drawMap(const Battlefield::MapData& map,const GameAssets& assets,bool grid,
 void drawWorld(const Battlefield::World& world,const GameAssets& assets,Camera2D camera,bool grid,Vehicles::TeamColor teamColor) {
     BeginMode2D(camera);
     drawMap(world.mapData(),assets,grid,false,&camera);
-    const auto index=static_cast<std::size_t>(world.player().type());
-    const auto color=static_cast<std::size_t>(teamColor);
+    (void)teamColor; // Team is owned by the world.
     for (const auto& unit:world.units()) drawCombatUnit(unit,assets,WHITE,true);
-    const auto barrel=index==2?assets.lightBarrels[color]:index==3?assets.mammothBarrels[color]:assets.barrels[color];
-    drawTank(world.player(),assets.bodies.at(index).at(color),barrel,world.playerHealth()>0?WHITE:Color{55,55,55,255});
+    if (world.inTank()) {
+        drawCombatUnit(world.mountedUnit(),assets);
+    } else {
+        drawCombatUnit(world.infantry(),assets);
+        if (const auto* nearby=world.nearbyTank())
+            DrawCircleLines(int(nearby->pos.x),int(nearby->pos.y),nearby->radius()+5,GOLD);
+    }
     // Vereiste 38: 38. at least 4 useful const references for variables
     // Teken elk bestaand projectiel zonder een kopie te maken.
     for (const auto& shot : world.projectiles()) {
