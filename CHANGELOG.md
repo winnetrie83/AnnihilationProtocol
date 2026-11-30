@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.10 - Extended team assets
+- Add 336 Hitman and Robot sprites, 448 marked platform sprites and 27 outline bullet variants.
+- Use central Remastered color folders for all new assets; preserve originals, alpha and dimensions.
+- Gameplay and asset loading remain unchanged; merge into v0.2.9.
+
+## 0.2.9 - Infantry and defense team colors
+- Add 336 infantry and 420 Tower Defense team-color textures.
+- Preserve alpha, dimensions and original assets; retain existing gameplay.
+- Include previously delivered special barrels for users updating from the committed version.
+
+## 0.2.8 - Special barrel team colors
+- Add seven special outline barrel variants in each of the 14 team color folders (98 files).
+- Preserve neutral parts, dimensions, transparency and original assets.
+- No gameplay changes. Update ZIP contains only new assets; retain existing assets and maps.
+
 ## 0.2.7 – Additional large team-color body variants
 - Add team-color variants of `tankBody_huge_outline.png` for all 14 color folders.
 - Add team-color variants of `tankBody_darkLarge_outline.png` for all 14 color folders.

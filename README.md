@@ -1,4 +1,4 @@
-# Annihilation Protocol v0.2.6 — Asset organization
+# Annihilation Protocol v0.2.10 — Extended team assets
 
 C++17 / CMake / raylib 5.5. Windows + Qt Creator (Desktop MinGW).
 
@@ -19,10 +19,10 @@ cmake --build build -j 4
 build\AnnihilationProtocol.exe
 ```
 
-The v0.2.6 update includes a replacement `assets/Topdown Tanks Remastered` folder. Back up and remove the old folder before extracting; keep all other asset packs and custom maps. CMake copies assets next to the executable. Tank chassis and gun barrels use only outline Retina PNGs. Original dimensions, rendering scale and gameplay remain unchanged.
+The v0.2.10 update adds special infantry, robots, marked platforms and missing outline bullet colors. It requires the existing v0.2.9 assets and does not restore deleted assets. Merge into the existing assets folder; do not delete existing assets or custom maps. CMake copies assets next to the executable. Tank chassis and gun barrels use only outline Retina PNGs. Original dimensions, rendering scale and gameplay remain unchanged.
 
 ## Asset organization
-Within `assets/Topdown Tanks Remastered/PNG/Retina/`, `colors/<color>/` contains team-colored chassis, gun barrels and available bullet sprites; `neutral/` holds non-team assets (special gun barrels, tracks, effects and unassigned chassis); `tiles/` holds terrain; `map_objects/` holds scenery including oil drums and crates, regardless of their decorative color. Original sprite names and generated team-color names are preserved. The five original bullet palettes are retained; no new bullet colors are generated in this update. Other asset packs remain unchanged. The license and reference sheets remain in the pack. Use a fresh build directory to avoid stale copies of old assets.
+Within `assets/Topdown Tanks Remastered/PNG/Retina/`, `colors/<color>/` contains team-colored chassis, gun barrels and available bullet sprites; `neutral/` holds non-team assets (special gun barrels, tracks, effects and unassigned chassis); `tiles/` holds terrain; `map_objects/` holds scenery including oil drums and crates, regardless of their decorative color. Original sprite names and generated team-color names are preserved. All 14 outline bullet palettes are now available; projectile rendering is unchanged. Other asset packs remain unchanged. The license and reference sheets remain in the pack. Use a fresh build directory to avoid stale copies of old assets.
 
 ## Team colors
 The 14 team color variants use matching outline PNG bodies and barrels with the original dimensions and alpha. F4 is a local preview only, not a player color selection feature. A future host will assign colors by team. Three barrel styles are supplied; barrel 1 is currently used by both tank types. Projectiles are unchanged.
@@ -33,6 +33,17 @@ The 14 team color variants use matching outline PNG bodies and barrels with the 
 - Added `tankBody_darkLarge_outline.png` in all 14 team-color folders.
 - Existing folder structure remains the same: `colors/<team>/`, `neutral/`, `tiles/`, `map_objects/`.
 - Gameplay code is unchanged; these are extra selectable assets for future vehicle variants.
+
+## Special barrel assets
+Seven outline special barrel models are available in each of the 14 `colors/<team>/` folders. The original red accents are recolored to match the existing barrel palette; neutral pixels and alpha are preserved. Original textures in `neutral/` remain unchanged. These assets are not yet selectable in gameplay.
+
+## Infantry and defense assets
+- 24 infantry sprites (Soldier 1/2 and Survivor 1/2, six poses each) originally in `Topdown Shooter/PNG/colors/<team>/`, now intended for the central Remastered color folders.
+- 30 selected Tower Defense sprites originally in `Tower Defense/PNG/Retina/colors/<team>/`, now intended for the central Remastered color folders.
+- Original assets remain in place; generated assets are not yet used by gameplay.
+
+## Extended team assets
+All new team assets use `assets/Topdown Tanks Remastered/PNG/Retina/colors/<team>/`. Add 24 Hitman/Robot poses, 32 marked platform tiles and 27 missing outline bullet variants. Existing infantry and defense assets from v0.2.9 should be moved into the same color folders. Original dimensions and alpha are preserved. These new sprites are not yet used by gameplay.
 
 ## Controls
 W/S drive, A/D rotate chassis, mouse aims turret, left mouse fires, scroll zooms, G toggles grid, F2 resets current tank, F3 switches between medium and heavy (resets training state), F4 cycles 14 team colors in training or playtest without resetting the tank, Esc pauses, F11 fullscreen. Training range has solid obstacles, map boundaries and projectile collisions. No opponents or damage system yet.
