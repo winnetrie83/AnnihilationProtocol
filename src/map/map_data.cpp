@@ -109,6 +109,12 @@ MapData MapData::training() {
         cell.object = Object::Tree;
         map.setCell(int(p.x),int(p.y),cell);
     }
+    // Destructible targets: separate from spawn and its four neighbours.
+    for (int i=0; i<6; ++i) {
+        Cell target = map.at(8+i*2,8);
+        target.object = static_cast<Object>(static_cast<int>(Object::WoodCrate)+i);
+        map.setCell(8+i*2,8,target);
+    }
     Cell spawn = map.at(12,10);
     spawn.spawn = 1;
     map.setCell(12,10,spawn);

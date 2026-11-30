@@ -13,10 +13,18 @@ constexpr int minMapSize = 8, maxMapSize = 128, maxPlayers = 4;
 // Terrein en obstakel hebben elk maar een byte nodig per kaartcel.
 enum class Terrain : std::uint8_t { Grass, RoadX, RoadY, Crossing, Sand, Grass2, Sand2, GrassCornerUL, GrassCornerUR,
     GrassCornerLL, GrassCornerLR, GrassSplitN, GrassSplitE, GrassSplitS, GrassSplitW,
-    SandRoadX, SandRoadY, SandCrossing, SandCornerUL, SandCornerUR, SandCornerLL, SandCornerLR };
+    SandRoadX, SandRoadY, SandCrossing, SandCornerUL, SandCornerUR, SandCornerLL, SandCornerLR,
+    GrassRoundCross, GrassRoadEndE, GrassRoadEndN, GrassRoadEndS, GrassRoadEndW, GrassDirtRoadE, GrassDirtRoadN, GrassDirtRoadS, GrassDirtRoadW, GrassTransitionE, GrassTransitionN, GrassTransitionS, GrassTransitionW, SandRoundCross, SandSplitN, SandSplitE, SandSplitS, SandSplitW };
 enum class Object : std::uint8_t { None, Sandbag, Tree, BeigeSandbag, OpenSandbag, GreenTreeSmall, BrownTreeLarge,
     BrownTreeSmall, WoodCrate, MetalCrate, RedBarrel, GreenBarrel, BlackBarrel, RustBarrel,
-    MetalBarricade, WoodBarricade, RedFence, YellowFence, LargeOilSpill, SmallOilSpill, GreenTwigs, BrownTwigs };
+    MetalBarricade, WoodBarricade, RedFence, YellowFence, LargeOilSpill, SmallOilSpill, GreenTwigs, BrownTwigs,
+    BeigeOpenSandbag, CrookedWire, StraightWire, GreenLeaf, BrownLeaf, WoodCrateWreck, MetalCrateWreck, RedBarrelWreck, GreenBarrelWreck, BlackBarrelWreck, RustBarrelWreck };
+// Default placement collision; the editor can still override it.
+inline constexpr bool defaultSolid(Object object) {
+    return (object != Object::None && object < Object::LargeOilSpill) ||
+           object == Object::BeigeOpenSandbag || object == Object::CrookedWire ||
+           object == Object::StraightWire;
+}
 // Background and object data are separate layers, even when stored in one grid cell.
 struct Cell {
     Terrain terrain = Terrain::Grass;

@@ -23,6 +23,7 @@ public:
     std::array<std::array<Texture2D, Vehicles::teamColorNames.size()>,2> bodies{};
     std::array<Texture2D, Vehicles::teamColorNames.size()> barrels{};
     Texture2D bullet{};
+    std::array<Texture2D,5> explosionFrames{};
     const std::filesystem::path& root() const { return assetRoot; }
 private:
     std::filesystem::path assetRoot;

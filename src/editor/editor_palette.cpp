@@ -24,7 +24,7 @@ void Editor::palette(const Rendering::GameAssets& assets, int height) {
         if (!contextOpen && hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
             cancelTool();
             if (terrainTab) { mode=Mode::Terrain; terrainId=id; }
-            else { mode=Mode::Object; brush=Cell{}; brush.object=Object(id); brush.solid=id<int(Object::LargeOilSpill); }
+            else { mode=Mode::Object; brush=Cell{}; brush.object=Object(id); brush.solid=defaultSolid(brush.object); }
         }
     }
     float y=96.f+perPage*34;

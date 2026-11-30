@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.12 - Kenney assets and local combat
+- Restore the original Kenney style and retain all 1,778 committed team-color variants.
+- Archive custom prototype artwork outside the game project; omit duplicate Remastered root files and non-outline vehicle sprites.
+- Expose all 40 original terrain tiles and 32 object types in the map editor without changing existing map IDs.
+- Add six native-resolution crate/barrel wreck sprites and local destruction rules; animate existing explosion frames separately.
+- Reset damage and effects with F2/F3 without changing saved maps; add destroyed-target counter.
+- Preserve the committed custom map and project requirement comments.
+- Update README and version. Core simulation checks pass; graphical build not verified.
+
 ## 0.2.11 - Blue team prototype assets
 - Add nine blue team prototype sprites and one neutral wreck as individual transparent PNG files.
 - Preserve existing assets and gameplay; vehicles are combined prototype sprites pending review.

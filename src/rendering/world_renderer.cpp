@@ -63,6 +63,11 @@ void drawWorld(const Battlefield::World& world,const GameAssets& assets,Camera2D
     // Vereiste 38: 38. at least 4 useful const references for variables
     // Teken elk bestaand projectiel zonder een kopie te maken.
     for (const auto& shot : world.projectiles()) sprite(assets.bullet,shot.pos.x,shot.pos.y,6,14,shot.heading);
+    // Separate transient effects; no smoke or explosion is baked into the wreck.
+    for (const auto& impact : world.impacts()) {
+        const auto frame=std::min(std::size_t(impact.age/.07f),assets.explosionFrames.size()-1);
+        sprite(assets.explosionFrames[frame],impact.position.x,impact.position.y,48,48);
+    }
     EndMode2D();
 }
 }

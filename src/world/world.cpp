@@ -9,17 +9,16 @@ using Vehicles::MediumTank;
 using Vehicles::HeavyTank;
 // Vereiste 25: 25. member initialization in constructors (the stuff behind a colon)
 // De wereld krijgt meteen een trainingskaart en een concrete tank.
-World::World() : map(MapData::training()), tank(std::make_unique<MediumTank>()) { spawn=map.spawnPosition(); resetTank(); }
+World::World() : map(MapData::training()), originalMap(map), tank(std::make_unique<MediumTank>()) { spawn=map.spawnPosition(); resetTank(); }
 void World::loadMap(const MapData& newMap, int playerNumber) {
     Vec newSpawn = newMap.spawnPosition(playerNumber);
-    MapData copy(newMap);
-    map = copy;
+    originalMap = newMap;
     spawn = newSpawn;
     resetTank();
 }
 void World::loadTraining() {
-    map = MapData::training();
-    spawn = map.spawnPosition();
+    originalMap = MapData::training();
+    spawn = originalMap.spawnPosition();
     resetTank();
 }
 void World::resetTank() {
@@ -33,9 +32,12 @@ void World::selectTank(TankType type) {
     // Toewijzing aan unique_ptr vernietigt de vorige tank automatisch via de virtuele destructor.
     if (type == TankType::Heavy) tank = std::make_unique<HeavyTank>();
     else tank = std::make_unique<MediumTank>();
+    map = originalMap;
     tank->setPosition(spawn);
     shots.clear();
-    fired = 0;
+    activeImpacts.clear();
+    objectHits.assign(static_cast<std::size_t>(map.width()*map.height()), 0);
+    fired = destroyed = 0;
 }
 
 bool World::blocked(Vec p, float r) const {
@@ -43,6 +45,10 @@ bool World::blocked(Vec p, float r) const {
         return true;
     if (p.x-r < 0 || p.y-r < 0 || p.x+r >= map.width()*tile || p.y+r >= map.height()*tile)
         return true;
+    return blockingObject(p,r) >= 0;
+}
+
+int World::blockingObject(Vec p, float r) const {
     for (int y = std::max(0,int((p.y-r)/tile)-2); y <= std::min(map.height()-1,int((p.y+r)/tile)+2); ++y) {
         for (int x = std::max(0,int((p.x-r)/tile)-2); x <= std::min(map.width()-1,int((p.x+r)/tile)+2); ++x) {
             if (!at(x,y).blocks()) continue;
@@ -51,10 +57,10 @@ bool World::blocked(Vec p, float r) const {
             const auto half=cell.objectHalfExtents();
             const float cx=std::clamp(p.x,ox-half.x,ox+half.x);
             const float cy=std::clamp(p.y,oy-half.y,oy+half.y);
-            if ((p.x-cx)*(p.x-cx)+(p.y-cy)*(p.y-cy) <= r*r) return true;
+            if ((p.x-cx)*(p.x-cx)+(p.y-cy)*(p.y-cy) <= r*r) return y*map.width()+x;
         }
     }
-    return false;
+    return -1;
 }
 
 void World::step(Input input, float dt) {
@@ -70,13 +76,20 @@ void World::step(Input input, float dt) {
         shots.push_back(*shot);
         ++fired;
     }
+    for (auto& impact : activeImpacts) impact.age += dt;
+    activeImpacts.erase(std::remove_if(activeImpacts.begin(),activeImpacts.end(),
+        [](const Impact& impact) { return impact.age >= .35f; }),activeImpacts.end());
     for (auto& shot : shots) {
         const auto d = AnnihilationProtocol::forward(shot.heading);
         shot.life -= dt;
         for (int j = 0; j < 5 && shot.life > 0; ++j) {
             shot.pos.x += d.x*shot.speed*dt/5;
             shot.pos.y += d.y*shot.speed*dt/5;
-            if (blocked(shot.pos,3)) shot.life = 0;
+            if (blocked(shot.pos,3)) {
+                const int index = blockingObject(shot.pos,3);
+                if (index >= 0) damageObject(index);
+                shot.life = 0;
+            }
         }
     }
     // Vereiste 49: 49. useful usage of a lambda function

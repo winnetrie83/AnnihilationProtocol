@@ -17,7 +17,7 @@ Texture2D GameAssets::load(const std::string& name) {
 GameAssets::GameAssets() {
     assetRoot=std::filesystem::path(GetApplicationDirectory())/"assets";
     if (!std::filesystem::exists(assetRoot)) assetRoot=ANNIHILATION_PROTOCOL_ASSETS;
-    textures.reserve(terrain.size()+objects.size()+3*Vehicles::teamColorNames.size()+1);
+    textures.reserve(terrain.size()+objects.size()+3*Vehicles::teamColorNames.size()+1+explosionFrames.size());
     try {
         for (std::size_t i=0; i<terrain.size(); ++i) terrain[i]=load(std::string("tiles/")+Battlefield::terrainCatalog[i].sprite);
         for (std::size_t i=1; i<objects.size(); ++i) objects[i]=load(std::string("map_objects/")+Battlefield::objectCatalog[i].sprite);
@@ -33,6 +33,8 @@ GameAssets::GameAssets() {
             SetTextureFilter(barrels[i],TEXTURE_FILTER_POINT);
         }
         bullet=load("colors/blue/bulletBlue1_outline");
+        for (std::size_t i=0; i<explosionFrames.size(); ++i)
+            explosionFrames[i]=load("neutral/explosion"+std::to_string(i+1));
     } catch (...) {
         for (auto texture : textures) UnloadTexture(texture);
         throw;

@@ -16,6 +16,7 @@ using Vehicles::Input;
 using Vehicles::TankType;
 using Vehicles::Tank;
 using Weapons::Shot;
+struct Impact { Vec position; float age = 0.f; };
 // Vereiste 3: 3. useful and correct encapsulation (explain why)
 // Alleen World kan de tank, projectielen en schotenteller wijzigen; de renderer
 // krijgt read-only toegang zodat hij de simulatieregels niet kan omzeilen.
@@ -36,8 +37,16 @@ public:
     const Tank& player() const { return *tank; }
     const std::vector<Shot>& projectiles() const { return shots; }
     unsigned shotCount() const { return fired; }
+    const std::vector<Impact>& impacts() const { return activeImpacts; }
+    unsigned destroyedCount() const { return destroyed; }
 private:
     MapData map;
+    MapData originalMap; // Unmodified copy for training reset.
+    std::vector<unsigned char> objectHits;
+    std::vector<Impact> activeImpacts;
+    unsigned destroyed = 0;
+    int blockingObject(Vec position, float radius) const;
+    void damageObject(int index);
     Vec spawn{};
     // Vereiste 6: 6. useful and correct object composition (explain why)
     // World bezit de tank, projectielen en cellen; hun levensduur volgt de wereld.

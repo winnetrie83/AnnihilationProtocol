@@ -6,7 +6,7 @@ struct AssetEntry { const char* name; const char* sprite; int width = 0; int hei
 // Retina sprites have twice the native resolution.
 inline constexpr float objectBaseScale = 0.5f;
 // Stable indices: append entries rather than reordering saved map IDs.
-inline constexpr std::array<AssetEntry, 22> terrainCatalog{{
+inline constexpr std::array<AssetEntry, 40> terrainCatalog{{
     {"Grass", "tileGrass1"},
     {"Road horizontal", "tileGrass_roadEast"},
     {"Road vertical", "tileGrass_roadNorth"},
@@ -29,8 +29,26 @@ inline constexpr std::array<AssetEntry, 22> terrainCatalog{{
     {"Sand corner UR", "tileSand_roadCornerUR"},
     {"Sand corner LL", "tileSand_roadCornerLL"},
     {"Sand corner LR", "tileSand_roadCornerLR"},
+    {"Grass round cross", "tileGrass_roadCrossingRound"},
+    {"Grass road end E", "tileGrass_roadTransitionE"},
+    {"Grass road end N", "tileGrass_roadTransitionN"},
+    {"Grass road end S", "tileGrass_roadTransitionS"},
+    {"Grass road end W", "tileGrass_roadTransitionW"},
+    {"Grass dirt road E", "tileGrass_roadTransitionE_dirt"},
+    {"Grass dirt road N", "tileGrass_roadTransitionN_dirt"},
+    {"Grass dirt road S", "tileGrass_roadTransitionS_dirt"},
+    {"Grass dirt road W", "tileGrass_roadTransitionW_dirt"},
+    {"Grass/sand E", "tileGrass_transitionE"},
+    {"Grass/sand N", "tileGrass_transitionN"},
+    {"Grass/sand S", "tileGrass_transitionS"},
+    {"Grass/sand W", "tileGrass_transitionW"},
+    {"Sand round cross", "tileSand_roadCrossingRound"},
+    {"Sand T north", "tileSand_roadSplitN"},
+    {"Sand T east", "tileSand_roadSplitE"},
+    {"Sand T south", "tileSand_roadSplitS"},
+    {"Sand T west", "tileSand_roadSplitW"},
 }};
-inline constexpr std::array<AssetEntry, 22> objectCatalog{{
+inline constexpr std::array<AssetEntry, 33> objectCatalog{{
     {"None", ""},
     {"Brown sandbag", "sandbagBrown", 64, 44},
     {"Green tree large", "treeGreen_large", 128, 128},
@@ -53,5 +71,16 @@ inline constexpr std::array<AssetEntry, 22> objectCatalog{{
     {"Small oil spill", "oilSpill_small", 28, 28},
     {"Green twigs", "treeGreen_twigs", 52, 44},
     {"Brown twigs", "treeBrown_twigs", 52, 44},
+    {"Beige open bags", "sandbagBeige_open", 84, 55},
+    {"Crooked wire", "wireCrooked", 88, 95},
+    {"Straight wire", "wireStraight", 33, 139},
+    {"Green leaf", "treeGreen_leaf", 16, 20},
+    {"Brown leaf", "treeBrown_leaf", 16, 20},
+    {"Wood crate wreck", "crateWood_wreck", 56, 56},
+    {"Metal crate wreck", "crateMetal_wreck", 56, 56},
+    {"Red barrel wreck", "barrelRed_top_wreck", 48, 48},
+    {"Green barrel wreck", "barrelGreen_top_wreck", 48, 48},
+    {"Black barrel wreck", "barrelBlack_top_wreck", 48, 48},
+    {"Rust barrel wreck", "barrelRust_top_wreck", 48, 48},
 }};
 }

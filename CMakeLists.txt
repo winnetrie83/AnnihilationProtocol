@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(AnnihilationProtocol VERSION 0.2.11 LANGUAGES C CXX)
+project(AnnihilationProtocol VERSION 0.2.12 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -49,6 +49,7 @@ add_executable(AnnihilationProtocol
     src/ui/menus.cpp
     src/ui/menus.hpp
     src/weapons/projectile.hpp
+    src/world/object_damage.cpp
     src/world/world.cpp
     src/world/world.hpp
 )
