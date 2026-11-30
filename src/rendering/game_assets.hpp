@@ -1,5 +1,3 @@
-// Vereiste 13: 13. correct protections (for header files)
-// Voorkomt dat dit headerbestand meermaals wordt verwerkt.
 #pragma once
 #include "raylib.h"
 #include "map_catalog.hpp"
@@ -10,11 +8,8 @@
 #include <string>
 #include <vector>
 namespace Rendering {
-// Owns the loaded textures until the game closes.
 class GameAssets {
 public:
-    // Vereiste 21: 21. at least 2 default constructors
-    // Laadt de standaardtextures zonder dat de aanroeper paden moet kiezen.
     GameAssets();
     ~GameAssets();
     GameAssets(const GameAssets&) = delete;
@@ -31,5 +26,7 @@ private:
     std::vector<Texture2D> textures;
     Texture2D load(const std::string& name);
     Texture2D loadAsset(const std::string& relativePath);
+    Texture2D loadAssetAny(const std::vector<std::string>& relativePaths);
+    Texture2D loadColoredAsset(const std::string& color,const std::string& name);
 };
 }

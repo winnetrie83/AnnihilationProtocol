@@ -1,4 +1,31 @@
-# Annihilation Protocol v0.2.18.1 — SpecialBarrel orientation fix
+# Annihilation Protocol v0.2.19.2 — Hull-relative idle MAG
+
+## v0.2.19.2 — Idle MAG orientation
+
+The front Mammoth turret follows hull rotation when it receives no new aim input, keeping its last angle relative to the hull. Active driver mouse or passenger directional input overrides that angle. The turret mount, rear turret, ammunition, crew rules, textures and maps are unchanged. Extract over v0.2.19.1; keep assets, maps and .git. This supersedes the world-angle retention behavior from v0.2.19.1.
+
+
+## v0.2.19.1 — Soldier palette and turret orientation
+
+Extract over v0.2.19, keeping assets, maps and .git. This ZIP includes full source and the 28 replacement RPG/shotgun sprites (14 team colors each). Original dimensions and alpha are preserved. The colors are matched to the existing Soldier 1 palette using the original green artwork. Team-color textures are now loaded strictly from their own color folder; a missing file is reported instead of silently substituting green.
+
+The Mammoth front MAG mount moves from +31 to +26 world pixels relative to the hull center at 100% scale. Its world-space aim is retained during hull movement and rotation unless its operator changes aim (mouse movement for the driver or directional keys for the local passenger). AI retains automatic target tracking. The rear turret remains drawn above the front turret. No other gameplay balance or map changes.
+
+
+
+## v0.2.19 — infantry classes and control rework
+
+Extract over v0.2.18.1, retaining assets, maps and .git. This update contains source, README, CHANGELOG and the new generated color variants for `soldier1_rpg` and `soldier1_shotgun`. It expects the standard `soldier1_gun`, `soldier1_machine` and `soldier1_silencer` sprites. If the custom RPG or shotgun textures are not present in another installation yet, the loader can still fall back to an existing placeholder sprite instead of crashing.
+
+- Reworked the player infantry roster into five distinct classes and loadouts: **Crewman**, **Engineer**, **Assault soldier**, **Anti-tank soldier** and **Phantom operative**. Each class now has its own gameplay role, name and HUD description.
+- Sprite usage updated to your requested Soldier 1 set: `soldier1_gun`, `soldier1_machine`, `soldier1_silencer`, `soldier1_rpg` and `soldier1_shotgun`.
+- On-foot controls changed: **W/S move forward/backward in the mouse direction**, **A/D strafe left/right**, while the unit keeps aiming at the mouse.
+- Crewman and Engineer are the vehicle-capable infantry classes. The Engineer can also **hack empty enemy vehicles** and enter them.
+- Assault can deploy the existing sentry with **Q**. Engineer now carries **3 anti-tank mines** and deploys them with **M**.
+- Added the new stealth class **Phantom operative** using the silenced weapon. After **3 seconds standing still**, the operative becomes camouflaged. Friendly rendering shows a translucent soldier; enemies are shown as a bush-like camouflage marker and AI only notices them again at close range or after they move/fire.
+- HUD expanded to show the current class, its role text and class-specific action hint.
+- Mammoth render order corrected so the **rear twin-barrel turret and its barrels render above the front turret**, and the **front turret mount is moved further forward** on the hull.
+- Vehicle damage stays simple: one health bar / hitpoint pool, no directional damage zones.
 
 ## v0.2.18.1 — Barrel orientation
 

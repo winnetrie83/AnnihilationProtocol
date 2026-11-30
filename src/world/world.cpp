@@ -5,12 +5,15 @@
 #include "mammoth_tank.hpp"
 #include <algorithm>
 #include <stdexcept>
+#include <cmath>
 
 namespace Battlefield {
+namespace {
+float distance(Vec a, Vec b) { return std::hypot(a.x-b.x,a.y-b.y); }
+}
+
 using Vehicles::MediumTank;
 using Vehicles::HeavyTank;
-// Vereiste 25: 25. member initialization in constructors (the stuff behind a colon)
-// De wereld krijgt meteen een trainingskaart en een concrete tank.
 World::World() : map(MapData::training()), originalMap(map), tank(std::make_unique<MediumTank>()) { spawn=map.spawnPosition(); resetBattlefield(); }
 void World::loadMap(const MapData& newMap, int playerNumber) {
     Vec newSpawn = newMap.spawnPosition(playerNumber);
@@ -24,30 +27,26 @@ void World::loadTraining() {
     resetBattlefield();
 }
 void World::resetBattlefield() {
-    driving=false; sentryAvailable=true; crew.reset(); secondary={};
+    driving=false; sentryAvailable=true; engineerMines=3; crew.reset(); secondary={};
     soldier={Object::RifleSoldier,spawn,playerTeam};
     soldier.health=unitSpec(soldier.type).health;
-    for (int i=0;i<4;++i) {
+    soldier.cooldown=0; soldier.stillness=0; soldier.camouflaged=false;
+    for (int i=0;i<5;++i) {
         auto type=static_cast<Object>(static_cast<int>(Object::PistolSoldier)+i);
         infantryAmmo[i]=Weapons::Ammunition(unitSpec(type).projectile);
     }
     map=originalMap;
-    shots.clear(); activeImpacts.clear();
+    shots.clear(); activeImpacts.clear(); minesPlaced.clear();
     objectHits.assign(static_cast<std::size_t>(map.width()*map.height()),0);
     fired=destroyed=0;
     spawnUnits();
 }
 
 void World::selectTank(TankType type) {
-    // Vereiste 41: 41. dynamic memory allocation (new)
-    // make_unique maakt de gekozen concrete tank dynamisch aan (geen expliciete new).
-    // Vereiste 42: 42. dynamic memory removing (delete or kill children)
-    // Toewijzing aan unique_ptr vernietigt de vorige tank automatisch via de virtuele destructor.
     if (type == TankType::Heavy) tank = std::make_unique<HeavyTank>();
     else if (type == TankType::Light) tank = std::make_unique<Vehicles::LightTank>();
     else if (type == TankType::Mammoth) tank = std::make_unique<Vehicles::MammothTank>();
     else tank = std::make_unique<MediumTank>();
-    // Mounting changes only the controlled vehicle, never the map or combat state.
 }
 
 bool World::blocked(Vec p, float r) const {
@@ -72,19 +71,42 @@ int World::blockingObject(Vec p, float r) const {
     }
     return -1;
 }
+void World::detonateMine(std::size_t index, Vec position) {
+    if (index>=minesPlaced.size() || !minesPlaced[index].active) return;
+    minesPlaced[index].active=false;
+    activeImpacts.push_back({position,0.f});
+}
+void World::stepMines(float dt) {
+    for (auto& mine : minesPlaced) if (mine.armTime>0) mine.armTime=std::max(0.f,mine.armTime-dt);
+    for (std::size_t i=0;i<minesPlaced.size();++i) {
+        auto& mine=minesPlaced[i];
+        if (!mine.active || mine.armTime>0) continue;
+        if (driving && playerHealth()>0 && playerTeam!=mine.team && distance(mine.pos,playerPosition())<=mine.triggerRadius+playerRadius()) {
+            tankHealth=std::max(0,tankHealth-85);
+            if (!tankHealth) { activeImpacts.push_back({playerPosition(),0.f}); soldier.health=0; crew.reset(); }
+            detonateMine(i,mine.pos);
+            continue;
+        }
+        for (auto& unit:combatants) {
+            if (!unit.alive() || unit.team==mine.team || !isTank(unit.type)) continue;
+            if (distance(mine.pos,unit.pos)>mine.triggerRadius+unit.radius()) continue;
+            unit.health=std::max(0,unit.health-85);
+            if (!unit.health) { activeImpacts.push_back({unit.pos,0.f}); ++destroyed; }
+            detonateMine(i,mine.pos);
+            break;
+        }
+    }
+    minesPlaced.erase(std::remove_if(minesPlaced.begin(),minesPlaced.end(),[](const Mine& mine){ return !mine.active; }),minesPlaced.end());
+}
 
 void World::step(Input input, float dt, PassengerInput passenger) {
     if (!std::isfinite(dt) || dt <= 0 || !std::isfinite(input.aim) ||
         !std::isfinite(input.turn) || !std::isfinite(input.throttle)) return;
     dt = std::min(dt, 0.05f);
-    // Vereiste 5: 5. useful and correct polymorphism (explain why)
-    // World gebruikt dezelfde Tank-interface voor medium en heavy; de virtuele
-    // stats() bepaalt tijdens uitvoering snelheid, draaigedrag en vuursnelheid.
-    // Vereiste 27: 27. useful proven (dynamic) polymorphism
-    // Wisselen van tanktype verandert de simulatie zonder aparte bewegingscode.
     if (!driving) stepInfantry(input,dt);
     else if (tankHealth>0) stepMounted(input,passenger,dt);
     stepUnits(dt);
+    stepMines(dt);
     for (auto& impact : activeImpacts) impact.age += dt;
     activeImpacts.erase(std::remove_if(activeImpacts.begin(),activeImpacts.end(),
         [](const Impact& impact) { return impact.age >= .35f; }),activeImpacts.end());
@@ -101,8 +123,6 @@ void World::step(Input input, float dt, PassengerInput passenger) {
             } else if (hitUnit(shot)) { shot.life=0; break; }
         }
     }
-    // Vereiste 49: 49. useful usage of a lambda function
-    // Het lokale predicaat selecteert verlopen of gebotste projectielen voor verwijdering.
     shots.erase(std::remove_if(shots.begin(),shots.end(),
         [](const Shot& shot) { return shot.life <= 0; }),shots.end());
 }

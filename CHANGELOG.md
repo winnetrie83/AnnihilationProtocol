@@ -1,3 +1,24 @@
+## 0.2.19.2 - Hull-relative idle MAG
+- Carry the front Mammoth turret with hull rotation whenever no new aim input is received, keeping its last hull-relative angle.
+- Preserve independent active aiming, turret position, crew and ammunition behavior.
+- No asset or map changes.
+
+## 0.2.19.1 - Soldier palette and Mammoth MAG fix
+- Recolor both custom Soldier 1 weapon poses with all 14 existing team palettes, preserving native dimensions and alpha.
+- Remove silent cross-team texture fallbacks.
+- Shift Mammoth front turret mount back five world pixels; preserve absolute MAG heading when the mouse is stationary or passenger provides no aim input.
+- Preserve rear turret layering, maps and gameplay balance.
+
+## v0.2.19 - Infantry classes, stealth and Mammoth layering
+- Replace the temporary infantry cycle with five class/loadout identities: Crewman, Engineer, Assault soldier, Anti-tank soldier and Phantom operative.
+- Use Soldier 1 textures for the playable infantry set: gun, machine, silencer, custom RPG and custom shotgun.
+- Rework infantry movement so W/S moves forward/backward relative to mouse aim and A/D strafes while keeping aim on the mouse.
+- Restrict vehicle operation to Crewman and Engineer; allow Engineer to hack and capture empty enemy vehicles.
+- Keep Assault as the sentry carrier (Q) and add Engineer anti-tank mines (M, 3 per reset).
+- Add stealth camouflage after 3 seconds standing still for the Phantom operative; render teammates translucently and enemies as bush camouflage.
+- Expand HUD text so the active class and its special ability are visible.
+- Draw the Mammoth front turret further forward and render the rear twin-barrel turret above the front mount.
+
 # Changelog
 
 ## 0.2.18.1 - SpecialBarrel orientation fix

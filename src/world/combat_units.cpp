@@ -12,6 +12,10 @@ int damageAgainst(const Weapons::Shot& shot,Object target) {
     if (target==Object::MediumTank) return std::max(1,shot.damage/2);
     return shot.damage;
 }
+bool visibleToTeam(const CombatUnit& target,std::uint8_t observerTeam,Vec observerPos) {
+    if (!target.camouflaged || target.team==observerTeam) return true;
+    return distance(target.pos,observerPos)<=stealthRevealRange;
+}
 }
 int World::maxPlayerHealth() const {
     if (!driving) return unitSpec(soldier.type).health;
@@ -51,16 +55,25 @@ void World::stepUnits(float dt) {
         if (unit.unmanned) continue;
         float closest=spec.range*1.65f;
         Vec target{}; bool found=false;
-        if (playerHealth()>0 && unit.team!=playerTeam) {
+        const bool visiblePlayer=driving || visibleToTeam(soldier,unit.team,unit.pos);
+        if (playerHealth()>0 && unit.team!=playerTeam && visiblePlayer) {
             float d=distance(unit.pos,playerPosition());
             if (d<closest) { closest=d; target=playerPosition(); found=true; }
         }
         for (const auto& other:combatants) {
-            if (!other.alive() || other.team==unit.team) continue;
+            if (!other.alive() || other.team==unit.team || !visibleToTeam(other,unit.team,unit.pos)) continue;
             const float d=distance(unit.pos,other.pos);
             if (d<closest) { closest=d; target=other.pos; found=true; }
         }
-        if (!found) continue;
+        if (!found) {
+            if (isStealth(unit.type)) {
+                unit.stillness=std::min(3.2f,unit.stillness+dt);
+                unit.camouflaged=unit.stillness>=3.f;
+            }
+            continue;
+        }
+        unit.camouflaged=false;
+        unit.stillness=0;
         unit.aim=bearing(unit.pos,target);
         if (spec.speed>0) {
             if (closest>spec.range*.72f) {
@@ -122,9 +135,9 @@ bool World::hitUnit(const Shot& shot) {
         return true;
     }
     for(auto& unit:combatants) {
-        if (!unit.alive() || unit.team==shot.team || distance(shot.pos,unit.pos)>unit.radius()+3) continue;
+        if (!unit.alive() || shot.team==unit.team || distance(shot.pos,unit.pos)>unit.radius()+3) continue;
         unit.health=std::max(0,unit.health-damageAgainst(shot,unit.type));
-        if (!unit.health) { ++destroyed; activeImpacts.push_back({unit.pos,0.f}); }
+        if(!unit.health) { activeImpacts.push_back({unit.pos,0.f}); ++destroyed; }
         return true;
     }
     return false;

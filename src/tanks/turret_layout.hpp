@@ -16,7 +16,7 @@ inline constexpr TurretLayout turretLayout(TankType type, TurretSlot slot=Turret
     case TankType::Medium: return {0,52.f/76.f*.576f,52.f/76.f,60,24,0,1};
     case TankType::Heavy: return {0,52.f/76.f*.656f,52.f/76.f*1.08f,60,32,0,1};
     case TankType::Mammoth:
-        return slot==TurretSlot::Secondary ? TurretLayout{21,.62f*.48f,.62f*.90f,60,24,0,1}
+        return slot==TurretSlot::Secondary ? TurretLayout{26,.62f*.48f,.62f*.90f,60,24,0,1}
                                           : TurretLayout{-21,.62f*.736f,.62f,72,28,9,2};
     }
     return {};

@@ -57,13 +57,22 @@ bool World::fireTankWeapon(TankType type,TurretSlot slot,Vec pos,float heading,f
 void World::stepMounted(Input input,PassengerInput passenger,float dt) {
     tankAmmo.update(dt); secondary.ammo.update(dt);
     secondary.cooldown=std::max(0.f,secondary.cooldown-dt);
+    const float previousHeading=tank->heading();
     tank->step(*this,input,dt);
+    const float hullRotation=std::remainder(tank->heading()-previousHeading,360.f);
     const auto type=tank->type();
     const auto& spec=unitSpec(tankObjectFor(type));
     const auto& stats=tank->stats();
-    if (secondarySelected()) secondary.aim=std::remainder(input.aim,360.f);
-    else tank->setAim(input.aim);
-    if (hasPassenger() && passenger.aimChanged && std::isfinite(passenger.aim)) secondary.aim=std::remainder(passenger.aim,360.f);
+    // The renderer and projectiles use world angles. Without new aim input,
+    // carry the MAG with the hull to preserve its last hull-relative angle.
+    if (inMammoth()) {
+        secondary.aim=std::remainder(secondary.aim+hullRotation,360.f);
+        if (secondarySelected() && input.aimChanged)
+            secondary.aim=std::remainder(input.aim,360.f);
+        if (hasPassenger() && passenger.aimChanged && std::isfinite(passenger.aim))
+            secondary.aim=std::remainder(passenger.aim,360.f);
+    }
+    if (!secondarySelected()) tank->setAim(input.aim);
     if (!secondarySelected() && input.fire) {
         float cooldown=tank->remainingCooldown();
         fireTankWeapon(type,TurretSlot::Main,tank->position(),tank->heading(),tank->aim(),tank->sizeFactor(),

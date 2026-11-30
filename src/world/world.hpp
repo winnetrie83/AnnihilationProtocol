@@ -1,5 +1,3 @@
-// Vereiste 13: 13. correct protections (for header files)
-// Voorkomt dubbele definities bij herhaalde includes.
 #pragma once
 #include "tank.hpp"
 #include "map_data.hpp"
@@ -8,9 +6,6 @@
 #include <cstdint>
 #include <vector>
 
-// Vereiste 36: 36. everything in one or more self-made useful namespace(s)
-// Battlefield groepeert kaart en simulatie; Vehicles groepeert tanks, Weapons
-// projectielen, Rendering de weergave en UI de menu's. Zo blijven namen gescheiden.
 namespace Battlefield {
 using AnnihilationProtocol::Vec;
 using Vehicles::Input;
@@ -19,13 +14,8 @@ using Vehicles::Tank;
 using Weapons::Shot;
 struct PassengerInput { float aim=0; bool aimChanged=false, fire=false; };
 struct Impact { Vec position; float age = 0.f; };
-// Vereiste 3: 3. useful and correct encapsulation (explain why)
-// Alleen World kan de tank, projectielen en schotenteller wijzigen; de renderer
-// krijgt read-only toegang zodat hij de simulatieregels niet kan omzeilen.
 class World {
 public:
-    // Vereiste 21: 21. at least 2 default constructors
-    // World maakt de trainingskaart; GameAssets laadt de standaardspeltextures.
     World();
     const Cell& at(int x, int y) const { return map.at(x,y); }
     const MapData& mapData() const { return map; }
@@ -36,7 +26,7 @@ public:
     void step(Input input, float dt, PassengerInput passenger={});
     void resetBattlefield();
     bool inTank() const { return driving; }
-    const Tank& player() const { return *tank; } // only for mounted rendering
+    const Tank& player() const { return *tank; }
     const CombatUnit& infantry() const { return soldier; }
     Vec playerPosition() const;
     float playerRadius() const;
@@ -44,6 +34,7 @@ public:
     const CombatUnit* nearbyTank() const;
     const char* interact();
     const char* deploySentry(float aim);
+    const char* deployMine(float aim);
     void cycleWeapon();
     bool inMammoth() const { return driving && tank->type()==TankType::Mammoth; }
     bool secondarySelected() const { return inMammoth() && crew.driverSlot()==Vehicles::TurretSlot::Secondary; }
@@ -60,9 +51,11 @@ public:
     const Weapons::Ammunition& playerAmmo() const { return driving ? (secondarySelected()?secondary.ammo:tankAmmo) : soldier.ammo; }
     const char* reloadWeapon();
     bool hasSentry() const { return sentryAvailable; }
+    int mineCount() const { return engineerMines; }
     std::uint8_t team() const { return playerTeam; }
     const std::vector<Shot>& projectiles() const { return shots; }
     const std::vector<CombatUnit>& units() const { return combatants; }
+    const std::vector<Mine>& mines() const { return minesPlaced; }
     int playerHealth() const { return driving ? tankHealth : soldier.health; }
     int maxPlayerHealth() const;
     void setPlayerTeam(std::uint8_t team) { if (!driving && soldier.alive()) { playerTeam=team%14; soldier.team=playerTeam; } }
@@ -71,27 +64,29 @@ public:
     unsigned destroyedCount() const { return destroyed; }
 private:
     MapData map;
-    MapData originalMap; // Unmodified copy for training reset.
+    MapData originalMap;
     std::vector<unsigned char> objectHits;
     std::vector<Impact> activeImpacts;
     unsigned destroyed = 0;
     int blockingObject(Vec position, float radius) const;
     void damageObject(int index);
     std::vector<CombatUnit> combatants;
+    std::vector<Mine> minesPlaced;
     std::uint8_t playerTeam=0;
-    int tankHealth=110; // current vehicle health, separate from infantry health
+    int tankHealth=110;
     CombatUnit soldier{Object::RifleSoldier,{},0};
     Weapons::Ammunition tankAmmo{Weapons::ProjectileType::CannonShell};
     Vehicles::SecondaryTurret secondary;
     Vehicles::MammothCrew crew;
-    // F3 is a test weapon selector: each weapon keeps its own ammunition.
-    std::array<Weapons::Ammunition,4> infantryAmmo{{
+    std::array<Weapons::Ammunition,5> infantryAmmo{{
         Weapons::Ammunition(Weapons::ProjectileType::Pistol),
         Weapons::Ammunition(Weapons::ProjectileType::ShotgunPellet),
         Weapons::Ammunition(Weapons::ProjectileType::Rifle),
-        Weapons::Ammunition(Weapons::ProjectileType::BazookaRocket)
+        Weapons::Ammunition(Weapons::ProjectileType::BazookaRocket),
+        Weapons::Ammunition(Weapons::ProjectileType::Pistol)
     }};
     bool driving=false, sentryAvailable=true;
+    int engineerMines=3;
     void stepInfantry(Input input,float dt);
     void stepMounted(Input input,PassengerInput passenger,float dt);
     bool fireTankWeapon(TankType type,Vehicles::TurretSlot slot,Vec pos,float heading,float aim,float size,
@@ -103,14 +98,10 @@ private:
     void stepUnits(float dt);
     bool hitUnit(const Shot& shot);
     bool unitBlocked(Vec position, float radius, const CombatUnit* ignore=nullptr) const;
+    void stepMines(float dt);
+    void detonateMine(std::size_t index, Vec position);
     Vec spawn{};
-    // Vereiste 6: 6. useful and correct object composition (explain why)
-    // World bezit de tank, projectielen en cellen; hun levensduur volgt de wereld.
-    // De unieke eigenaar van de actieve tank ruimt deze bij een wissel automatisch op.
-    // unique_ptr beheert de enige actieve tank; een tweede toepassing volgt later.
     std::unique_ptr<Tank> tank;
-    // Vereiste 45: 45. useful container class
-    // De vector shots bewaart alle actieve projectielen en groeit bij nieuwe schoten.
     std::vector<Shot> shots;
     unsigned fired = 0;
 };

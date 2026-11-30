@@ -44,6 +44,7 @@ int GameApplication::run() {
     float zoom=1, volume=.55f, accumulator=0, noticeTime=0;
     std::string notice;
     Camera2D camera{};
+    Vector2 lastSimMouse=GetMousePosition();
     bool audio=IsAudioDeviceReady();
     SoundResource sound;
     if (audio) {
@@ -80,6 +81,8 @@ int GameApplication::run() {
                 if (IsKeyPressed(KEY_TWO)) { notice=world.selectTurret(Vehicles::TurretSlot::Secondary); noticeTime=2.5f; }
                 if (IsKeyPressed(KEY_P)) { notice=world.toggleLocalPassenger(); noticeTime=2.5f; }
                 auto input=readInput(camera,world.playerAimOrigin());
+                const auto mouse=GetMousePosition();
+                input.aimChanged=mouse.x!=lastSimMouse.x || mouse.y!=lastSimMouse.y;
                 // Local passenger seat test: arrows aim, right Ctrl fires, right Shift reloads.
                 Battlefield::PassengerInput passenger;
                 if (world.hasPassenger()) {
@@ -92,11 +95,13 @@ int GameApplication::run() {
                 }
                 if (IsKeyPressed(KEY_R)) { notice=world.reloadWeapon(); noticeTime=2.5f; }
                 if (IsKeyPressed(KEY_Q)) { notice=world.deploySentry(input.aim); noticeTime=2.5f; }
+                if (IsKeyPressed(KEY_M)) { notice=world.deployMine(input.aim); noticeTime=2.5f; }
                 unsigned before=world.shotCount();
                 accumulator+=dt;
                 while (accumulator>=1.f/60) {
                     world.step(input,1.f/60,passenger);
                     accumulator-=1.f/60;
+                    lastSimMouse=mouse;
                 }
                 if (audio && sound.value.frameCount && before!=world.shotCount()) PlaySound(sound.value);
                 camera.target=toVector2(world.playerPosition());
@@ -148,7 +153,7 @@ int GameApplication::run() {
 // Een fout bij het laden van assets wordt gelogd; daarna sluiten audio en venster.
 int GameApplication::execute() {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE|FLAG_VSYNC_HINT);
-    InitWindow(1280,800,"Annihilation Protocol v0.2.18.1");
+    InitWindow(1280,800,"Annihilation Protocol v0.2.19.2");
     SetWindowMinSize(800,600);
     SetExitKey(KEY_NULL);
     SetTargetFPS(60);

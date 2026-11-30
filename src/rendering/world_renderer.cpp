@@ -3,17 +3,9 @@
 #include "projectile_renderer.hpp"
 #include <algorithm>
 namespace Rendering {
-// Vereiste 30: 30. default values in function definition
-// Terreintegels hoeven geen rotatie mee te geven; projectielen wel.
-static void sprite(Texture2D t,float x,float y,float w,float h,float angle=0) {
-    DrawTexturePro(t,{0,0,float(t.width),float(t.height)},{x,y,w,h},{w*.5f,h*.5f},angle,WHITE);
+static void sprite(Texture2D t,float x,float y,float w,float h,float angle=0,Color tint=WHITE) {
+    DrawTexturePro(t,{0,0,float(t.width),float(t.height)},{x,y,w,h},{w*.5f,h*.5f},angle,tint);
 }
-// Vereiste 56: 56. meaningful usage of a GUI (not just a screen that shows some text and a textfield)
-// Tekent de interactieve trainingsarena met camera, obstakels, tanks en projectielen.
-// Vereiste 58: 58. useful (non trivial) usage of an external library (not Qt)
-// raylib verzorgt de 2D-camera, texturetransformaties, input en audio in het spel.
-// Vereiste 39: 39. at least 4 useful const references for functions
-// MapData en GameAssets worden via const reference gelezen; geen kopie of wijziging.
 void drawObject(const Battlefield::Cell& cell,const GameAssets& assets,float x,float y,Color tint) {
     if (cell.object == Battlefield::Object::None) return;
     if (Battlefield::isCombatUnit(cell.object)) {
@@ -39,8 +31,6 @@ void drawMap(const Battlefield::MapData& map,const GameAssets& assets,bool grid,
     }
     for (int y=firstY; y<lastY; ++y) {
         for (int x=firstX; x<lastX; ++x) {
-            // Vereiste 38: 38. at least 4 useful const references for variables
-            // Lees de kaartcel zonder een kopie te maken of de wereld te wijzigen.
             const auto& cell=map.at(x,y);
             float px=x*tile+tile/2.f, py=y*tile+tile/2.f;
             sprite(assets.terrain[int(cell.terrain)],px,py,tile,tile);
@@ -62,21 +52,31 @@ void drawMap(const Battlefield::MapData& map,const GameAssets& assets,bool grid,
 void drawWorld(const Battlefield::World& world,const GameAssets& assets,Camera2D camera,bool grid,Vehicles::TeamColor teamColor) {
     BeginMode2D(camera);
     drawMap(world.mapData(),assets,grid,false,&camera);
-    (void)teamColor; // Team is owned by the world.
-    for (const auto& unit:world.units()) drawCombatUnit(unit,assets,WHITE,true);
+    (void)teamColor;
+    for (const auto& mine:world.mines()) {
+        DrawCircleV({mine.pos.x,mine.pos.y},8,{55,62,58,255});
+        DrawCircleLines(int(mine.pos.x),int(mine.pos.y),8,DARKGRAY);
+        DrawCircleV({mine.pos.x,mine.pos.y},3,mine.armTime>0?ORANGE:RED);
+    }
+    for (const auto& unit:world.units()) {
+        if (unit.camouflaged && unit.team!=world.team()) {
+            const auto& bush=assets.objects[static_cast<int>(Battlefield::Object::GreenTwigs)];
+            sprite(bush,unit.pos.x,unit.pos.y,52,44,0,WHITE);
+            continue;
+        }
+        Color tint=WHITE;
+        if (unit.camouflaged && unit.team==world.team()) tint=Fade(WHITE,.45f);
+        drawCombatUnit(unit,assets,tint,true);
+    }
     if (world.inTank()) {
         drawCombatUnit(world.mountedUnit(),assets);
     } else {
-        drawCombatUnit(world.infantry(),assets);
+        Color playerTint=world.infantry().camouflaged?Fade(WHITE,.45f):WHITE;
+        drawCombatUnit(world.infantry(),assets,playerTint);
         if (const auto* nearby=world.nearbyTank())
             DrawCircleLines(int(nearby->pos.x),int(nearby->pos.y),nearby->radius()+5,GOLD);
     }
-    // Vereiste 38: 38. at least 4 useful const references for variables
-    // Teken elk bestaand projectiel zonder een kopie te maken.
-    for (const auto& shot : world.projectiles()) {
-        drawProjectile(shot,assets);
-    }
-    // Separate transient effects; no smoke or explosion is baked into the wreck.
+    for (const auto& shot : world.projectiles()) drawProjectile(shot,assets);
     for (const auto& impact : world.impacts()) {
         const auto frame=std::min(std::size_t(impact.age/.07f),assets.explosionFrames.size()-1);
         sprite(assets.explosionFrames[frame],impact.position.x,impact.position.y,48,48);
