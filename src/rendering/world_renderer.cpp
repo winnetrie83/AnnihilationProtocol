@@ -1,5 +1,6 @@
 #include "world_renderer.hpp"
 #include "tank_renderer.hpp"
+#include "projectile_renderer.hpp"
 #include <algorithm>
 namespace Rendering {
 // Vereiste 30: 30. default values in function definition
@@ -15,6 +16,10 @@ static void sprite(Texture2D t,float x,float y,float w,float h,float angle=0) {
 // MapData en GameAssets worden via const reference gelezen; geen kopie of wijziging.
 void drawObject(const Battlefield::Cell& cell,const GameAssets& assets,float x,float y,Color tint) {
     if (cell.object == Battlefield::Object::None) return;
+    if (Battlefield::isCombatUnit(cell.object)) {
+        Battlefield::CombatUnit unit{cell.object,{x,y},cell.team,90.f*cell.rotation,90.f*cell.rotation,0,cell.sizePercent/100.f,Battlefield::unitSpec(cell.object).health,cell.solid};
+        drawCombatUnit(unit,assets,tint); return;
+    }
     const auto texture = assets.objects.at(int(cell.object));
     const auto size = cell.objectSize();
     const float w = size.x, h = size.y;
@@ -59,10 +64,14 @@ void drawWorld(const Battlefield::World& world,const GameAssets& assets,Camera2D
     drawMap(world.mapData(),assets,grid,false,&camera);
     const auto index=static_cast<std::size_t>(world.player().type());
     const auto color=static_cast<std::size_t>(teamColor);
-    drawTank(world.player(),assets.bodies.at(index).at(color),assets.barrels.at(color));
+    for (const auto& unit:world.units()) drawCombatUnit(unit,assets,WHITE,true);
+    const auto barrel=index==2?assets.lightBarrels[color]:index==3?assets.mammothBarrels[color]:assets.barrels[color];
+    drawTank(world.player(),assets.bodies.at(index).at(color),barrel,world.playerHealth()>0?WHITE:Color{55,55,55,255});
     // Vereiste 38: 38. at least 4 useful const references for variables
     // Teken elk bestaand projectiel zonder een kopie te maken.
-    for (const auto& shot : world.projectiles()) sprite(assets.bullet,shot.pos.x,shot.pos.y,6,14,shot.heading);
+    for (const auto& shot : world.projectiles()) {
+        drawProjectile(shot,assets);
+    }
     // Separate transient effects; no smoke or explosion is baked into the wreck.
     for (const auto& impact : world.impacts()) {
         const auto frame=std::min(std::size_t(impact.age/.07f),assets.explosionFrames.size()-1);

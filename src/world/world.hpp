@@ -3,6 +3,7 @@
 #pragma once
 #include "tank.hpp"
 #include "map_data.hpp"
+#include "combat_units.hpp"
 #include <memory>
 #include <cstdint>
 #include <vector>
@@ -36,6 +37,10 @@ public:
     void selectTank(TankType type);
     const Tank& player() const { return *tank; }
     const std::vector<Shot>& projectiles() const { return shots; }
+    const std::vector<CombatUnit>& units() const { return combatants; }
+    int playerHealth() const { return health; }
+    int maxPlayerHealth() const;
+    void setPlayerTeam(std::uint8_t team) { playerTeam=team%14; }
     unsigned shotCount() const { return fired; }
     const std::vector<Impact>& impacts() const { return activeImpacts; }
     unsigned destroyedCount() const { return destroyed; }
@@ -47,6 +52,13 @@ private:
     unsigned destroyed = 0;
     int blockingObject(Vec position, float radius) const;
     void damageObject(int index);
+    std::vector<CombatUnit> combatants;
+    std::uint8_t playerTeam=0;
+    int health=110;
+    void spawnUnits();
+    void stepUnits(float dt);
+    bool hitUnit(const Shot& shot);
+    bool unitBlocked(Vec position, float radius, const CombatUnit* ignore=nullptr) const;
     Vec spawn{};
     // Vereiste 6: 6. useful and correct object composition (explain why)
     // World bezit de tank, projectielen en cellen; hun levensduur volgt de wereld.

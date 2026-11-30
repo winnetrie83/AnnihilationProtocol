@@ -2,12 +2,19 @@
 // Voorkomt dat dit headerbestand meermaals wordt verwerkt.
 #pragma once
 #include "math.hpp"
+#include <cstdint>
 
 namespace Weapons {
+// Visual and gameplay weapon categories; no magic numeric IDs in the renderer.
+enum class ProjectileType : std::uint8_t { Pistol, ShotgunPellet, Rifle, Gatling, CannonShell, TurretRocket, BazookaRocket, Count };
 struct Shot {
     AnnihilationProtocol::Vec pos;
     float heading;
     float life = 1.8f;
     float speed = 520.f;
+    std::uint8_t team = 0;
+    int damage = 15;
+    bool playerShot = true;
+    ProjectileType type = ProjectileType::Pistol;
 };
 }

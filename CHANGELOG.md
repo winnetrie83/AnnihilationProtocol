@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.14 - Turret alignment & projectiles
+- Use the neutral Kenney metal barricade as the sentry stand; calibrate individual weapon pivots for all four defense turrets.
+- Separate AI hull movement from turret aiming; stationary and blocked tanks retain hull heading.
+- Add seven typed projectile visuals with existing Kenney art; preserve gameplay stats and shotgun spread.
+- Space editor tabs, fit button labels and highlight the selected tab.
+- Keep existing maps, assets, requirement comments and single CMake target.
+
+## 0.2.13 - Placeable combat units
+- Add a Units palette with fourteen placeable unit and turret types, team properties and backward-compatible map format v5.
+- Add Light and Mammoth playable tank classes and cycle four tank types with F3.
+- Simulate local team combat, simple mobile AI, fixed rotating turrets, projectiles, health and destruction.
+- Reuse original Kenney sprites and provide unit_demo map; no new high-resolution artwork.
+- Preserve existing assets, map IDs, requirement comments and one CMake target.
+- Update README and CHANGELOG; no LAN or player-controlled infantry yet.
+
 ## 0.2.12 - Kenney assets and local combat
 - Restore the original Kenney style and retain all 1,778 committed team-color variants.
 - Archive custom prototype artwork outside the game project; omit duplicate Remastered root files and non-outline vehicle sprites.

@@ -48,7 +48,7 @@ inline constexpr std::array<AssetEntry, 40> terrainCatalog{{
     {"Sand T south", "tileSand_roadSplitS"},
     {"Sand T west", "tileSand_roadSplitW"},
 }};
-inline constexpr std::array<AssetEntry, 33> objectCatalog{{
+inline constexpr std::array<AssetEntry, 47> objectCatalog{{
     {"None", ""},
     {"Brown sandbag", "sandbagBrown", 64, 44},
     {"Green tree large", "treeGreen_large", 128, 128},
@@ -82,5 +82,19 @@ inline constexpr std::array<AssetEntry, 33> objectCatalog{{
     {"Green barrel wreck", "barrelGreen_top_wreck", 48, 48},
     {"Black barrel wreck", "barrelBlack_top_wreck", 48, 48},
     {"Rust barrel wreck", "barrelRust_top_wreck", 48, 48},
+    {"Light tank", "", 80, 80},
+    {"Medium tank", "", 115, 115},
+    {"Heavy tank", "", 142, 142},
+    {"Mammoth tank", "", 154, 179},
+    {"Pistol soldier", "", 38, 40},
+    {"Shotgun soldier", "", 42, 44},
+    {"Rifle soldier", "", 42, 44},
+    {"Bazooka soldier", "", 46, 44},
+    {"Combat android", "", 46, 44},
+    {"Heavy android", "", 50, 48},
+    {"Gatling turret", "", 104, 104},
+    {"Cannon turret", "", 104, 104},
+    {"Rocket turret", "", 104, 104},
+    {"Sentry gun", "", 48, 48},
 }};
 }

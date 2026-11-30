@@ -58,7 +58,7 @@ void MapData::validate() const {
     for (int y=0; y<rows; ++y) {
         for (int x=0; x<columns; ++x) {
             const Cell& cell=at(x,y);
-            if (int(cell.terrain)>=int(terrainCatalog.size()) || int(cell.object)>=int(objectCatalog.size()) || cell.rotation<0 || cell.rotation>3 || cell.offsetX<0 || cell.offsetX>=tile || cell.offsetY<0 || cell.offsetY>=tile || cell.sizePercent<50 || cell.sizePercent>200)
+            if (int(cell.terrain)>=int(terrainCatalog.size()) || int(cell.object)>=int(objectCatalog.size()) || cell.rotation<0 || cell.rotation>3 || cell.offsetX<0 || cell.offsetX>=tile || cell.offsetY<0 || cell.offsetY>=tile || cell.sizePercent<50 || cell.sizePercent>200 || cell.team>=14)
                 throw std::runtime_error("Unknown map tile");
             if (!cell.spawn) continue;
             if (cell.spawn>maxPlayers || used[cell.spawn]) throw std::runtime_error("Each player needs a unique spawn");

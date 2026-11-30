@@ -18,12 +18,14 @@ enum class Terrain : std::uint8_t { Grass, RoadX, RoadY, Crossing, Sand, Grass2,
 enum class Object : std::uint8_t { None, Sandbag, Tree, BeigeSandbag, OpenSandbag, GreenTreeSmall, BrownTreeLarge,
     BrownTreeSmall, WoodCrate, MetalCrate, RedBarrel, GreenBarrel, BlackBarrel, RustBarrel,
     MetalBarricade, WoodBarricade, RedFence, YellowFence, LargeOilSpill, SmallOilSpill, GreenTwigs, BrownTwigs,
-    BeigeOpenSandbag, CrookedWire, StraightWire, GreenLeaf, BrownLeaf, WoodCrateWreck, MetalCrateWreck, RedBarrelWreck, GreenBarrelWreck, BlackBarrelWreck, RustBarrelWreck };
+    BeigeOpenSandbag, CrookedWire, StraightWire, GreenLeaf, BrownLeaf, WoodCrateWreck, MetalCrateWreck, RedBarrelWreck, GreenBarrelWreck, BlackBarrelWreck, RustBarrelWreck, LightTank, MediumTank, HeavyTank, MammothTank, PistolSoldier, ShotgunSoldier, RifleSoldier, BazookaSoldier, CombatRobot, HeavyRobot, GatlingTurret, CannonTurret, RocketTurret, SentryGun };
+inline constexpr bool isCombatUnit(Object object) { return object >= Object::LightTank && object <= Object::SentryGun; }
+inline constexpr int unitIndex(Object object) { return int(object)-int(Object::LightTank); }
 // Default placement collision; the editor can still override it.
 inline constexpr bool defaultSolid(Object object) {
     return (object != Object::None && object < Object::LargeOilSpill) ||
            object == Object::BeigeOpenSandbag || object == Object::CrookedWire ||
-           object == Object::StraightWire;
+           object == Object::StraightWire || isCombatUnit(object);
 }
 // Background and object data are separate layers, even when stored in one grid cell.
 struct Cell {
@@ -34,6 +36,7 @@ struct Cell {
     bool solid = true;
     int offsetX = 32, offsetY = 32; // object centre within its cell
     int sizePercent = 100;
+    std::uint8_t team = 1; // red by default for local enemy placement (0 = blue)
     // Native sprite proportions are shared by rendering, selection and collision.
     AnnihilationProtocol::Vec objectSize() const {
         const auto& asset = objectCatalog.at(static_cast<std::size_t>(object));

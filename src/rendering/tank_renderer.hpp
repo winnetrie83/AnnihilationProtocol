@@ -4,5 +4,5 @@
 #include "tank.hpp"
 #include "raylib.h"
 namespace Rendering {
-void drawTank(const Vehicles::Tank& tank, Texture2D body, Texture2D barrel);
+void drawTank(const Vehicles::Tank& tank, Texture2D body, Texture2D barrel, Color tint=WHITE);
 }

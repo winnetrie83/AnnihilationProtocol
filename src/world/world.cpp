@@ -1,6 +1,8 @@
 #include "world.hpp"
 #include "medium_tank.hpp"
 #include "heavy_tank.hpp"
+#include "light_tank.hpp"
+#include "mammoth_tank.hpp"
 #include <algorithm>
 #include <stdexcept>
 
@@ -31,6 +33,8 @@ void World::selectTank(TankType type) {
     // Vereiste 42: 42. dynamic memory removing (delete or kill children)
     // Toewijzing aan unique_ptr vernietigt de vorige tank automatisch via de virtuele destructor.
     if (type == TankType::Heavy) tank = std::make_unique<HeavyTank>();
+    else if (type == TankType::Light) tank = std::make_unique<Vehicles::LightTank>();
+    else if (type == TankType::Mammoth) tank = std::make_unique<Vehicles::MammothTank>();
     else tank = std::make_unique<MediumTank>();
     map = originalMap;
     tank->setPosition(spawn);
@@ -38,6 +42,8 @@ void World::selectTank(TankType type) {
     activeImpacts.clear();
     objectHits.assign(static_cast<std::size_t>(map.width()*map.height()), 0);
     fired = destroyed = 0;
+    health=maxPlayerHealth();
+    spawnUnits();
 }
 
 bool World::blocked(Vec p, float r) const {
@@ -45,7 +51,7 @@ bool World::blocked(Vec p, float r) const {
         return true;
     if (p.x-r < 0 || p.y-r < 0 || p.x+r >= map.width()*tile || p.y+r >= map.height()*tile)
         return true;
-    return blockingObject(p,r) >= 0;
+    return blockingObject(p,r) >= 0 || unitBlocked(p,r);
 }
 
 int World::blockingObject(Vec p, float r) const {
@@ -72,10 +78,14 @@ void World::step(Input input, float dt) {
     // stats() bepaalt tijdens uitvoering snelheid, draaigedrag en vuursnelheid.
     // Vereiste 27: 27. useful proven (dynamic) polymorphism
     // Wisselen van tanktype verandert de simulatie zonder aparte bewegingscode.
-    if (auto shot = tank->step(*this, input, dt)) {
+    if (health>0) if (auto shot = tank->step(*this, input, dt)) {
+        shot->team=playerTeam;
+        shot->damage=tank->type()==TankType::Mammoth?48:tank->type()==TankType::Heavy?35:tank->type()==TankType::Light?12:22;
+        shot->type=Weapons::ProjectileType::CannonShell;
         shots.push_back(*shot);
         ++fired;
     }
+    stepUnits(dt);
     for (auto& impact : activeImpacts) impact.age += dt;
     activeImpacts.erase(std::remove_if(activeImpacts.begin(),activeImpacts.end(),
         [](const Impact& impact) { return impact.age >= .35f; }),activeImpacts.end());
@@ -85,11 +95,11 @@ void World::step(Input input, float dt) {
         for (int j = 0; j < 5 && shot.life > 0; ++j) {
             shot.pos.x += d.x*shot.speed*dt/5;
             shot.pos.y += d.y*shot.speed*dt/5;
-            if (blocked(shot.pos,3)) {
+            if (shot.pos.x<0 || shot.pos.y<0 || shot.pos.x>=map.width()*tile || shot.pos.y>=map.height()*tile || blockingObject(shot.pos,3)>=0) {
                 const int index = blockingObject(shot.pos,3);
                 if (index >= 0) damageObject(index);
                 shot.life = 0;
-            }
+            } else if (hitUnit(shot)) { shot.life=0; break; }
         }
     }
     // Vereiste 49: 49. useful usage of a lambda function

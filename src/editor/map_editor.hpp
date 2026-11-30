@@ -31,7 +31,7 @@ private:
     Battlefield::Cell placement(int x, int y, Vector2 mouse, Rectangle area, float scale) const;
     bool canPlace(int x, int y) const;
     void pick(float wx, float wy);
-    bool terrainTab = false;
+    int paletteTab = 1; // 0 terrain, 1 objects, 2 combat units
     int page = 0, terrainId = 0;
     Battlefield::Cell brush;
     std::optional<Battlefield::Cell> clipboard;

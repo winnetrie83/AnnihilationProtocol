@@ -1,6 +1,20 @@
-# Annihilation Protocol v0.2.12 — Kenney assets and local combat
+# Annihilation Protocol v0.2.14 — Turret alignment & projectiles
 
 C++17 / CMake / raylib 5.5. Windows + Qt Creator (Desktop MinGW).
+
+## v0.2.14 — Turret alignment & projectiles
+
+The sentry uses the original neutral `barricadeMetal.png` as its fixed stand. Each defense turret has an individually calibrated pivot in its weapon sprite; the editor, ghost preview, palette and playtest share the same renderer. AI tank hulls follow successful movement only; their turrets aim independently, including while stationary or blocked. Infantry still turn as a whole. Stationary defense bases retain their initial orientation.
+
+Seven projectile categories use distinct existing Kenney textures and world sizes (pistol, shotgun pellet, rifle, Gatling tracer, cannon shell, turret rocket and bazooka rocket). The two rocket textures use their visible source area, not their padded tiles. Existing weapon damage, fire intervals, speeds and shotgun spread are retained. The Terrain/Objects/Units tabs have more spacing, fitted text and a selected-tab border. Map format v5 and existing maps are unchanged. No new artwork or LAN features. The previous limitations on placeholder infantry poses and Gatling artwork remain.
+
+## v0.2.13 — Placeable combat units
+
+The map editor now has a Units tab: Light, Medium, Heavy and Mammoth tanks; pistol, shotgun, rifle and bazooka soldiers; two android types; Gatling, Cannon, Rocket and Sentry turrets. Place, rotate, move, copy/paste and set a team color with the right-click properties menu. Red is the default for placed units, blue is the default player team. Existing maps v1–4 load; new saves use v5 with the extra team ID. `unit_demo` contains examples of all fourteen types. Load it in the editor and click Playtest. F3 cycles all four player tank types, F4 changes the local player team, F2 resets the original map and all units.
+
+Placed units are simulated separately from the map: mobile units approach the nearest hostile within detection distance, stationary turrets rotate and shoot, same-team units do not take friendly fire. Units have provisional hit points, damage and firing rates. Shotgun fires a spread, rocket is slower and stronger. Dead units stop firing and blocking, display a darkened static sprite and trigger an existing explosion. Player death stops movement and firing until reset. Static obstacles intercept shots; AI has no pathfinding or tactical line-of-sight planning. Infantry are AI-controlled in this version, not yet player-selectable. The artwork reuses existing Kenney assets; shotgun/bazooka use placeholder gun poses, Gatling uses the dual-barrel Tower Defense sprite and the sentry a compact platform, not a bespoke tripod. Dedicated wrecks and visual refinement are deferred. No LAN multiplayer yet. All art is retained from v0.2.12.
+
+This ZIP is a complete project without the external prototype archive. Preserve your Git directory and newer custom maps. A fresh build folder is recommended. The earlier cleanup release instructions below are historical.
 
 ## v0.2.12 — Kenney asset cleanup and local combat
 
@@ -31,14 +45,14 @@ build\AnnihilationProtocol.exe
 
 CMake copies assets next to the executable. The project still uses one CMake target and raylib 5.5.
 
-## Asset organization and inventory
+## Asset organization and inventory (v0.2.12 baseline)
 
 | Group | Available in v0.2.12 | Usage / remaining work |
 |---|---|---|
-| Team-colored tank bodies and barrels | 4 body families, 3 regular barrels, 7 special barrels per color | Medium and Heavy playable; Light/large variants to integrate later |
+| Team-colored tank bodies and barrels | 4 body families, 3 regular barrels, 7 special barrels per color | All four tank types playable in v0.2.13 |
 | Outline projectiles | 3 per color | Original blue bullet in current game; team-colored projectile rendering later |
-| Infantry and robots | 48 poses per color (8 Kenney models × 6 poses) | Gameplay and movement/weapon animations pending |
-| Tower Defense | 62 recolored tiles per color, 299 original Retina tiles | Select suitable parts for turrets, platforms and aircraft when implementing them |
+| Infantry and robots | 48 poses per color (8 Kenney models × 6 poses) | Local AI implemented; movement/weapon animations pending |
+| Tower Defense | 62 recolored tiles per color, 299 original Retina tiles | Original turret parts used in v0.2.13; platforms and aircraft later |
 | Terrain | All 40 original Remastered tiles | Editor supports all 40, including 18 newly exposed transitions and junctions |
 | Map objects | 32 original PNGs plus 6 derived wrecks | 32 selectable entries, side-view duplicates not exposed |
 | Neutral | 25 original PNGs | Tracks, explosions, smoke and unassigned parts; explosion animation used |
@@ -58,7 +72,7 @@ F4 cycles the 14 existing colors for local testing only. A future host assigns t
 - Effects: reuse available explosion, smoke and impact artwork; never bake smoke or flames into damaged sprites.
 
 ## Controls
-W/S drive, A/D rotate chassis, mouse aims turret, left mouse fires, scroll zooms, G toggles grid, F2 resets current tank and map damage, F3 switches between medium and heavy (resets training state), F4 cycles 14 team colors in training or playtest without resetting the tank, Esc pauses, F11 fullscreen. Training range has solid obstacles, map boundaries and projectile collisions. Local destructible props are implemented; no opponents or tank health yet.
+W/S drive, A/D rotate chassis, mouse aims turret, left mouse fires, scroll zooms, G toggles grid, F2 resets current tank and map damage, F3 cycles the four player tank types (resets training state), F4 cycles 14 team colors in training or playtest without resetting the tank, Esc pauses, F11 fullscreen. Training range has solid obstacles, map boundaries and projectile collisions. Local destructible props, opponents, allied units and tank health are implemented.
 
 ## Architecture
 `AnnihilationProtocol::GameApplication` manages the game loop, input and audio lifetime. `UI` draws menus, `Rendering` loads textures and draws the battlefield, `Battlefield::World` owns the simulation, `Vehicles::Tank` implements shared tank behavior and `Weapons::Shot` represents a projectile. `MediumTank` and `HeavyTank` retain their existing statistics. Shared vector math lives in `common/math.hpp`. One executable, no separate core library or test target. Headers are explicitly listed in CMake. The host will run inside the graphical game, not as a separate server executable.
@@ -68,7 +82,7 @@ The training layout now has six extra destructible targets; controls and tank st
 ## Map editor
 Open Map Editor in the main menu. The editor starts with a copy of the training map. Terrain and Objects tabs contain paginated thumbnail palettes (40 terrain tiles and 32 object types); the Spawn point tool is separate. Terrain painting changes only the background. Physical objects and spawn markers are placed by clicking an empty cell, with a transparent preview. Snap on centres objects in their cell; Snap off permits integer world-unit positions within the cell. Spawn markers always stay centred. Esc cancels placement or selection; Back returns to the main menu. In Select mode, click an object to highlight its bounds. Right-click an object to open its properties (rotation in 90-degree steps, collision on/off, delete); close the menu to keep the selection. Ctrl+C copies the selected object and its properties; Ctrl+V starts placement of that copy. Delete removes only the selected object or marker, leaving terrain unchanged. Oil spills, twigs, leaves and wrecks start with collision disabled. Object sprites use half their original Retina PNG dimensions at 100% size. Collision and selection use matching rectangular bounds (including quarter-turn rotation); transparent pixels are not excluded. Terrain retains its fixed tile size. One object or spawn marker per cell (64 world units per cell). The W and H +/- buttons above the map change dimensions independently in steps of 8 tiles (8–128 per axis); the default is 24 × 16. Existing tiles are preserved; shrinking is rejected if it would remove non-default terrain, an object or spawn. Scroll to zoom the editor, drag with the middle mouse button to pan, and click Fit to restore the overview.
 
-Click the name field to enter a name (1–32 ASCII letters, digits, hyphen or underscore). Save and Load use `maps/custom/<name>.json` in the configured source directory. Confirm before overwriting or discarding unsaved edits with New/Load. Playtest loads an independent copy; Esc and Return to editor return to the draft. F2/F3 reset the tank and damage state at the custom spawn. Training restores the original training map. Spawn validation is conservative: the spawn cell and four neighbours must have no objects. Each map supports up to four unique numbered spawns (players 1–4). New markers use the first free slot; right-click a marker and click Player to cycle its number (swaps with another marker if occupied). Copying a spawn assigns a new free number. Slots shows the number of available player positions, and Test P cycles available spawns for Playtest. A map may use non-consecutive player numbers. The game camera follows the locally controlled tank, including after entering a playtest or resetting. Only the local tank is currently simulated; a future LAN lobby must assign unused map slots and enforce the map capacity via MapData::playerCapacity().
+Click the name field to enter a name (1–32 ASCII letters, digits, hyphen or underscore). Save and Load use `maps/custom/<name>.json` in the configured source directory. Confirm before overwriting or discarding unsaved edits with New/Load. Playtest loads an independent copy; Esc and Return to editor return to the draft. F2/F3 reset the tank and damage state at the custom spawn. Training restores the original training map. Spawn validation is conservative: the spawn cell and four neighbours must have no objects. Each map supports up to four unique numbered spawns (players 1–4). New markers use the first free slot; right-click a marker and click Player to cycle its number (swaps with another marker if occupied). Copying a spawn assigns a new free number. Slots shows the number of available player positions, and Test P cycles available spawns for Playtest. A map may use non-consecutive player numbers. The game camera follows the locally controlled tank, including after entering a playtest or resetting. Only the local player tank is directly controlled; placed units use local AI. A future LAN lobby must assign unused map slots and enforce the map capacity via MapData::playerCapacity().
 
 Map JSON version 4 stores width, height and `[terrain, object, spawn, rotation, solid, offsetX, offsetY, sizePercent]` per cell. Versions 1–3 remain readable; older objects default to centre offsets 32 and size 100%. Spawn is 0 (none) or 1–4 (player number). Rotation is 0–3 quarter turns; solid is 0 or 1. Version 1 and 2 maps remain readable at their original 24 × 16 dimensions; legacy spawn markers are numbered in row order. Legacy maps with more than four spawn markers are rejected. Version 1 defaults to rotation 0 and collision enabled. Stable asset IDs are listed in `src/map/map_catalog.hpp`; append entries instead of reordering. The editor and game share `Rendering::drawMap`: background first, then objects. The editor input and palette are split into `editor_objects.cpp`, `editor_palette.cpp` and `editor_view.cpp`. No additional dependency or CMake target. Saving writes directly to the chosen file; keep backups of important maps.
 

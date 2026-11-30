@@ -11,13 +11,15 @@ bool button(const char* label, Rectangle bounds, bool enabled) {
     DrawRectangleRounded(bounds,.15f,8,color);
     DrawRectangleLinesEx(bounds,1,{111,128,100,255});
     int size = 20;
+    // Fit the text inside narrow buttons (especially editor tabs).
+    while (size>10 && MeasureText(label,size)>bounds.width-8) --size;
     DrawText(label,int(bounds.x+(bounds.width-MeasureText(label,size))/2),
              int(bounds.y+(bounds.height-size)/2),size,enabled?RAYWHITE:GRAY);
     return enabled && hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
 }
 MenuAction mainMenu(int sw, int sh) {
     centered("ANNIHILATION PROTOCOL",42,42,RAYWHITE);
-    centered("TACTICAL TANK COMBAT  /  v0.2.4",100,18,LIGHTGRAY);
+    centered("TACTICAL TANK COMBAT  /  v0.2.14",100,18,LIGHTGRAY);
     float width=std::min(420.f,float(sw-40)), x=(sw-width)/2;
     float h=std::min(48.f,(sh-190)/7.f), y=145;
     const char* labels[]={"Singleplayer - Training","Host LAN Game","Join LAN Game","Map Editor","Settings","Exit"};

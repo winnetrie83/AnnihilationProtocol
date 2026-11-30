@@ -25,7 +25,8 @@ void drawHud(const Battlefield::World& world, int sw, int sh, bool playtest, Veh
     DrawRectangle(0,0,sw,48,Fade(BLACK,.8f));
     DrawText(TextFormat("%s / %s",playtest ? "MAP PLAYTEST" : "TRAINING RANGE",world.player().stats().name),14,12,22,RAYWHITE);
     DrawText(TextFormat("Team: %s (F4)",Vehicles::teamColorNames.at(static_cast<std::size_t>(teamColor))),14,34,12,RAYWHITE);
-    DrawText(TextFormat("Shots: %u  Targets: %u",world.shotCount(),world.destroyedCount()),sw-250,15,18,RAYWHITE);
+    DrawText(TextFormat("HP: %d/%d   Shots: %u   Targets: %u",world.playerHealth(),world.maxPlayerHealth(),world.shotCount(),world.destroyedCount()),sw-350,15,18,RAYWHITE);
+    if(world.playerHealth()==0) DrawText("Destroyed - F2 to reset",sw/2-145,66,22,RED);
     DrawRectangle(0,sh-32,sw,32,Fade(BLACK,.8f));
     DrawText("W/S Drive  A/D Turn  Mouse Aim/Fire  Wheel Zoom  G Grid  F2 Reset  F3 Tank  F4 Team test  ESC Pause",10,sh-24,14,RAYWHITE);
 }
@@ -71,12 +72,13 @@ int GameApplication::run() {
             if (IsKeyPressed(KEY_F2)) { world.resetTank(); accumulator=0; }
             if (IsKeyPressed(KEY_F3)) {
                 using Vehicles::TankType;
-                world.selectTank(world.player().type()==TankType::Medium ? TankType::Heavy : TankType::Medium);
+                world.selectTank(static_cast<TankType>((int(world.player().type())+1)%4));
                 accumulator=0;
             }
             zoom=std::clamp(zoom+GetMouseWheelMove()*.12f,.55f,1.8f);
             camera.target=toVector2(world.player().position());
             camera.offset={sw*.5f,sh*.5f}; camera.zoom=zoom;
+            world.setPlayerTeam(static_cast<std::uint8_t>(teamColor));
             if (!paused) {
                 auto input=readInput(camera,world.player().position());
                 unsigned before=world.shotCount();
@@ -135,7 +137,7 @@ int GameApplication::run() {
 // Een fout bij het laden van assets wordt gelogd; daarna sluiten audio en venster.
 int GameApplication::execute() {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE|FLAG_VSYNC_HINT);
-    InitWindow(1280,800,"Annihilation Protocol v0.2.12");
+    InitWindow(1280,800,"Annihilation Protocol v0.2.14");
     SetWindowMinSize(800,600);
     SetExitKey(KEY_NULL);
     SetTargetFPS(60);
