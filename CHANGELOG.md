@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.11 - Blue team prototype assets
+- Add nine blue team prototype sprites and one neutral wreck as individual transparent PNG files.
+- Preserve existing assets and gameplay; vehicles are combined prototype sprites pending review.
+- Update version and README.
+
 ## 0.2.10 - Extended team assets
 - Add 336 Hitman and Robot sprites, 448 marked platform sprites and 27 outline bullet variants.
 - Use central Remastered color folders for all new assets; preserve originals, alpha and dimensions.

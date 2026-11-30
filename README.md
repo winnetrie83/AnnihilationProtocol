@@ -1,6 +1,10 @@
-# Annihilation Protocol v0.2.10 — Extended team assets
+# Annihilation Protocol v0.2.11 — Blue team prototype assets
 
 C++17 / CMake / raylib 5.5. Windows + Qt Creator (Desktop MinGW).
+
+## Blue team prototype assets
+
+Ten individual transparent PNG sprites are provided for visual review: flag, emblem, command base, repair station, supply depot, radar tower, scout, artillery, wreck and control point. Nine blue sprites are in `assets/Topdown Tanks Remastered/PNG/Retina/colors/blue/`; the neutral wreck is in `neutral/`. These are AI-generated prototype sprites, not yet integrated into gameplay. Vehicles and turret artwork are combined in this prototype. Other team colors will be produced after visual approval. Merge this update into the existing asset library; do not delete existing assets or custom maps.
 
 ## Build
 
