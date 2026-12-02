@@ -20,12 +20,13 @@ void drawObject(const Battlefield::Cell& cell,const GameAssets& assets,float x,f
     DrawTexturePro(texture,{0,0,float(texture.width),float(texture.height)},
                    {x,y,w,h},{w/2,h/2},90.f*cell.rotation,tint);
 }
-void drawMap(const Battlefield::MapData& map,const GameAssets& assets,bool grid,bool showSpawns,const Camera2D* camera) {
+void drawMap(const Battlefield::MapData& map,const GameAssets& assets,bool grid,bool showSpawns,const Camera2D* camera,const Rectangle* viewport) {
     using namespace Battlefield;
     int firstX=0, firstY=0, lastX=map.width(), lastY=map.height();
     if (camera) {
-        Vector2 a=GetScreenToWorld2D({0,0},*camera);
-        Vector2 b=GetScreenToWorld2D({float(GetScreenWidth()),float(GetScreenHeight())},*camera);
+        const Rectangle view=viewport?*viewport:Rectangle{0,0,float(GetScreenWidth()),float(GetScreenHeight())};
+        Vector2 a=GetScreenToWorld2D({view.x,view.y},*camera);
+        Vector2 b=GetScreenToWorld2D({view.x+view.width,view.y+view.height},*camera);
         firstX=std::clamp(int(a.x/tile)-2,0,lastX);
         firstY=std::clamp(int(a.y/tile)-2,0,lastY);
         lastX=std::clamp(int(b.x/tile)+3,firstX,lastX);
@@ -53,13 +54,16 @@ void drawMap(const Battlefield::MapData& map,const GameAssets& assets,bool grid,
 }
 // Vereiste 56: 56. meaningful usage of a GUI
 // Vereiste 58: 58. useful (non trivial) usage of an external library (not Qt)
-RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,Camera2D camera,bool grid,Vehicles::TeamColor teamColor,const DebugOptions& debug,const ParticleSystem* particles) {
+RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,Camera2D camera,Rectangle viewport,bool grid,Vehicles::TeamColor teamColor,const DebugOptions& debug,const ParticleSystem* particles) {
     using namespace Battlefield;
     (void)teamColor;
+    BeginScissorMode(int(viewport.x),int(viewport.y),int(viewport.width),int(viewport.height));
+    DrawRectangleRec(viewport,{13,20,22,255});
     BeginMode2D(camera);
     RenderQueue queue;
     RenderStats stats;
-    Vector2 a=GetScreenToWorld2D({0,0},camera),b=GetScreenToWorld2D({float(GetScreenWidth()),float(GetScreenHeight())},camera);
+    Vector2 a=GetScreenToWorld2D({viewport.x,viewport.y},camera),
+            b=GetScreenToWorld2D({viewport.x+viewport.width,viewport.y+viewport.height},camera);
     auto visible=[&](Vec p,float r){return p.x+r>=a.x&&p.x-r<=b.x&&p.y+r>=a.y&&p.y-r<=b.y;};
     int x0=std::clamp(int(a.x/tile)-3,0,world.mapData().width()),x1=std::clamp(int(b.x/tile)+4,x0,world.mapData().width());
     int y0=std::clamp(int(a.y/tile)-3,0,world.mapData().height()),y1=std::clamp(int(b.y/tile)+4,y0,world.mapData().height());
@@ -131,6 +135,8 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
         constexpr int size=Physics::SpatialGrid::cellSize;
         for(int y=std::max(0,int(a.y/size));y<=std::min(world.mapData().height()*tile/size,int(b.y/size)+1);++y)for(int x=std::max(0,int(a.x/size));x<=std::min(world.mapData().width()*tile/size,int(b.x/size)+1);++x)DrawRectangleLines(x*size,y*size,size,size,Fade(GOLD,.65f));
     }
-    EndMode2D();return stats;
+    EndMode2D();
+    EndScissorMode();
+    return stats;
 }
 }

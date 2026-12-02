@@ -7,7 +7,7 @@
 
 namespace MapEditor {
 using namespace Battlefield;
-Editor::Editor() : map(MapData::training()), files(std::filesystem::path(ANNIHILATION_PROTOCOL_MAPS)/"custom") {}
+Editor::Editor(const UI::Skin& style) : skin(style), map(MapData::training()), files(std::filesystem::path(ANNIHILATION_PROTOCOL_MAPS)/"custom") {}
 void Editor::reset() {
     remember();
     map = MapData();
@@ -42,14 +42,14 @@ Action Editor::draw(const Rendering::GameAssets& assets, World& world) {
     DrawText(TextFormat("%s | Esc: select | Right: properties | Ctrl+C/V/Z/Y | M: move",modeName),int(left),26,14,LIGHTGRAY);
     if (IsKeyPressed(KEY_ESCAPE)) { cancelTool(); editingName=false; }
     palette(assets,sh);
-    if (UI::button(snap?"Snap: on":"Snap: off",{12,float(sh-154),176,30},!contextOpen)) snap=!snap;
+    if (skin.button(snap?"Snap: on":"Snap: off",{12,float(sh-154),176,30},!contextOpen)) snap=!snap;
     sizeControls();
-    if (UI::button(confirmNew ? "Confirm new" : "New map",{12,float(sh-118),176,30},!contextOpen)) {
+    if (skin.button(confirmNew ? "Confirm new" : "New map",{12,float(sh-118),176,30},!contextOpen)) {
         if (!dirty || confirmNew) { reset(); confirmNew = false; }
         else { confirmNew = true; message = "Click Confirm new to discard unsaved changes."; }
         confirmLoad = confirmSave = false;
     }
-    if (UI::button("Back",{12,float(sh-48),176,32},!contextOpen)) { cancelTool(); return Action::Back; }
+    if (skin.button("Back",{12,float(sh-48),176,32},!contextOpen)) { cancelTool(); return Action::Back; }
     float scale;
     const Rectangle area=mapArea(viewport,scale);
     objectInput(area,scale,viewport);
@@ -57,33 +57,32 @@ Action Editor::draw(const Rendering::GameAssets& assets, World& world) {
     Camera2D camera{};
     camera.offset = {area.x,area.y}; camera.zoom = scale;
     BeginMode2D(camera);
-    Rendering::drawMap(map,assets,true,true,&camera);
+    Rendering::drawMap(map,assets,true,true,&camera,&viewport);
     EndMode2D();
     drawSelection(area,scale,assets,viewport);
     DrawRectangleLinesEx(area,1,LIGHTGRAY);
     EndScissorMode();
     DrawRectangleLinesEx(viewport,1,LIGHTGRAY);
-    DrawRectangleRec(field,{35,45,38,255});
-    DrawRectangleLinesEx(field,1,editingName ? GOLD : LIGHTGRAY);
+    skin.field(field,editingName);
     BeginScissorMode(int(field.x+2),int(field.y+2),int(field.width-4),int(field.height-4));
     DrawText(name.c_str(),int(field.x+5),int(field.y+6),15,RAYWHITE);
     EndScissorMode();
     float x = field.x+field.width+8;
     try {
-        if (UI::button(confirmSave ? "Overwrite?" : "Save",{x,field.y,100,28},!contextOpen)) {
+        if (skin.button(confirmSave ? "Overwrite?" : "Save",{x,field.y,100,28},!contextOpen)) {
             const auto path = std::filesystem::path(ANNIHILATION_PROTOCOL_MAPS)/"custom"/(name+".json");
             if (std::filesystem::exists(path) && !confirmSave) {
                 confirmSave = true; message = "Click Overwrite? to replace this map.";
             } else { files.save(name,map); dirty = false; confirmSave = false; message = "Saved: "+name+".json"; }
             confirmLoad = confirmNew = false;
         }
-        if (UI::button(confirmLoad ? "Confirm load" : "Load",{x+106,field.y,120,28},!contextOpen)) {
+        if (skin.button(confirmLoad ? "Confirm load" : "Load",{x+106,field.y,120,28},!contextOpen)) {
             if (dirty && !confirmLoad) { confirmLoad = true; message = "Click Confirm load to discard unsaved changes."; }
             else { loadChosen(name); }
             confirmNew = confirmSave = false;
         }
-        if (UI::button("Browse",{x+232,field.y,90,28},!contextOpen)) openBrowser();
-        if (UI::button("Playtest",{x+328,field.y,90,28},!contextOpen)) {
+        if (skin.button("Browse",{x+232,field.y,90,28},!contextOpen)) openBrowser();
+        if (skin.button("Playtest",{x+328,field.y,90,28},!contextOpen)) {
             world.loadMap(map,playtestPlayer);
             message = "Editor map preserved during playtest.";
             return Action::Play;

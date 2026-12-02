@@ -24,7 +24,7 @@ void Editor::browser() {
     if (browserNames.empty()) DrawText("No saved maps yet",int(left),70,20,LIGHTGRAY);
     for (int i=0;i<count && browserPage*count+i<int(browserNames.size());++i) {
         const auto& chosen=browserNames[browserPage*count+i];
-        if (UI::button(chosen.c_str(),{left,65.f+i*38,360,34})) {
+        if (skin.button(chosen.c_str(),{left,65.f+i*38,360,34})) {
             if (dirty && (!confirmLoad || pendingMap!=chosen)) {
                 pendingMap=chosen; confirmLoad=true; message="Click same map again to discard unsaved changes";
             } else {
@@ -33,9 +33,9 @@ void Editor::browser() {
             }
         }
     }
-    if (UI::button("<",{left,float(h-100),65,30},browserPage>0)) --browserPage;
-    if (UI::button(">",{left+295,float(h-100),65,30},browserPage<last)) ++browserPage;
-    if (UI::button("Back",{left+110,float(h-100),140,30}) || IsKeyPressed(KEY_ESCAPE)) { browserOpen=false; confirmLoad=false; }
+    if (skin.button("<",{left,float(h-100),65,30},browserPage>0)) --browserPage;
+    if (skin.button(">",{left+295,float(h-100),65,30},browserPage<last)) ++browserPage;
+    if (skin.button("Back",{left+110,float(h-100),140,30}) || IsKeyPressed(KEY_ESCAPE)) { browserOpen=false; confirmLoad=false; }
     DrawText(message.c_str(),20,h-45,15,LIGHTGRAY);
 }
 }

@@ -5,14 +5,16 @@
 #include "game_assets.hpp"
 #include "world.hpp"
 #include <optional>
+#include "ui_skin.hpp"
 
 namespace MapEditor {
 enum class Action { None, Back, Play };
 class Editor {
 public:
-    Editor();
+    explicit Editor(const UI::Skin& skin);
     Action draw(const Rendering::GameAssets& assets, Battlefield::World& world);
 private:
+    const UI::Skin& skin;
     enum class Mode { Select, Terrain, Object, Spawn, Move };
     Mode mode = Mode::Select;
     bool snap = true;

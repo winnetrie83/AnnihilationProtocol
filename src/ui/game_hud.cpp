@@ -1,87 +1,111 @@
 #include "game_hud.hpp"
 #include "team_color.hpp"
-#include "combat_units.hpp"
-#include "raylib.h"
 #include <algorithm>
-
 namespace UI {
 namespace {
-void bar(int x,int y,int width,int height,float fraction,Color color) {
-    DrawRectangle(x,y,width,height,{45,54,46,255});
-    DrawRectangle(x,y,int(width*std::clamp(fraction,0.f,1.f)),height,color);
-    DrawRectangleLines(x,y,width,height,{110,122,105,255});
-}
+constexpr Color muted{171,191,191,255};
+constexpr Color accent{103,220,170,255};
 const char* weaponName(const Battlefield::World& world) {
     if (world.inMammoth()) return world.secondarySelected()?"MAG":"Twin cannon";
     if (world.inTank()) return "Cannon";
     switch (world.infantry().type) {
-    case Battlefield::Object::PistolSoldier: return "Sidearm";
-    case Battlefield::Object::ShotgunSoldier: return "Shotgun";
-    case Battlefield::Object::RifleSoldier: return "Machine rifle";
-    case Battlefield::Object::BazookaSoldier: return "Rocket launcher";
-    case Battlefield::Object::PhantomSoldier: return "Silenced pistol";
-    default: return "Support weapon";
+    case Battlefield::Object::PistolSoldier:return "Sidearm";
+    case Battlefield::Object::ShotgunSoldier:return "Shotgun";
+    case Battlefield::Object::RifleSoldier:return "Machine rifle";
+    case Battlefield::Object::BazookaSoldier:return "Rocket launcher";
+    case Battlefield::Object::PhantomSoldier:return "Silenced pistol";
+    default:return "Support weapon";
     }
 }
-const char* className(const Battlefield::World& world) {
-    return world.inTank()?"Vehicle":Battlefield::roleName(world.infantry().type);
+const char* contextHint(const Battlefield::World& world){
+    if(world.playerHealth()<=0)return "Destroyed - F2 to reset";
+    if(world.inTank())return "E: leave vehicle";
+    if(world.nearbyTank())return "E: enter highlighted vehicle";
+    if(Battlefield::canDriveVehicles(world.infantry().type))return "Find an empty vehicle";
+    return "On-foot combat";
 }
-const char* classAbility(const Battlefield::World& world) {
-    return world.inTank()?"" : Battlefield::roleAbilitySummary(world.infantry().type);
+void portrait(const Battlefield::World& world,const Rendering::GameAssets& assets,Rectangle area){
+    const auto& unit=world.controlled();
+    auto t=assets.unitBodies[Battlefield::unitIndex(unit.type)][unit.team];
+    if(!t.id||t.width<=0||t.height<=0)return;
+    const float scale=std::min((area.width-12)/t.width,(area.height-12)/t.height);
+    const float w=t.width*scale,h=t.height*scale;
+    DrawTexturePro(t,{0,0,float(t.width),float(t.height)},
+        {area.x+(area.width-w)/2,area.y+(area.height-h)/2,w,h},{0,0},0,unit.alive()?WHITE:GRAY);
 }
 }
-void drawGameHud(const Battlefield::World& world,int sw,int sh,bool playtest,const char* message) {
+HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAssets& assets,
+                       const Skin& skin,const GameLayout& layout,bool playtest,const char* message,
+                       float zoom,bool paused){
+    HudActions actions;
+    const auto top=layout.top, side=layout.side, bottom=layout.bottom;
     const auto& ammo=world.playerAmmo();
     const bool alive=world.playerHealth()>0;
-    DrawRectangle(0,0,sw,64,Fade(BLACK,.84f));
-    DrawText(playtest?"MAP PLAYTEST":"TRAINING RANGE",14,10,20,RAYWHITE);
-    const char* team=Vehicles::teamColorNames.at(world.team());
-    DrawText(TextFormat("Team: %s  |  %s",team,world.playerName()),14,36,16,LIGHTGRAY);
-    const char* score=TextFormat("Shots: %u   Targets: %u",world.shotCount(),world.destroyedCount());
-    DrawText(score,sw-14-MeasureText(score,18),23,18,RAYWHITE);
-
-    const char* hint=!alive?"Destroyed - F2 to reset":world.inTank()?"E: exit tank":world.nearbyTank()?"E: enter highlighted tank":Battlefield::canDriveVehicles(world.infantry().type)?"Vehicle class: find an empty tank":"This class fights on foot";
-    if (*message) DrawText(message,14,74,18,GOLD);
-    DrawText(hint,14,98,17,alive?RAYWHITE:RED);
-
-    const int panelY=sh-168;
-    DrawRectangle(0,panelY,sw,168,Fade(BLACK,.86f));
-    DrawRectangle(0,panelY,sw,1,{105,121,96,255});
-    const int healthWidth=std::min(240,sw/3-24);
-    DrawText("HEALTH",14,panelY+10,15,LIGHTGRAY);
-    DrawText(TextFormat("%d / %d",world.playerHealth(),world.maxPlayerHealth()),14,panelY+28,24,RAYWHITE);
-    const float hp=float(world.playerHealth())/world.maxPlayerHealth();
-    bar(14,panelY+58,healthWidth,12,hp,hp>.35f?Color{105,170,80,255}:RED);
-
-    const int ammoX=sw/3+10;
-    const int ammoWidth=std::min(235,sw/3-24);
-    DrawText(TextFormat("%s  |  Loaded / Reserve",weaponName(world)),ammoX,panelY+10,15,LIGHTGRAY);
-    DrawText(TextFormat("%d / %d",ammo.loaded(),ammo.remaining()),ammoX,panelY+28,24,ammo.empty()?RED:GOLD);
-    const char* status=!alive?"Disabled":ammo.reloading()?"Reloading...":ammo.empty()?"Out of ammunition":ammo.loaded()==ammo.capacity()?"Magazine full":ammo.remaining()==0?"No reserve ammunition":"R: reload";
-    DrawText(status,ammoX,panelY+57,15,ammo.empty()?RED:LIGHTGRAY);
-    if (alive && ammo.reloading()) bar(ammoX,panelY+77,ammoWidth,8,ammo.reloadProgress(),GOLD);
-
-    const int infoX=2*sw/3+10;
-    DrawText("CLASS / EQUIPMENT",infoX,panelY+10,15,LIGHTGRAY);
-    DrawText(world.inMammoth()?(world.hasPassenger()?"Crew: 2 / 2":"Crew: 1 / 2"):world.inTank()?"Crew: 1 / 1":className(world),infoX,panelY+31,20,RAYWHITE);
-    if (world.inMammoth()) {
-        const auto& mag=world.passengerAmmo();
-        const auto& main=world.mainTankAmmo();
-        DrawText(TextFormat("1 Main: %d/%d  2 MAG: %d/%d",main.loaded(),main.remaining(),mag.loaded(),mag.remaining()),infoX,panelY+57,14,LIGHTGRAY);
-        DrawText(world.hasPassenger()?"MAG: P2 control":"P: test passenger",infoX,panelY+77,14,GOLD);
-    } else {
-        DrawText(classAbility(world),infoX,panelY+57,14,LIGHTGRAY);
-        if (Battlefield::canDeploySentry(world.infantry().type))
-            DrawText(world.hasSentry()?"Q: deploy sentry":"Sentry already used",infoX,panelY+78,14,GOLD);
-        else if (Battlefield::canLayMine(world.infantry().type))
-            DrawText(TextFormat("M: mine  (%d left)",world.mineCount()),infoX,panelY+78,14,GOLD);
-        else if (Battlefield::isStealth(world.infantry().type))
-            DrawText(world.infantry().camouflaged?"Camouflage active":"Hold still 3s to camouflage",infoX,panelY+78,14,GOLD);
-        else DrawText("F3: change class",infoX,panelY+78,14,GOLD);
+    skin.panel(top);skin.panel(side);skin.panel(bottom);
+    DrawRectangleLinesEx(layout.field,1,{95,119,119,255});
+    // Top bar: match identity, team and score; pause stays outside the battlefield.
+    const float left=top.x+14, titleWidth=top.width*.41f;
+    Skin::label(playtest?"MAP PLAYTEST":"ANNIHILATION PROTOCOL",{left,top.y+4,titleWidth,23},21);
+    Skin::label(TextFormat("%s  |  Team: %s",playtest?"Local playtest":"Training range",Vehicles::teamColorNames.at(world.team())),{left,top.y+28,titleWidth,18},14,muted);
+    const float pauseX=top.x+top.width-110;
+    Skin::label(TextFormat("Shots: %u   Targets: %u",world.shotCount(),world.destroyedCount()),{left+titleWidth+8,top.y+9,pauseX-left-titleWidth-20,34},17,muted,true);
+    actions.pause=skin.button("Pause",{pauseX,top.y+9,98,36},!paused);
+    // Side bar: selected unit, equipment and zoom controls. All text is width-fitted.
+    const float sx=side.x+12, sw=side.width-24, sy=side.y+9;
+    auto row=[&](const char* s,float y,int size=15,Color color=RAYWHITE){Skin::label(s,{sx,sy+y,sw,21},size,color);};
+    row("ACTIVE UNIT",0,14,accent);
+    Rectangle image{sx,sy+25,sw,76};skin.field(image);portrait(world,assets,image);
+    row(world.playerName(),105,20);
+    row(weaponName(world),129,15,muted);
+    skin.divider({sx,sy+154,sw,3});
+    row("EQUIPMENT",160,14,accent);
+    if(world.inMammoth()){
+        row(world.hasPassenger()?"Crew: 2 / 2":"Crew: 1 / 2",183);
+        const auto& main=world.mainTankAmmo();const auto& mag=world.passengerAmmo();
+        row(TextFormat("1  Main: %d / %d",main.loaded(),main.remaining()),205);
+        row(TextFormat("2  MAG: %d / %d",mag.loaded(),mag.remaining()),226);
+        row(world.hasPassenger()?"MAG: passenger control":"P: test passenger",247,13,muted);
+        row(world.secondarySelected()?"Selected: MAG":"Selected: twin cannon",268,13,muted);
+    }else if(world.inTank()){
+        row("Crew: 1 / 1",183);row("E: leave vehicle",205,14,muted);
+    }else{
+        using namespace Battlefield;
+        auto type=world.infantry().type;
+        if(canDeploySentry(type))row(world.hasSentry()?"Q: deploy sentry":"Sentry used",183);
+        else if(canLayMine(type)){
+            row(TextFormat("M: mines (%d left)",world.mineCount()),183);
+            row("E: capture empty vehicle",205,14,muted);
+        }else if(isStealth(type)){
+            row(world.infantry().camouflaged?"Camouflage active":"Stand still for 3 seconds",183,14,world.infantry().camouflaged?accent:muted);
+            row("Silenced weapon",205,14,muted);
+        }else if(canDriveVehicles(type))row("E: drive friendly vehicles",183,14);
+        else row("Anti-vehicle fire support",183,14);
+        row("F3: change class (test)",247,13,muted);
     }
-    DrawRectangle(12,panelY+104,sw-24,1,{75,90,75,255});
-    DrawText(world.inTank()?"W/S Drive  A/D Turn  Mouse Aim/Fire  E Exit  R Reload":"W/S Forward-back  A/D Strafe  Mouse Aim/Fire  E Enter  R Reload  F3 Class",14,panelY+112,15,RAYWHITE);
-    DrawText(world.inMammoth()?(world.hasPassenger()?"P2: arrows aim | Right Ctrl fire | Right Shift reload | P leave":"1 Main / 2 MAG | P local passenger | F2 Reset | ESC Pause"):
-             "Q Sentry (Assault)  M Mine (Engineer)  F4 Team test  F2 Reset  ESC Pause",14,panelY+134,14,LIGHTGRAY);
+    const float zy=side.y+side.height-65;
+    skin.divider({sx,zy-6,sw,3});
+    Skin::label(TextFormat("VIEW ZOOM  %d%%",int(zoom*100+.5f)),{sx,zy,sw,19},14,accent);
+    const float bw=(sw-12)/3;
+    if(skin.button("-",{sx,zy+22,bw,30},!paused&&zoom>.551f))actions.zoomStep=-1;
+    if(skin.button("100%",{sx+bw+6,zy+22,bw,30},!paused))actions.resetZoom=true;
+    if(skin.button("+",{sx+2*(bw+6),zy+22,bw,30},!paused&&zoom<1.799f))actions.zoomStep=1;
+    // Bottom bar: a single health pool, current magazine and interaction messages.
+    const float bx=bottom.x+12, by=bottom.y+7, cw=(bottom.width-40)/3;
+    Skin::label("HEALTH",{bx,by,cw-10,15},13,accent);
+    Skin::label(TextFormat("%d / %d HP",world.playerHealth(),world.maxPlayerHealth()),{bx,by+16,cw-10,25},22);
+    const float hp=float(world.playerHealth())/std::max(1,world.maxPlayerHealth());
+    skin.bar({bx,by+45,cw-12,13},hp,hp<=.35f);
+    const float ax=bx+cw+8;
+    Skin::label("AMMUNITION  /  RESERVE",{ax,by,cw-10,15},13,accent);
+    Skin::label(TextFormat("%d / %d",ammo.loaded(),ammo.remaining()),{ax,by+16,cw-10,25},22,ammo.empty()?RED:RAYWHITE);
+    skin.bar({ax,by+45,cw-12,13},ammo.reloading()?ammo.reloadProgress():float(ammo.loaded())/std::max(1,ammo.capacity()),ammo.empty(),ammo.reloading());
+    const float ix=ax+cw+8;
+    Skin::label(!alive?"DISABLED":ammo.reloading()?"RELOADING":ammo.empty()?"OUT OF AMMO":"STATUS",{ix,by,cw-6,15},13,accent);
+    Skin::label(contextHint(world),{ix,by+17,cw-6,20},16,alive?RAYWHITE:RED);
+    Skin::label(*message?message:"R: reload",{ix,by+39,cw-6,20},14,*message?GOLD:muted);
+    skin.divider({bx,by+65,bottom.width-24,2});
+    Skin::label(world.inTank()?"W/S Drive  |  A/D Turn  |  Mouse Aim/Fire  |  E Exit  |  R Reload":"W/S Forward/back  |  A/D Strafe  |  Mouse Aim/Fire  |  E Interact  |  R Reload",{bx,by+68,bottom.width-24,16},14);
+    Skin::label(world.inMammoth()?(world.hasPassenger()?"P2: arrows aim | Right Ctrl fire | Right Shift reload | P leave | ESC Pause":"1 Main / 2 MAG | P local passenger | F2 Reset | ESC Pause"):"Q Sentry | M Mine | F2 Reset | F3 Class | F4 Team | Wheel Zoom | ESC Pause",{bx,by+86,bottom.width-24,15},13,muted);
+    return actions;
 }
 }

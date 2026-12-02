@@ -17,9 +17,10 @@ void drawCollider(const Physics::Collider& c,Color color){
     }
     for(i=0;i<4;++i)DrawLineV(p[i],p[(i+1)%4],color);
 }
-void drawDebugOverlay(const Battlefield::World& world,const DebugOptions& debug,RenderStats stats,unsigned textures,unsigned ticks,float simMs,float renderMs,float frameMs,int sw,int sh) {
+void drawDebugOverlay(const Battlefield::World& world,const DebugOptions& debug,RenderStats stats,unsigned textures,unsigned ticks,float simMs,float renderMs,float frameMs,Rectangle viewport) {
     if(!debug.overlay)return;
-    const int w=300,h=212,x=sw-w-12,y=std::max(114,std::min(130,sh-168-h));
+    const int w=300,h=212,x=int(viewport.x)+10,y=int(viewport.y)+10;
+    BeginScissorMode(int(viewport.x),int(viewport.y),int(viewport.width),int(viewport.height));
     DrawRectangle(x,y,w,h,Fade(BLACK,.86f));DrawRectangleLines(x,y,w,h,DARKGRAY);
     DrawText("ENGINE DEBUG",x+10,y+8,17,GOLD);
     const auto& m=world.metrics();
@@ -34,5 +35,6 @@ void drawDebugOverlay(const Battlefield::World& world,const DebugOptions& debug,
     line(TextFormat("%u target tests | %u raycasts",m.targetChecks,m.raycasts));
     line(TextFormat("Players %u | entity %u",world.playerCount(),world.controlled().id));
     DrawText("F6 shapes | F7 IDs | F8 grid | F10",x+10,y+h-21,13,LIGHTGRAY);
+    EndScissorMode();
 }
 }

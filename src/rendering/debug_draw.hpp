@@ -6,5 +6,5 @@ struct DebugOptions { bool overlay=false, colliders=false, ids=false, sectors=fa
 struct RenderStats { unsigned visible=0, total=0; };
 void drawCollider(const Physics::Collider& shape,Color color);
 void drawDebugOverlay(const Battlefield::World& world,const DebugOptions& debug,RenderStats stats,
-                      unsigned textures,unsigned ticks,float simMs,float renderMs,float frameMs,int sw,int sh);
+                      unsigned textures,unsigned ticks,float simMs,float renderMs,float frameMs,Rectangle viewport);
 }

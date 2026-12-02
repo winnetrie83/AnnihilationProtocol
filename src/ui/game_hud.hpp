@@ -1,7 +1,12 @@
 #pragma once
 #include "world.hpp"
-
+#include "game_assets.hpp"
+#include "game_layout.hpp"
+#include "ui_skin.hpp"
 namespace UI {
-void drawGameHud(const Battlefield::World& world, int screenWidth, int screenHeight,
-                 bool playtest, const char* message);
+// UI actions are presentation-only: no simulation state is modified here.
+struct HudActions { bool pause=false; int zoomStep=0; bool resetZoom=false; };
+HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAssets& assets,
+                       const Skin& skin,const GameLayout& layout,bool playtest,const char* message,
+                       float zoom,bool paused);
 }

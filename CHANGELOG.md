@@ -1,3 +1,11 @@
+## 0.2.21 - Dedicated battlefield viewport and Kenney UI
+- Add a responsive game layout with top bar, bottom bar, right sidebar and a clipped battlefield viewport; use the actual viewport center for camera and mouse transforms.
+- Clip all world draws and debug geometry, use viewport-aware culling and restrict mouse aim/fire/wheel zoom and directional deployment to the battlefield.
+- Add clickable pause and zoom controls; preserve keyboard movement, vehicle/crew controls and training shortcuts.
+- Add shared cached Kenney UI skin with nine-slice panels/buttons, input frames, dividers and textured health/ammunition/reload bars. Restyle menus and editor controls; show unit portrait and equipment in the sidebar.
+- Preserve all v0.2.20.1 simulation, collision, asset and map data; no new dependencies or assets. Retain one CMake target.
+- Syntax checks and temporary headless layout/render-scope/input tests passed at 18 resolution/zoom combinations; graphical runtime still requires local verification.
+
 ## 0.2.20.1 - Sprite-mask collisions and close-range firing
 - Build cached alpha masks from the actual source PNGs; use a quadtree of occupied pixels for precise scaled/rotated collision, raycasts and map bounds.
 - Use only the body sprite for tank collisions; retain separate turret transforms, one HP pool, the existing spatial grid and non-solid decorations.
