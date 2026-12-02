@@ -1,3 +1,8 @@
+## 0.2.23.1 - MinGW compatibility hotfix
+- Guard Windows macros `NOMINMAX` and `WIN32_LEAN_AND_MEAN` against redefinition.
+- Preserve keyboard behavior, settings and gameplay.
+- Verify both predefined and undefined macro cases with GCC and a mock Windows header.
+
 ## 0.2.23 - Battlefield fog, tactical navigation and settings
 - Apply shared reconnaissance to battlefield rendering; remember last-seen static map cells, hide unseen hostile units and effects, darken unexplored and dim explored terrain. Preserve editor visibility and existing collision/AI behavior.
 - Add independent tactical map panning, cursor-centered zoom (100–800%), zoom buttons and fit/reset, with clipping and map-bound constraints. Keep minimap fitted to the entire map.

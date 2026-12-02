@@ -1,4 +1,8 @@
-# Annihilation Protocol v0.2.23 — Battlefield fog, tactical navigation and settings
+# Annihilation Protocol v0.2.23.1 — MinGW compatibility hotfix
+
+## v0.2.23.1 — MinGW compatibility hotfix
+
+Extract over v0.2.23. Based on repository commit `79f8f292`. Guard `NOMINMAX` and `WIN32_LEAN_AND_MEAN` against prior definitions in the Windows keyboard-layout implementation. No keyboard behavior, gameplay, assets or maps changed. The warning was reproduced and the fix checked with GCC and a mock Windows header, both with and without predefined macros; the native MinGW build remains to be verified locally.
 
 ## v0.2.23 — Battlefield fog, tactical navigation and settings
 
