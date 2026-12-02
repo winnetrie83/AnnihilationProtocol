@@ -26,13 +26,17 @@ struct DeploymentMenu {
         skin.panel({x,y,w,h});
         Skin::label("SELECT YOUR CLASS",{x+16,y+10,w-32,32},26,RAYWHITE,true);
         const auto& player=world.localPlayer();
-        const int available=world.resources(player.team);
-        Skin::label(TextFormat("Team resources: %d  |  Kills: %u  Deaths: %u",available,player.stats.kills,player.stats.deaths),{x+16,y+45,w-32,22},17,GOLD,true);
+        const float resourceW=(w-32)/Economy::resourceCount;
+        for(std::size_t i=0;i<Economy::resourceCount;++i){
+            const Rectangle r{x+16+resourceW*i,y+45,resourceW,24};
+            Skin::icon(assets.resourceIcons[i],{r.x,r.y,24,24},i==1?Color{180,190,204,255}:WHITE);
+            Skin::label(TextFormat("%s %d",Economy::shortNames[i],world.resources(player.team,Economy::ResourceType(i))),{r.x+28,r.y,r.width-30,r.height},17,GOLD);
+        }
         const float left=w*.42f;
         for(int i=0;i<5;++i){
             const auto& c=Players::classes[i];
             const Rectangle r{x+16,y+79+i*48,left-24,42};
-            const std::string label=std::string(Battlefield::roleName(c.type))+"  |  "+(c.cost?std::to_string(c.cost)+" R":"FREE");
+            const std::string label=std::string(Battlefield::roleName(c.type))+"  |  "+Economy::costLabel(c.cost);
             if(skin.button(label.c_str(),r,i!=selected))selected=i;
             if(i==selected)DrawRectangleLinesEx(r,2,LIME);
         }
@@ -52,15 +56,21 @@ struct DeploymentMenu {
         Skin::label(Battlefield::roleAbilitySummary(choice.type),{px,y+232,pw,24},15);
         Skin::label(TextFormat("Health: %d  |  Speed: %.0f",spec.health,spec.speed),{px,y+262,pw,22},16);
         Skin::label(TextFormat("Range: %.0f  |  Damage: %d",spec.range,spec.damage),{px,y+287,pw,22},16);
-        Skin::label(choice.cost?TextFormat("Deployment cost: %d resources",choice.cost):"Always available",{px,y+313,pw,22},17,available>=choice.cost?GOLD:RED);
-        const bool ready=player.respawnRemaining<=0&&available>=choice.cost;
-        const char* text=player.respawnRemaining>0?TextFormat("Respawn in %.1f s",player.respawnRemaining):available<choice.cost?"Insufficient resources":"DEPLOY";
+        const bool affordable=world.canAfford(player.team,choice.cost);
+        const auto costText=Economy::free(choice.cost)?std::string("Always available"):"Cost: "+Economy::costLabel(choice.cost);
+        Skin::label(costText.c_str(),{px,y+313,pw,22},17,affordable?GOLD:RED);
+        const bool ready=player.respawnRemaining<=0&&affordable;
+        const char* text=player.respawnRemaining>0?TextFormat("Respawn in %.1f s",player.respawnRemaining):!affordable?"Insufficient resources":"DEPLOY";
         if(skin.button(text,{x+w-210,y+h-48,194,34},ready)){
             const auto error=world.deployPlayer(player.id,choice.type);
             notice=error?error:"";
         }
         if(!notice.empty())Skin::label(notice.c_str(),{x+16,y+h-82,w-32,22},16,RED,true);
-        return skin.button("Leave match",{x+16,y+h-48,145,34});
+        const bool leave=skin.button("Leave match",{x+16,y+h-48,145,34});
+        for(std::size_t i=0;i<Economy::resourceCount;++i){
+            Skin::tooltip(TextFormat("%s: %d (team stockpile)",Economy::names[i],world.resources(player.team,Economy::ResourceType(i))),{x+16+resourceW*i,y+45,resourceW,24});
+        }
+        return leave;
     }
 };
 }

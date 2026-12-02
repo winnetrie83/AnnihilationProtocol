@@ -12,6 +12,8 @@ public:
     void bar(Rectangle bounds,float fraction,bool warning=false,bool reload=false) const;
     void divider(Rectangle bounds) const;
     unsigned textureCount() const {return cache.size();}
+    static void icon(Texture2D texture,Rectangle bounds,Color tint=WHITE);
+    static void tooltip(const char* text,Rectangle bounds);
     static void label(const char* text,Rectangle bounds,int preferred,Color color=RAYWHITE,bool centered=false);
 private:
     Resources::TextureCache cache;

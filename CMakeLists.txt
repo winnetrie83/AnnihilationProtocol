@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(AnnihilationProtocol VERSION 0.2.26 LANGUAGES C CXX)
+project(AnnihilationProtocol VERSION 0.2.27 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -21,6 +21,7 @@ add_executable(AnnihilationProtocol
     src/main.cpp
     src/entities/entity_id.hpp
     src/entities/entity_registry.hpp
+    src/economy/resource_stockpile.hpp
     src/players/deployment.hpp
     src/ui/deployment_menu.hpp
     src/world/deployment.cpp
@@ -74,6 +75,7 @@ add_executable(AnnihilationProtocol
     src/ui/menus.hpp
     src/ui/game_hud.cpp
     src/ui/game_hud.hpp
+    src/ui/crosshair.hpp
     src/ui/game_layout.hpp
     src/settings/keyboard_layout.hpp
     src/settings/keyboard_layout.cpp
@@ -104,7 +106,7 @@ add_executable(AnnihilationProtocol
     src/world/world.hpp
 )
 target_include_directories(AnnihilationProtocol PRIVATE
-    src/application src/common src/rendering src/tanks src/ui src/weapons src/world src/map src/editor src/entities src/players src/engine src/physics src/infantry src/resources src/settings
+    src/application src/common src/rendering src/tanks src/ui src/weapons src/world src/map src/editor src/entities src/players src/engine src/physics src/infantry src/resources src/settings src/economy
 )
 target_link_libraries(AnnihilationProtocol PRIVATE raylib)
 if(WIN32)

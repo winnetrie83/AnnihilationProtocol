@@ -14,7 +14,7 @@ using Vehicles::Input; using Vehicles::TankType; using Weapons::Shot;
 using Entities::EntityId; using Entities::PlayerId;
 struct PassengerInput { float aim=0; bool aimChanged=false, fire=false; };
 struct PlayerInput { PlayerId player=0; Input input; };
-struct Salvage { Vec pos; int amount; };
+struct Salvage { Vec pos; int amount; Economy::ResourceType type=Economy::ResourceType::Credits; };
 struct Impact { Vec position; float age=0.f; };
 enum class Action { Interact, Reload, Sentry, Mine, CycleClass, MainTurret, SecondaryTurret, Passenger, PassengerReload };
 // Vereiste 3: 3. useful and correct encapsulation (explain why)
@@ -47,7 +47,8 @@ public:
     void beginDeployment(PlayerId id);
     bool needsDeployment(PlayerId id) const;
     const char* deployPlayer(PlayerId id,Object type);
-    int resources(std::uint8_t team) const {return team<teamResources.size()?teamResources[team]:0;}
+    int resources(std::uint8_t team,Economy::ResourceType type=Economy::ResourceType::Credits) const {return team<teamResources.size()?teamResources[team].amount(type):0;}
+    bool canAfford(std::uint8_t team,const Economy::ResourceCost& cost) const {return team<teamResources.size()&&teamResources[team].canAfford(cost); }
     const std::vector<Salvage>& salvage() const {return pickups;}
 
     const char* command(PlayerId player,Action action,float aim=0);
@@ -97,7 +98,7 @@ private:
     Entities::Registry registry; Physics::SpatialGrid grid; Players::Roster players;
     std::vector<unsigned char> objectHits;
     std::vector<Impact> activeImpacts;
-    std::array<int,14> teamResources{};
+    std::array<Economy::ResourceStockpile,14> teamResources{};
     std::vector<Salvage> pickups;
     void stepResources(float dt);
     std::vector<Shot> shots; std::vector<Mine> minesPlaced;
@@ -120,7 +121,7 @@ private:
     const char* deployMine(Players::PlayerState& player,float aim);
     const char* selectTurret(Players::PlayerState& player,Vehicles::TurretSlot slot);
     EntityId addUnit(CombatUnit unit);
-    void emit(Engine::EventType type,Vec p,EntityId id=0,PlayerId player=0,Weapons::ProjectileType projectile=Weapons::ProjectileType::Pistol);
+    void emit(Engine::EventType type,Vec p,EntityId id=0,PlayerId player=0,Weapons::ProjectileType projectile=Weapons::ProjectileType::Pistol,float heading=0.f);
     void damageUnit(CombatUnit& unit,int damage,PlayerId attacker=0);
     void damageObject(int index);
     bool outside(const Physics::Collider& shape) const;

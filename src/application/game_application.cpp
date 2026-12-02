@@ -11,6 +11,7 @@
 #include "spatial_audio.hpp"
 #include "game_settings.hpp"
 #include "deployment_menu.hpp"
+#include "crosshair.hpp"
 #include <algorithm>
 #include <string>
 #include <exception>
@@ -59,6 +60,7 @@ int GameApplication::run() {
     bool lastSimInside=false;
     UI::FieldPointer fieldPointer;
     Resources::SpatialAudio audio(assets.root());
+    bool cursorHidden=false;
     while (!WindowShouldClose() && !exit) {
         audio.updateSettings(settings);
         audio.movement(world.units(),world.playerPosition(),settings,screen==Screen::Game&&!paused&&!tactical&&!scoreboard&&!world.needsDeployment(1));
@@ -203,8 +205,12 @@ int GameApplication::run() {
             if (UI::plannedMenu(skin,sw,sh,planned.c_str())) screen=Screen::Menu;
             break;
         }
+        const bool showReticle=screen==Screen::Game&&!paused&&!tactical&&!scoreboard&&!world.needsDeployment(1)&&world.playerHealth()>0&&layout.contains(GetMousePosition());
+        if(showReticle){UI::drawCrosshair(world,assets,layout,camera);if(!cursorHidden){HideCursor();cursorHidden=true;}}
+        else if(cursorHidden){ShowCursor();cursorHidden=false;}
         EndDrawing();
     }
+    if(cursorHidden)ShowCursor();
     if(!settings.save(configPath))TraceLog(LOG_WARNING,"Could not save settings");
     return 0;
 }
@@ -214,7 +220,7 @@ int GameApplication::run() {
 // Een fout bij het laden van assets wordt gelogd; daarna sluiten audio en venster.
 int GameApplication::execute() {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE|FLAG_VSYNC_HINT);
-    InitWindow(1280,800,"Annihilation Protocol v0.2.26");
+    InitWindow(1280,800,"Annihilation Protocol v0.2.27");
     SetWindowMinSize(800,600);
     SetExitKey(KEY_NULL);
     SetTargetFPS(60);

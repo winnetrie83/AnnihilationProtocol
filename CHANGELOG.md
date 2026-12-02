@@ -1,3 +1,13 @@
+## 0.2.27 - Multi-resource economy and Sci-Fi presentation
+- Introduce typed team stockpiles and atomic multi-resource class costs; preserve two free classes and typed salvage pickups.
+- Integrate original Kenney Generic Items, UI Pack - Sci-fi, Game Icons, Crosshair Pack, Particle Pack and Smoke Particles assets; resource/tooltips and consistent shared UI skin.
+- Add weapon-dependent dynamic crosshairs, readiness colors, reload progress and actual turret aim; apply configured MAG spread.
+- Use original paired tank track textures as distance-based fading decals. Light: Small, Medium/Heavy: Large, Mammoth: Double.
+- Replace primitive particles with texture-based effects and animate smoke; separate twin-barrel muzzle flash without duplicate sound.
+- Distinct motor pitch for every tank type, with existing motion and audio settings retained.
+- Keep existing viewport, Fog of War, map v7, collision masks, assets and maps. No LAN/production update.
+- Linked core tests pass; warning-as-error syntax checks with temporary raylib declarations pass. Native graphical/audio and Windows runtime remain unverified.
+
 ## 0.2.26 - Deployment, economy and combat polish
 - Keep full local sensor and use compact body-sized friendly halos, double for structures.
 - Add class selection, team resource costs, salvage pickups, respawn delay and scoreboard. Crewman and Assault remain free.

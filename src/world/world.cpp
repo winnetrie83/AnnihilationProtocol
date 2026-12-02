@@ -42,8 +42,8 @@ bool World::addPlayer(PlayerId id,int spawnSlot,std::uint8_t team,Object infantr
     for(PlayerId other=1;other<=Players::Roster::capacity;++other)
         if(players.contains(other)&&players.at(other).spawnSlot==spawnSlot)return false;
     const Vec spawn=originalMap.spawnPosition(spawnSlot);
-    const int cost=Players::classCost(infantryClass);
-    if(cost<0||teamResources[team]<cost)return false;
+    const auto cost=Players::classCost(infantryClass);
+    if(!teamResources[team].canAfford(cost))return false;
     CombatUnit unit{infantryClass,spawn,team};
     unit.health=unitSpec(unit.type).health;
     unit.controller=id;
@@ -52,7 +52,7 @@ bool World::addPlayer(PlayerId id,int spawnSlot,std::uint8_t team,Object infantr
     for(int i=0;i<5;++i)player.ammo[i]=Weapons::Ammunition(unitSpec(Object(int(Object::PistolSoldier)+i)).projectile);
     player.infantry=addUnit(unit);
     if(!players.add(std::move(player)))return false;
-    teamResources[team]-=cost;return true;
+    teamResources[team].spend(cost);return true;
 }
 void World::resetBattlefield(){
     // Reset restores the existing roster and selected spawn slots, not old damage.
@@ -63,7 +63,7 @@ void World::resetBattlefield(){
     registry.clear();
     map=originalMap;
     grid.reset(map.width()*tile,map.height()*tile);
-    teamResources.fill(Players::initialResources);
+    for(auto& stock:teamResources)stock.reset();
     pickups.clear();
     shots.clear();
     activeImpacts.clear();
@@ -171,8 +171,8 @@ bool World::unitPathClear(const CombatUnit& unit,Vec from,Vec to,float angle,Ent
     }
     return true;
 }
-void World::emit(Engine::EventType type,Vec p,EntityId id,PlayerId player,Weapons::ProjectileType projectile) {
-    pendingEvents.push_back({type,id,player,p,projectile});
+void World::emit(Engine::EventType type,Vec p,EntityId id,PlayerId player,Weapons::ProjectileType projectile,float heading) {
+    pendingEvents.push_back({type,id,player,p,projectile,heading});
     if(type==Engine::EventType::UnitDestroyed||type==Engine::EventType::MineExploded||type==Engine::EventType::ObjectDestroyed)activeImpacts.push_back({p,0.f});
 }
 void World::damageUnit(CombatUnit& unit,int damage,PlayerId attacker){
@@ -184,6 +184,9 @@ void World::damageUnit(CombatUnit& unit,int damage,PlayerId attacker){
         ++stats.kills;if(isTank(unit.type))++stats.vehiclesDestroyed;
     }
     if(pickups.size()<2048)pickups.push_back({unit.pos,isTank(unit.type)?40:15});
+    if(pickups.size()<2048 && isTank(unit.type))pickups.push_back({{std::clamp(unit.pos.x+24.f,4.f,float(map.width()*tile-4)),unit.pos.y},25,Economy::ResourceType::Metal});
+    if(pickups.size()<2048 && (unit.type==Object::CombatRobot||unit.type==Object::HeavyRobot||unit.type==Object::GatlingTurret||unit.type==Object::CannonTurret||unit.type==Object::RocketTurret||unit.type==Object::SentryGun))
+        pickups.push_back({{std::clamp(unit.pos.x+24.f,4.f,float(map.width()*tile-4)),unit.pos.y},15,Economy::ResourceType::Electronics});
     emit(Engine::EventType::UnitDestroyed,unit.pos,unit.id,unit.controller);
     bool playerDeath=false;
     for(PlayerId id=1;id<=Players::Roster::capacity;++id){

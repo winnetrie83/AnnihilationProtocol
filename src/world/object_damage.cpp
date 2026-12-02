@@ -26,6 +26,10 @@ void World::damageObject(int index) {
     auto& hits = objectHits.at(static_cast<std::size_t>(index));
     if (++hits < rule.hits) return;
     if(pickups.size()<2048)pickups.push_back({{float(x*tile+cell.offsetX),float(y*tile+cell.offsetY)},20});
+    if(pickups.size()<2048){
+        const bool crate=cell.object==Object::WoodCrate||cell.object==Object::MetalCrate;
+        pickups.push_back({{std::clamp(float(x*tile+cell.offsetX)+24.f,4.f,float(map.width()*tile-4)),float(y*tile+cell.offsetY)},crate?15:20,crate?Economy::ResourceType::Metal:Economy::ResourceType::Fuel});
+    }
     cell.object = rule.wreck;
     cell.solid = false;
     map.setCell(x,y,cell);

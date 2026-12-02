@@ -7,6 +7,11 @@
 #include <filesystem>
 #include <cmath>
 namespace Resources {
+inline constexpr float enginePitch(Battlefield::Object type,bool moving){
+    using Battlefield::Object;
+    const float base=type==Object::LightTank?1.32f:type==Object::HeavyTank?.78f:type==Object::MammothTank?.54f:1.f;
+    return base*(moving?1.12f:.82f);
+}
 // Sound objects share the original Kenney samples; positional gain is separate
 // from the persisted master and category volume settings.
 class SpatialAudio {
@@ -48,7 +53,7 @@ public:
             if(IsSoundPlaying(engine))StopSound(engine);
             return;
         }
-        SetSoundPitch(engine,nearest->moving?1.12f:.82f);
+        SetSoundPitch(engine,enginePitch(nearest->type,nearest->moving));
         if(!IsSoundPlaying(engine))PlaySound(engine);
     }
 private:

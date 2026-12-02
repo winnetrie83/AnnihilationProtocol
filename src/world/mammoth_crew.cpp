@@ -48,9 +48,10 @@ bool World::fireTankWeapon(CombatUnit& u,TurretSlot slot,float interval,float sp
     cooldown=interval;
     (slot==TurretSlot::Main?u.recoil:u.secondary.recoil)=slot==TurretSlot::Main?.16f:.08f;
     auto projectile=slot==TurretSlot::Secondary?Weapons::ProjectileType::Mag:Weapons::ProjectileType::CannonShell;
-    for(int i=0;i<layout.barrels;++i)launchShot({muzzles[i],aim,range/speed,speed,u.team,damage,u.controller!=0,projectile,u.id,slot==TurretSlot::Secondary&&u.crew.passenger()?u.crew.passenger():u.controller},barrelPosition(center,aim,u.size,layout,i));
+    for(int i=0;i<layout.barrels;++i)launchShot({muzzles[i],aim+Weapons::nextSpread(u.spreadSeed,Weapons::spreadDegrees(projectile,u.moving)),range/speed,speed,u.team,damage,u.controller!=0,projectile,u.id,slot==TurretSlot::Secondary&&u.crew.passenger()?u.crew.passenger():u.controller},barrelPosition(center,aim,u.size,layout,i));
     if(u.controller)fired+=layout.barrels;
-    emit(Engine::EventType::WeaponFired,muzzles[0],u.id,slot==TurretSlot::Secondary&&u.crew.passenger()?u.crew.passenger():u.controller,projectile);
+    emit(Engine::EventType::WeaponFired,muzzles[0],u.id,slot==TurretSlot::Secondary&&u.crew.passenger()?u.crew.passenger():u.controller,projectile,aim);
+    if(layout.barrels==2)emit(Engine::EventType::MuzzleFlash,muzzles[1],u.id,u.controller,projectile,aim);
     return true;
 }
 void World::stepMounted(Players::PlayerState& player,Input input,PassengerInput passenger,float dt) {

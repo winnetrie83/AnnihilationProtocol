@@ -91,10 +91,13 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
             drawCollider(world.objectCollider(world.at(x,y),x,y),ORANGE);
         });
     }
-    for(const auto& drop:world.salvage())if(visible(drop.pos,14)&&seen(drop.pos))queue.add(Layer::Decals,2,[&drop]{
-        DrawRectangle(int(drop.pos.x-6),int(drop.pos.y-6),12,12,GOLD);
-        DrawRectangleLines(int(drop.pos.x-6),int(drop.pos.y-6),12,12,DARKGRAY);
-        DrawText("R",int(drop.pos.x-3),int(drop.pos.y-5),10,BLACK);
+    for(const auto& drop:world.salvage())if(visible(drop.pos,22)&&seen(drop.pos))queue.add(Layer::Decals,2,[&assets,&drop]{
+        const auto texture=assets.resourceIcons[Economy::index(drop.type)];
+        const float scale=18.f/std::max(texture.width,texture.height);
+        const Color tint=drop.type==Economy::ResourceType::Metal?Color{180,190,204,255}:WHITE;
+        DrawCircleV({drop.pos.x,drop.pos.y},12,Fade(BLACK,.5f));
+        sprite(texture,drop.pos.x,drop.pos.y,texture.width*scale,texture.height*scale,0,tint);
+        DrawText(TextFormat("+%d",drop.amount),int(drop.pos.x-8),int(drop.pos.y+11),10,GOLD);
     });
     for(const auto& mine:world.mines())if(visible(mine.pos,12)&&(!intel||mine.team==world.team()))queue.add(Layer::Decals,1,[&mine] {
         DrawCircleV({mine.pos.x,mine.pos.y},8,{55,62,58,255});
@@ -136,25 +139,42 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
     for(const auto& impact:world.impacts())if(visible(impact.position,32)&&seen(impact.position))queue.add(Layer::Effects,1,[&assets,&impact,explosion] {
         sprite(assets.explosionFrames[explosion.frame(impact.age)],impact.position.x,impact.position.y,48,48);
     });
-    if(particles)for(const auto& particle:particles->all())if(visible(particle.pos,24)&&seen(particle.pos)){
-        const bool decal=particle.kind==ParticleKind::Track||particle.kind==ParticleKind::Casing;
-        queue.add(decal?Layer::Decals:Layer::Effects,2,[&particle]{
-            const float fraction=particle.age/particle.lifetime,fade=1.f-fraction;
-            const Vector2 p{particle.pos.x,particle.pos.y};
-            switch(particle.kind){
-            case ParticleKind::Track:
-            case ParticleKind::Casing:{
-                const auto d=AnnihilationProtocol::forward(particle.heading);
-                const float length=particle.kind==ParticleKind::Track?particle.radius*2.5f:particle.radius;
-                DrawLineV({p.x-d.x*length,p.y-d.y*length},{p.x+d.x*length,p.y+d.y*length},Fade(particle.kind==ParticleKind::Track?BLACK:GOLD,fade*.5f));
-                break;
-            }
-            case ParticleKind::Flash:DrawCircleV(p,particle.radius,Fade(GOLD,fade));break;
-            case ParticleKind::Fire:DrawCircleV(p,particle.radius,Fade(ORANGE,fade*.9f));break;
-            case ParticleKind::Dust:DrawCircleV(p,particle.radius*(1.f+fraction),Fade({160,130,91,255},fade*.28f));break;
-            case ParticleKind::Smoke:DrawCircleV(p,particle.radius*(1.f+fraction),Fade(DARKGRAY,fade*.45f));break;
-            }
+    if(particles){
+        for(const auto& mark:particles->tracks())if(visible(mark.pos,mark.radius)&&seen(mark.pos))queue.add(Layer::Decals,0,[&assets,&mark]{
+            const auto texture=assets.trackTextures.at(mark.variant);
+            const float width=mark.radius*2.f,height=width*16.f/texture.width;
+            // Exactly one repeated tread row from the original paired decal.
+            const float fade=std::clamp((mark.lifetime-mark.age)/3.f,0.f,1.f);
+            DrawTexturePro(texture,{0,0,float(texture.width),16.f},{mark.pos.x,mark.pos.y,width,height},{width*.5f,height*.5f},mark.heading,Fade(WHITE,fade));
         });
+        for(const auto& particle:particles->all())if(visible(particle.pos,particle.radius*3.f)&&seen(particle.pos)){
+            const bool decal=particle.kind==ParticleKind::Casing;
+            queue.add(decal?Layer::Decals:Layer::Effects,2,[&assets,&particle]{
+                const float fraction=particle.age/particle.lifetime,fade=1.f-fraction;
+                Texture2D texture{};Color tint=WHITE;float radius=particle.radius,angle=particle.heading;
+                switch(particle.kind){
+                case ParticleKind::Track:return;
+                case ParticleKind::Casing:texture=assets.casing;tint=Fade(GOLD,fade*.9f);break;
+                case ParticleKind::Flash:texture=particle.variant?assets.muzzleHeavy:assets.muzzleSmall;tint=Fade({255,225,134,255},fade);break;
+                case ParticleKind::Spark:texture=assets.spark;tint=Fade(GOLD,fade);radius*=1.f+fraction;break;
+                case ParticleKind::Burst:texture=assets.burst;tint=Fade(ORANGE,fade);radius*=1.f+fraction;break;
+                case ParticleKind::Fire:texture=assets.flame;tint=Fade(ORANGE,fade*.95f);break;
+                case ParticleKind::Dust:texture=assets.dust;tint=Fade({165,137,100,255},fade*.55f);radius*=1.f+fraction;break;
+                case ParticleKind::Smoke:{
+                    const auto frame=std::min(assets.smokeFrames.size()-1,std::size_t(fraction*assets.smokeFrames.size()));
+                    texture=assets.smokeFrames[frame];tint=Fade(WHITE,fade*.8f);radius*=1.f+fraction;angle+=fraction*30.f;break;
+                }
+                }
+                if(texture.id){
+                    const float scale=radius*2.f/std::max(texture.width,texture.height);
+                    const float w=texture.width*scale,h=texture.height*scale;
+                    if(particle.kind==ParticleKind::Flash){
+                        // The original muzzle sprites point upward with their base at the bottom.
+                        DrawTexturePro(texture,{0,0,float(texture.width),float(texture.height)},{particle.pos.x,particle.pos.y,w,h},{w*.5f,h*.90f},angle,tint);
+                    }else sprite(texture,particle.pos.x,particle.pos.y,w,h,angle,tint);
+                }
+            });
+        }
     }
     queue.flush();
     if(grid)for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x)DrawRectangleLines(x*tile,y*tile,tile,tile,Fade(BLACK,.3f));

@@ -1,10 +1,11 @@
 #include "game_hud.hpp"
 #include "team_color.hpp"
+#include "crosshair.hpp"
 #include <algorithm>
 namespace UI {
 namespace {
 constexpr Color muted{171,191,191,255};
-constexpr Color accent{103,220,170,255};
+constexpr Color accent{123,200,225,255};
 const char* weaponName(const Battlefield::World& world) {
     if (world.inMammoth()) return world.secondarySelected()?"MAG":"Twin cannon";
     if (world.inTank()) return "Cannon";
@@ -47,11 +48,20 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
     skin.panel(top);skin.panel(side);skin.panel(bottom);
     DrawRectangleLinesEx(layout.field,1,{95,119,119,255});
     // Top bar: match identity, team and score; pause stays outside the battlefield.
-    const float left=top.x+14, titleWidth=top.width*.41f;
+    const float left=top.x+14, titleWidth=top.width*.30f;
     Skin::label(playtest?"MAP PLAYTEST":"ANNIHILATION PROTOCOL",{left,top.y+4,titleWidth,23},21);
     Skin::label(TextFormat("%s  |  Team: %s",playtest?"Local playtest":"Training range",Vehicles::teamColorNames.at(world.team())),{left,top.y+28,titleWidth,18},14,muted);
     const float pauseX=top.x+top.width-110;
-    Skin::label(TextFormat("Resources: %d | K/D: %u/%u",world.resources(world.team()),world.localPlayer().stats.kills,world.localPlayer().stats.deaths),{left+titleWidth+8,top.y+9,pauseX-left-titleWidth-20,34},17,muted,true);
+    const float resourceX=left+titleWidth+8;
+    const float resourceW=(pauseX-resourceX-8)/Economy::resourceCount;
+    std::array<Rectangle,Economy::resourceCount> resourceAreas{};
+    for(std::size_t i=0;i<Economy::resourceCount;++i){
+        const auto type=Economy::ResourceType(i);
+        const Rectangle r{resourceX+i*resourceW,top.y+6,resourceW,42};resourceAreas[i]=r;
+        Skin::icon(assets.resourceIcons[i],{r.x+3,r.y+5,23,23},type==Economy::ResourceType::Metal?Color{180,190,204,255}:WHITE);
+        Skin::label(TextFormat("%d",world.resources(world.team(),type)),{r.x+29,r.y+2,r.width-30,24},18,GOLD);
+        Skin::label(Economy::shortNames[i],{r.x+29,r.y+26,r.width-30,14},11,muted);
+    }
     actions.pause=skin.button("Pause",{pauseX,top.y+9,98,36},!paused);
     // The map is always confined to the sidebar. Compact equipment rows at short heights.
     const float sx=side.x+12, sw=side.width-24, sy=side.y+9;
@@ -74,8 +84,14 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
     const float textX=tall?sx:sx+imageW+7;
     const float textW=tall?sw:sw-imageW-7;
     const float nameY=tall?infoY+imageH+3:infoY;
-    Skin::label(world.playerName(),{textX,nameY,textW,21},18);
-    Skin::label(weaponName(world),{textX,nameY+21,textW,18},14,muted);
+    Skin::label(world.playerName(),{textX,nameY,textW-20,21},18);
+    const Rectangle unitInfo{textX+textW-18,nameY+2,16,16};
+    Skin::icon(assets.infoIcon,unitInfo);
+    const auto projectile=selectedProjectile(world);
+    const auto weaponTexture=assets.crosshairs.at(static_cast<std::size_t>(projectile));
+    const Rectangle weaponArea{textX,nameY+21,textW,18};
+    Skin::icon(weaponTexture,{textX,nameY+22,16,16},accent);
+    Skin::label(weaponName(world),{textX+20,nameY+21,textW-20,18},14,muted);
     float y=std::max(infoY+imageH,nameY+39)+3;
     auto row=[&](const char* text,int size=14,Color color=RAYWHITE){
         if(y+17<=zy-8){Skin::label(text,{sx,y,sw,17},size,color);y+=18;}
@@ -92,6 +108,9 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
     }else{
         using namespace Battlefield;
         auto type=world.infantry().type;
+        const Texture2D ability=canLayMine(type)?assets.abilityIcon:canDeploySentry(type)?assets.targetIcon:isStealth(type)?assets.stealthIcon:canDriveVehicles(type)?assets.driveIcon:assets.projectileTextures[std::size_t(Weapons::ProjectileType::BazookaRocket)];
+        const float abilityY=y;
+        if(y+17<=zy-8)Skin::icon(ability,{sx+sw-16,abilityY,15,15},accent);
         if(canDeploySentry(type))row(world.hasSentry()?(key(A::Sentry)+": deploy sentry").c_str():"Sentry used");
         else if(canLayMine(type)){
             row(TextFormat("%s: mines (%d left)",key(A::Mine).c_str(),world.mineCount()));
@@ -111,16 +130,23 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
     if(skin.button("+",{sx+2*(bw+6),zy+22,bw,30},!paused&&zoom<1.799f))actions.zoomStep=1;
     // Bottom bar: a single health pool, current magazine and interaction messages.
     const float bx=bottom.x+12, by=bottom.y+7, cw=(bottom.width-40)/3;
-    Skin::label("HEALTH",{bx,by,cw-10,15},13,accent);
+    const Rectangle healthArea{bx,by,cw-10,15};
+    Skin::icon(assets.healthIcon,{bx,by,15,15});
+    Skin::label("HEALTH",{bx+20,by,cw-30,15},13,accent);
     Skin::label(TextFormat("%d / %d HP",world.playerHealth(),world.maxPlayerHealth()),{bx,by+16,cw-10,25},22);
     const float hp=float(world.playerHealth())/std::max(1,world.maxPlayerHealth());
     skin.bar({bx,by+45,cw-12,13},hp,hp<=.35f);
     const float ax=bx+cw+8;
-    Skin::label("AMMUNITION  /  RESERVE",{ax,by,cw-10,15},13,accent);
+    const Rectangle ammoArea{ax,by,cw-10,15};
+    Skin::icon(assets.projectileTextures[std::size_t(projectile)],{ax,by,15,15});
+    Skin::label("AMMUNITION  /  RESERVE",{ax+20,by,cw-30,15},13,accent);
     Skin::label(TextFormat("%d / %d",ammo.loaded(),ammo.remaining()),{ax,by+16,cw-10,25},22,ammo.empty()?RED:RAYWHITE);
     skin.bar({ax,by+45,cw-12,13},ammo.reloading()?ammo.reloadProgress():float(ammo.loaded())/std::max(1,ammo.capacity()),ammo.empty(),ammo.reloading());
     const float ix=ax+cw+8;
-    Skin::label(!alive?"DISABLED":ammo.reloading()?"RELOADING":ammo.empty()?"OUT OF AMMO":"STATUS",{ix,by,cw-6,15},13,accent);
+    const Rectangle statusArea{ix,by,cw-6,15};
+    const bool ready=alive&&!ammo.reloading()&&!ammo.empty();
+    Skin::icon(ready?assets.readyIcon:assets.warningIcon,{ix,by,15,15},ready?LIME:GOLD);
+    Skin::label(!alive?"DISABLED":ammo.reloading()?"RELOADING":ammo.empty()?"OUT OF AMMO":"STATUS",{ix+20,by,cw-26,15},13,accent);
     Skin::label(contextHint(world,keys).c_str(),{ix,by+17,cw-6,20},16,alive?RAYWHITE:RED);
     Skin::label(*message?message:(key(A::Reload)+": reload").c_str(),{ix,by+39,cw-6,20},14,*message?GOLD:muted);
     skin.divider({bx,by+65,bottom.width-24,2});
@@ -129,6 +155,15 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
     const std::string basic=key(A::Map)+" Map | "+key(A::Reset)+" Reset | ESC Pause";
     const std::string extra=world.inMammoth()?(world.hasPassenger()?"P2: "+key(A::PassengerUp)+"/"+key(A::PassengerDown)+"/"+key(A::PassengerLeft)+"/"+key(A::PassengerRight)+" Aim | "+key(A::PassengerFire)+" Fire | "+key(A::PassengerReload)+" Reload | "+key(A::Passenger)+" Leave | ":key(A::MainTurret)+" Main / "+key(A::SecondaryTurret)+" MAG | "+key(A::Passenger)+" Passenger | "):key(A::Sentry)+" Sentry | "+key(A::Mine)+" Mine | "+key(A::Class)+" Score | "+key(A::Team)+" Team | Wheel Zoom | ";
     Skin::label((extra+basic).c_str(),{bx,by+86,bottom.width-24,15},13,muted);
+    if(!paused){
+        Skin::tooltip(world.inTank()?weaponName(world):Battlefield::roleAbilitySummary(world.infantry().type),unitInfo);
+        Skin::tooltip(weaponName(world),weaponArea);
+        Skin::tooltip("Current unit hit points",healthArea);
+        Skin::tooltip("Loaded rounds and reserve ammunition",ammoArea);
+        Skin::tooltip(ready?"Operational":ammo.reloading()?"Reloading":"Unavailable",statusArea);
+        for(std::size_t i=0;i<Economy::resourceCount;++i)
+            Skin::tooltip(TextFormat("%s: %d (team stockpile)",Economy::names[i],world.resources(world.team(),Economy::ResourceType(i))),resourceAreas[i]);
+    }
     return actions;
 }
 }

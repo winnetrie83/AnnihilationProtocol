@@ -75,6 +75,30 @@ GameAssets::GameAssets() {
         for(std::size_t i=1;i<std::size_t(Battlefield::Object::LightTank);++i)masks.objects[i]=makeMask(objects[i]);
         for(std::size_t u=0;u<unitBodies.size();++u)for(std::size_t t=0;t<Vehicles::teamColorNames.size();++t)
             masks.units[u][t]=makeMask(unitBodies[u][t]);
+        // Original CC0 assets selected from the supplied project asset library.
+        resourceIcons[0]=loadAsset("Generic Items/PNG/Colored/genericItem_color_159.png");
+        resourceIcons[1]=loadAsset("Generic Items/PNG/Colored/genericItem_color_059.png");
+        resourceIcons[2]=loadAsset("Generic Items/PNG/Colored/genericItem_color_075.png");
+        resourceIcons[3]=objects[std::size_t(Battlefield::Object::RedBarrel)];
+        trackTextures={load("neutral/tracksSmall"),load("neutral/tracksLarge"),load("neutral/tracksDouble")};
+        const char* crosshairNames[]={"020","089","022","025","009","047","055","031"};
+        for(std::size_t i=0;i<crosshairs.size();++i)
+            crosshairs[i]=loadAsset(std::string("Crosshair Pack/PNG/Light/crosshair-")+crosshairNames[i]+".png");
+        auto particle=[&](const char* name){return loadAsset(std::string("Particle Pack/PNG (Transparent)/")+name+".png");};
+        muzzleSmall=particle("muzzle_01");muzzleHeavy=particle("muzzle_03");spark=particle("spark_03");
+        flame=particle("fire_01");dust=particle("dirt_01");casing=particle("trace_01");burst=particle("star_04");
+        for(std::size_t i=0;i<smokeFrames.size();++i){
+            const int frame=int(i)*5;
+            smokeFrames[i]=loadAsset(std::string("Smoke Particles/PNG/Black smoke/blackSmoke")+(frame<10?"0":"")+std::to_string(frame)+".png");
+        }
+        abilityIcon=loadAsset("Game Icons/PNG/White/1x/wrench.png");
+        infoIcon=loadAsset("Game Icons/PNG/White/1x/information.png");
+        healthIcon=loadAsset("Generic Items/PNG/Colored/genericItem_color_102.png");
+        readyIcon=loadAsset("Game Icons/PNG/White/1x/checkmark.png");
+        warningIcon=loadAsset("Game Icons/PNG/White/1x/warning.png");
+        targetIcon=loadAsset("Game Icons/PNG/White/1x/target.png");
+        stealthIcon=loadAsset("Game Icons/PNG/White/1x/signal1.png");
+        driveIcon=loadAsset("Game Icons Expansion/PNG/White/1x/car.png");
         using Weapons::ProjectileType;
         auto projectile=[&](ProjectileType type, Texture2D texture) {
             projectileTextures[static_cast<std::size_t>(type)]=texture;

@@ -16,9 +16,9 @@ const char* World::deployPlayer(PlayerId id,Object type){
     auto& p=players.at(id);
     if(!p.awaitingDeployment)return "Already deployed";
     if(p.respawnRemaining>0)return "Respawn not ready";
-    const int cost=Players::classCost(type);
-    if(cost<0)return "Invalid class";
-    if(teamResources[p.team]<cost)return "Not enough resources";
+    const auto cost=Players::classCost(type);
+    if(!isPlayableClass(type))return "Invalid class";
+    if(!teamResources[p.team].canAfford(cost))return "Not enough resources";
     const Vec spawn=originalMap.spawnPosition(p.spawnSlot);
     CombatUnit replacement{type,spawn,p.team};
     replacement.health=unitSpec(type).health;replacement.controller=id;
@@ -34,7 +34,7 @@ const char* World::deployPlayer(PlayerId id,Object type){
     auto& old=soldier(p);
     grid.move(old.id,old.pos,replacement.pos);
     old=replacement;
-    teamResources[p.team]-=cost;
+    teamResources[p.team].spend(cost);
     p.vehicle=0;p.passenger=false;p.awaitingDeployment=false;p.respawnRemaining=0;
     p.sentry=true;p.mines=3;
     for(int i=0;i<5;++i)p.ammo[i]=Weapons::Ammunition(unitSpec(Object(int(Object::PistolSoldier)+i)).projectile);
@@ -50,7 +50,7 @@ void World::stepResources(float dt){
         for(auto& drop:pickups){
             if(drop.amount<=0)continue;
             if(std::hypot(drop.pos.x-u.pos.x,drop.pos.y-u.pos.y)>u.radius()+18)continue;
-            teamResources[p.team]=std::min(999999,teamResources[p.team]+drop.amount);
+            teamResources[p.team].add(drop.type,drop.amount);
             drop.amount=0;
         }
     }

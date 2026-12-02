@@ -5,6 +5,7 @@
 #include "combat_units.hpp"
 #include "team_color.hpp"
 #include "mask_catalog.hpp"
+#include "resource_stockpile.hpp"
 #include <array>
 #include <filesystem>
 #include <string>
@@ -22,6 +23,12 @@ public:
     std::array<std::array<Texture2D,Vehicles::teamColorNames.size()>,Battlefield::unitSpecs.size()> unitBodies{}, unitWeapons{};
     std::array<Texture2D,static_cast<std::size_t>(Weapons::ProjectileType::Count)> projectileTextures{};
     std::array<Texture2D,5> explosionFrames{};
+    std::array<Texture2D,Economy::resourceCount> resourceIcons{};
+    std::array<Texture2D,3> trackTextures{}; // small, large, double; paired ground marks
+    std::array<Texture2D,8> crosshairs{}; // projectile order
+    Texture2D muzzleSmall{},muzzleHeavy{},spark{},flame{},dust{},casing{},burst{};
+    std::array<Texture2D,5> smokeFrames{};
+    Texture2D abilityIcon{},infoIcon{},healthIcon{},readyIcon{},warningIcon{},targetIcon{},stealthIcon{},driveIcon{};
     Physics::MaskCatalog masks;
     unsigned textureCount() const { return cache.size(); }
     const std::filesystem::path& root() const { return assetRoot; }

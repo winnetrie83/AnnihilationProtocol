@@ -30,7 +30,7 @@ bool World::fireInfantry(CombatUnit& u){
         launchShot({pos,u.aim+spread,spec.range/spec.shotSpeed,spec.shotSpeed,u.team,spec.damage,u.controller!=0,spec.projectile,u.id,u.controller?u.controller:u.creditOwner},u.pos);
     }
     if(u.controller)++fired;
-    emit(Engine::EventType::WeaponFired,pos,u.id,u.controller,spec.projectile);return true;
+    emit(Engine::EventType::WeaponFired,pos,u.id,u.controller,spec.projectile,u.aim);return true;
 }
 // Same local AI policy as before, but spatial candidate lookup and shared collision / firing.
 void World::stepUnits(float dt){
