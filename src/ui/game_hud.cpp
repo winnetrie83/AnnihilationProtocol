@@ -19,7 +19,7 @@ const char* weaponName(const Battlefield::World& world) {
 }
 std::string contextHint(const Battlefield::World& world,const Settings::GameSettings& keys){
     using A=Settings::Action;
-    if(world.playerHealth()<=0)return "Destroyed - "+keys.label(A::Reset)+" to reset";
+    if(world.playerHealth()<=0)return "Destroyed - respawn";
     if(world.inTank())return keys.label(A::Interact)+": leave vehicle";
     if(world.nearbyTank())return keys.label(A::Interact)+": enter highlighted vehicle";
     if(Battlefield::canDriveVehicles(world.infantry().type))return "Find an empty vehicle";
@@ -51,7 +51,7 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
     Skin::label(playtest?"MAP PLAYTEST":"ANNIHILATION PROTOCOL",{left,top.y+4,titleWidth,23},21);
     Skin::label(TextFormat("%s  |  Team: %s",playtest?"Local playtest":"Training range",Vehicles::teamColorNames.at(world.team())),{left,top.y+28,titleWidth,18},14,muted);
     const float pauseX=top.x+top.width-110;
-    Skin::label(TextFormat("Shots: %u   Targets: %u",world.shotCount(),world.destroyedCount()),{left+titleWidth+8,top.y+9,pauseX-left-titleWidth-20,34},17,muted,true);
+    Skin::label(TextFormat("Resources: %d | K/D: %u/%u",world.resources(world.team()),world.localPlayer().stats.kills,world.localPlayer().stats.deaths),{left+titleWidth+8,top.y+9,pauseX-left-titleWidth-20,34},17,muted,true);
     actions.pause=skin.button("Pause",{pauseX,top.y+9,98,36},!paused);
     // The map is always confined to the sidebar. Compact equipment rows at short heights.
     const float sx=side.x+12, sw=side.width-24, sy=side.y+9;
@@ -101,7 +101,7 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
             row("Silenced weapon",14,muted);
         }else if(canDriveVehicles(type))row((key(A::Interact)+": drive friendly vehicles").c_str());
         else row("Anti-vehicle fire support");
-        row((key(A::Class)+": change class (test)").c_str(),13,muted);
+        row("Class selected at deployment",13,muted);
     }
     skin.divider({sx,zy-6,sw,3});
     Skin::label(TextFormat("VIEW ZOOM  %d%%",int(zoom*100+.5f)),{sx,zy,sw,19},14,accent);
@@ -127,7 +127,7 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
     const std::string movement=key(A::Forward)+"/"+key(A::Backward)+(world.inTank()?" Drive":" Forward/back")+" | "+key(A::Left)+"/"+key(A::Right)+(world.inTank()?" Turn":" Strafe")+" | Mouse Aim/Fire | "+key(A::Interact)+" Interact | "+key(A::Reload)+" Reload";
     Skin::label(movement.c_str(),{bx,by+68,bottom.width-24,16},14);
     const std::string basic=key(A::Map)+" Map | "+key(A::Reset)+" Reset | ESC Pause";
-    const std::string extra=world.inMammoth()?(world.hasPassenger()?"P2: "+key(A::PassengerUp)+"/"+key(A::PassengerDown)+"/"+key(A::PassengerLeft)+"/"+key(A::PassengerRight)+" Aim | "+key(A::PassengerFire)+" Fire | "+key(A::PassengerReload)+" Reload | "+key(A::Passenger)+" Leave | ":key(A::MainTurret)+" Main / "+key(A::SecondaryTurret)+" MAG | "+key(A::Passenger)+" Passenger | "):key(A::Sentry)+" Sentry | "+key(A::Mine)+" Mine | "+key(A::Class)+" Class | "+key(A::Team)+" Team | Wheel Zoom | ";
+    const std::string extra=world.inMammoth()?(world.hasPassenger()?"P2: "+key(A::PassengerUp)+"/"+key(A::PassengerDown)+"/"+key(A::PassengerLeft)+"/"+key(A::PassengerRight)+" Aim | "+key(A::PassengerFire)+" Fire | "+key(A::PassengerReload)+" Reload | "+key(A::Passenger)+" Leave | ":key(A::MainTurret)+" Main / "+key(A::SecondaryTurret)+" MAG | "+key(A::Passenger)+" Passenger | "):key(A::Sentry)+" Sentry | "+key(A::Mine)+" Mine | "+key(A::Class)+" Score | "+key(A::Team)+" Team | Wheel Zoom | ";
     Skin::label((extra+basic).c_str(),{bx,by+86,bottom.width-24,15},13,muted);
     return actions;
 }

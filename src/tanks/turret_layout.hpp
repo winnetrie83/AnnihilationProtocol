@@ -43,7 +43,11 @@ inline Weapons::Ammunition mainAmmo(TankType type) {
 inline constexpr auto magAmmo=Weapons::ammoSpec(Weapons::ProjectileType::Mag);
 inline constexpr float magInterval=.14f, magRange=260.f, magSpeed=650.f;
 inline constexpr int magDamage=13;
-struct SecondaryTurret { float aim=0, cooldown=0; Weapons::Ammunition ammo{magAmmo}; };
+struct SecondaryTurret { float aim=0, cooldown=0; Weapons::Ammunition ammo{magAmmo}; float recoil=0, targetAim=0; bool turning=false; };
+inline constexpr float turretSpeed(TankType type){
+    switch(type){case TankType::Light:return 420.f;case TankType::Medium:return 300.f;case TankType::Heavy:return 210.f;case TankType::Mammoth:return 150.f;}
+    return 300.f;
+}
 // The first occupant drives. Passenger admission reserves the MAG exclusively.
 // This state has no keyboard/network dependencies, for later LAN use.
 class MammothCrew {

@@ -7,7 +7,7 @@ void centered(const char* text, int y, int size, Color color) {
 }
 MenuAction mainMenu(const Skin& skin,int sw, int sh) {
     centered("ANNIHILATION PROTOCOL",42,42,RAYWHITE);
-    centered("TACTICAL ARMORED COMBAT  /  v0.2.25",100,18,LIGHTGRAY);
+    centered("TACTICAL ARMORED COMBAT  /  v0.2.26",100,18,LIGHTGRAY);
     float width=std::min(420.f,float(sw-40)), x=(sw-width)/2;
     float h=std::min(48.f,(sh-190)/7.f), y=145;
     skin.panel({x-20,y-16,width+40,6*(h+8)+24});
@@ -43,7 +43,7 @@ bool settingsMenu(const Skin& skin,int sw,int sh,Settings::GameSettings& setting
     // Header, tabs and footer stay fixed. Only the settings content scrolls.
     const Rectangle body{x+16,y+90,w-50,h-146};
     const Rectangle track{x+w-28,body.y,12,body.height};
-    const float content=state.tab==0?128.f+float(count)*28.f:state.tab==1?320.f:96.f;
+    const float content=state.tab==0?128.f+float(count)*28.f:state.tab==1?400.f:96.f;
     auto& scroll=state.scroll[state.tab];
     const auto mouse=GetMousePosition();
     scroll.update(body,track,content,mouse,GetMouseWheelMove(),IsMouseButtonPressed(MOUSE_BUTTON_LEFT),IsMouseButtonDown(MOUSE_BUTTON_LEFT),state.capture<0);
@@ -83,8 +83,9 @@ bool settingsMenu(const Skin& skin,int sw,int sh,Settings::GameSettings& setting
         volume("Master volume",settings.master,base+4);
         volume("Weapons",settings.weapons,base+78);
         volume("Impacts and explosions",settings.effects,base+152);
-        if(button(settings.muted?"Unmute audio":"Mute audio",{left,base+230,width,34}))settings.muted=!settings.muted;
-        label("Music is not implemented yet.",{left,base+276,width,22},15,LIGHTGRAY);
+        volume("Engines",settings.engines,base+226);
+        if(button(settings.muted?"Unmute audio":"Mute audio",{left,base+304,width,34}))settings.muted=!settings.muted;
+        label("Music is not implemented yet.",{left,base+350,width,22},15,LIGHTGRAY);
     }else{
         label("Display",{left,base+4,width,26},23);
         if(button("Toggle fullscreen (F11)",{left,base+38,width,38}))ToggleFullscreen();

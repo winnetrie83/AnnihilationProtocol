@@ -20,7 +20,7 @@ void drawObject(const Battlefield::Cell& cell,const GameAssets& assets,float x,f
     DrawTexturePro(texture,{0,0,float(texture.width),float(texture.height)},
                    {x,y,w,h},{w/2,h/2},90.f*cell.rotation,tint);
 }
-void drawMap(const Battlefield::MapData& map,const GameAssets& assets,bool grid,bool showSpawns,const Camera2D* camera,const Rectangle* viewport) {
+void drawMap(const Battlefield::MapData& map,const GameAssets& assets,bool grid,bool showSpawns,const Camera2D* camera,const Rectangle* viewport,bool showObjects,bool showUnits) {
     using namespace Battlefield;
     int firstX=0, firstY=0, lastX=map.width(), lastY=map.height();
     if (camera) {
@@ -43,7 +43,7 @@ void drawMap(const Battlefield::MapData& map,const GameAssets& assets,bool grid,
         for (int x=firstX; x<lastX; ++x) {
             const auto& cell = map.at(x,y);
             float px=x*tile+tile/2.f, py=y*tile+tile/2.f;
-            drawObject(cell,assets,x*tile+cell.offsetX,y*tile+cell.offsetY);
+            if(isCombatUnit(cell.object)?showUnits:showObjects)drawObject(cell,assets,x*tile+cell.offsetX,y*tile+cell.offsetY);
             if (showSpawns && cell.spawn) {
                 DrawCircleLines(int(px),int(py),20,GREEN);
                 DrawText(TextFormat("%d",int(cell.spawn)),int(px)-7,int(py)-10,20,WHITE);
@@ -91,6 +91,11 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
             drawCollider(world.objectCollider(world.at(x,y),x,y),ORANGE);
         });
     }
+    for(const auto& drop:world.salvage())if(visible(drop.pos,14)&&seen(drop.pos))queue.add(Layer::Decals,2,[&drop]{
+        DrawRectangle(int(drop.pos.x-6),int(drop.pos.y-6),12,12,GOLD);
+        DrawRectangleLines(int(drop.pos.x-6),int(drop.pos.y-6),12,12,DARKGRAY);
+        DrawText("R",int(drop.pos.x-3),int(drop.pos.y-5),10,BLACK);
+    });
     for(const auto& mine:world.mines())if(visible(mine.pos,12)&&(!intel||mine.team==world.team()))queue.add(Layer::Decals,1,[&mine] {
         DrawCircleV({mine.pos.x,mine.pos.y},8,{55,62,58,255});
         DrawCircleLines(int(mine.pos.x),int(mine.pos.y),8,DARKGRAY);
@@ -131,12 +136,26 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
     for(const auto& impact:world.impacts())if(visible(impact.position,32)&&seen(impact.position))queue.add(Layer::Effects,1,[&assets,&impact,explosion] {
         sprite(assets.explosionFrames[explosion.frame(impact.age)],impact.position.x,impact.position.y,48,48);
     });
-    if(particles)for(const auto& particle:particles->all())if(visible(particle.pos,16)&&seen(particle.pos))
-        queue.add(Layer::Effects,2,[&particle]{
-            const float fraction=particle.age/particle.lifetime;
-            const Color tint=particle.flash?Fade(GOLD,1.f-fraction):Fade(DARKGRAY,.30f*(1.f-fraction));
-            DrawCircleV({particle.pos.x,particle.pos.y},particle.radius*(particle.flash?1.f:1.f+fraction),tint);
+    if(particles)for(const auto& particle:particles->all())if(visible(particle.pos,24)&&seen(particle.pos)){
+        const bool decal=particle.kind==ParticleKind::Track||particle.kind==ParticleKind::Casing;
+        queue.add(decal?Layer::Decals:Layer::Effects,2,[&particle]{
+            const float fraction=particle.age/particle.lifetime,fade=1.f-fraction;
+            const Vector2 p{particle.pos.x,particle.pos.y};
+            switch(particle.kind){
+            case ParticleKind::Track:
+            case ParticleKind::Casing:{
+                const auto d=AnnihilationProtocol::forward(particle.heading);
+                const float length=particle.kind==ParticleKind::Track?particle.radius*2.5f:particle.radius;
+                DrawLineV({p.x-d.x*length,p.y-d.y*length},{p.x+d.x*length,p.y+d.y*length},Fade(particle.kind==ParticleKind::Track?BLACK:GOLD,fade*.5f));
+                break;
+            }
+            case ParticleKind::Flash:DrawCircleV(p,particle.radius,Fade(GOLD,fade));break;
+            case ParticleKind::Fire:DrawCircleV(p,particle.radius,Fade(ORANGE,fade*.9f));break;
+            case ParticleKind::Dust:DrawCircleV(p,particle.radius*(1.f+fraction),Fade({160,130,91,255},fade*.28f));break;
+            case ParticleKind::Smoke:DrawCircleV(p,particle.radius*(1.f+fraction),Fade(DARKGRAY,fade*.45f));break;
+            }
         });
+    }
     queue.flush();
     if(grid)for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x)DrawRectangleLines(x*tile,y*tile,tile,tile,Fade(BLACK,.3f));
     if(debug.sectors) {

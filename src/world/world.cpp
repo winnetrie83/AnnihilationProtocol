@@ -1,4 +1,5 @@
 #include "world.hpp"
+#include "weapon_balance.hpp"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -8,6 +9,16 @@ using namespace Physics;
 float distance(Vec a,Vec b){return std::hypot(a.x-b.x,a.y-b.y);}
 // All editor scales are 50..200%; the largest mobile box has <128 px half diagonal.
 constexpr float maxExtent=160.f;
+int damageAgainst(Weapons::ProjectileType type,Object target,int damage){
+    if(!isTank(target))return type==Weapons::ProjectileType::BazookaRocket?std::max(1,damage/2):damage;
+    if(type==Weapons::ProjectileType::BazookaRocket)return damage+damage/2;
+    if(type==Weapons::ProjectileType::Mag||type==Weapons::ProjectileType::Gatling){
+        if(target==Object::HeavyTank||target==Object::MammothTank)return std::max(1,damage/4);
+        if(target==Object::MediumTank)return std::max(1,damage/2);
+    }
+    if(type==Weapons::ProjectileType::Pistol||type==Weapons::ProjectileType::ShotgunPellet||type==Weapons::ProjectileType::Rifle)return std::max(1,damage/3);
+    return damage;
+}
 
 }
 // Vereiste 25: 25. member initialization in constructors
@@ -31,13 +42,17 @@ bool World::addPlayer(PlayerId id,int spawnSlot,std::uint8_t team,Object infantr
     for(PlayerId other=1;other<=Players::Roster::capacity;++other)
         if(players.contains(other)&&players.at(other).spawnSlot==spawnSlot)return false;
     const Vec spawn=originalMap.spawnPosition(spawnSlot);
+    const int cost=Players::classCost(infantryClass);
+    if(cost<0||teamResources[team]<cost)return false;
     CombatUnit unit{infantryClass,spawn,team};
     unit.health=unitSpec(unit.type).health;
     unit.controller=id;
     if(blockedUnit(unit,spawn,0))return false;
     Players::PlayerState player;player.id=id;player.team=team;player.spawnSlot=spawnSlot;
     for(int i=0;i<5;++i)player.ammo[i]=Weapons::Ammunition(unitSpec(Object(int(Object::PistolSoldier)+i)).projectile);
-    player.infantry=addUnit(unit);return players.add(std::move(player));
+    player.infantry=addUnit(unit);
+    if(!players.add(std::move(player)))return false;
+    teamResources[team]-=cost;return true;
 }
 void World::resetBattlefield(){
     // Reset restores the existing roster and selected spawn slots, not old damage.
@@ -48,6 +63,8 @@ void World::resetBattlefield(){
     registry.clear();
     map=originalMap;
     grid.reset(map.width()*tile,map.height()*tile);
+    teamResources.fill(Players::initialResources);
+    pickups.clear();
     shots.clear();
     activeImpacts.clear();
     minesPlaced.clear();
@@ -62,6 +79,7 @@ void World::resetBattlefield(){
 }
 EntityId World::addUnit(CombatUnit unit) {
     auto id=registry.add(unit);
+    registry.at(id).spreadSeed=id;
     grid.insert(id,unit.pos);
     return id;
 }
@@ -157,9 +175,15 @@ void World::emit(Engine::EventType type,Vec p,EntityId id,PlayerId player,Weapon
     pendingEvents.push_back({type,id,player,p,projectile});
     if(type==Engine::EventType::UnitDestroyed||type==Engine::EventType::MineExploded||type==Engine::EventType::ObjectDestroyed)activeImpacts.push_back({p,0.f});
 }
-void World::damageUnit(CombatUnit& unit,int damage){
+void World::damageUnit(CombatUnit& unit,int damage,PlayerId attacker){
     if(!unit.alive())return;
+    if(attacker&&players.contains(attacker))players.at(attacker).stats.damage+=unsigned(std::min(unit.health,damage));
     unit.health=std::max(0,unit.health-damage);if(unit.health)return;
+    if(attacker&&players.contains(attacker)){
+        auto& stats=players.at(attacker).stats;
+        ++stats.kills;if(isTank(unit.type))++stats.vehiclesDestroyed;
+    }
+    if(pickups.size()<2048)pickups.push_back({unit.pos,isTank(unit.type)?40:15});
     emit(Engine::EventType::UnitDestroyed,unit.pos,unit.id,unit.controller);
     bool playerDeath=false;
     for(PlayerId id=1;id<=Players::Roster::capacity;++id){
@@ -167,6 +191,7 @@ void World::damageUnit(CombatUnit& unit,int damage){
         auto& player=players.at(id);
         if(player.controlled()!=unit.id)continue;
         playerDeath=true;
+        ++player.stats.deaths;player.respawnRemaining=Players::respawnDelay;player.awaitingDeployment=true;
         if(player.vehicle)soldier(player).health=0;
         emit(Engine::EventType::PlayerDied,unit.pos,unit.id,id);
     }
@@ -184,7 +209,7 @@ void World::stepMines(float dt){
             ++counters.collisionChecks;
             if(Physics::overlaps(Physics::circle(mine.pos,mine.triggerRadius),collider(u))) {
                 mine.active=false;
-                damageUnit(u,85);
+                damageUnit(u,85,mine.owner);
                 emit(Engine::EventType::MineExploded,mine.pos,id);
             }
         });
@@ -228,12 +253,28 @@ bool World::advanceShot(Shot& shot,Vec from,Vec to){
         if(object>=0)damageObject(object);
         else if(target) {
             auto& u=registry.at(target);
-            int damage=shot.damage;
-            if(shot.type==Weapons::ProjectileType::Mag) {
-                if(u.type==Object::HeavyTank||u.type==Object::MammothTank)damage=std::max(1,damage/4);
-                else if(u.type==Object::MediumTank)damage=std::max(1,damage/2);
-            }
-            damageUnit(u,damage);
+            damageUnit(u,damageAgainst(shot.type,u.type,shot.damage),shot.owner);
+        }
+        const float splash=Weapons::splashRadius(shot.type);
+        if(splash>0){
+            // Single damage pool; direct target is not hit a second time.
+            grid.visit(shot.pos,splash+maxExtent,[&](EntityId id){
+                auto& u=registry.at(id);
+                if(id==target||id==shot.source||!u.present()||!u.alive()||u.team==shot.team)return;
+                const float gap=std::max(0.f,distance(u.pos,shot.pos)-u.radius());
+                if(gap>=splash)return;
+                // No splash through solid cover. Start a small distance outside the impact.
+                const float d=distance(u.pos,shot.pos);
+                if(d>3.f){
+                    for(int i=1;i<5;++i){
+                        const float t=i/5.f;
+                        Vec sample{shot.pos.x+(u.pos.x-shot.pos.x)*t,shot.pos.y+(u.pos.y-shot.pos.y)*t};
+                        if(blockingObject(sample,0)>=0)return;
+                    }
+                }
+                const int amount=std::max(1,int(shot.damage*.5f*(1.f-gap/splash)));
+                damageUnit(u,damageAgainst(shot.type,u.type,amount),shot.owner);
+            });
         }
         return false;
     }
@@ -276,11 +317,16 @@ void World::stepPlayers(const std::vector<PlayerInput>& inputs,float dt,Passenge
         }
         return input;
     };
+    for(auto& u:registry.all()){
+        u.recoil=std::max(0.f,u.recoil-dt);
+        u.secondary.recoil=std::max(0.f,u.secondary.recoil-dt);
+        u.moving=false;
+    }
     for(PlayerId id=1;id<=Players::Roster::capacity;++id){
         if(!players.contains(id))continue;
         auto& player=players.at(id);auto& u=active(player);
-        if(!u.alive()||player.passenger)continue;
-        auto old=u.pos;auto input=read(id);
+        if(!u.alive()||player.passenger||player.awaitingDeployment)continue;
+        auto old=u.pos;const float oldHeading=u.heading;auto input=read(id);
         if(player.vehicle){
             PassengerInput passenger{};
             if(u.crew.passenger()&&players.contains(u.crew.passenger())){
@@ -288,9 +334,11 @@ void World::stepPlayers(const std::vector<PlayerInput>& inputs,float dt,Passenge
             }else if(id==1&&u.crew.passenger())passenger=testPassenger;
             stepMounted(player,input,passenger,dt);
         }else stepInfantry(player,input,dt);
+        u.moving=distance(old,u.pos)>.01f;
+        advanceTracks(u,old,oldHeading);
         grid.move(u.id,old,u.pos);
     }
-    stepUnits(dt);stepMines(dt);stepShots(dt);
+    stepUnits(dt);stepMines(dt);stepShots(dt);stepResources(dt);
     for(auto& impact:activeImpacts)impact.age+=dt;
     activeImpacts.erase(std::remove_if(activeImpacts.begin(),activeImpacts.end(),[](const Impact& i) {
         return i.age>=.35f;
@@ -300,12 +348,13 @@ void World::stepPlayers(const std::vector<PlayerInput>& inputs,float dt,Passenge
 const char* World::command(PlayerId id,Action action,float aim){
     if(!players.contains(id))return "Unknown local player";
     auto& player=players.at(id);
+    if(player.awaitingDeployment)return "Select a class to deploy";
     switch(action){
     case Action::Interact:return interact(player);
     case Action::Reload:return reloadWeapon(player);
     case Action::Sentry:return deploySentry(player,aim);
     case Action::Mine:return deployMine(player,aim);
-    case Action::CycleClass:cycleWeapon(player);return "";
+    case Action::CycleClass:return "Choose a class at deployment";
     case Action::MainTurret:return selectTurret(player,Vehicles::TurretSlot::Main);
     case Action::SecondaryTurret:return selectTurret(player,Vehicles::TurretSlot::Secondary);
     case Action::Passenger:return id==1?toggleLocalPassenger():"Local seat test only";

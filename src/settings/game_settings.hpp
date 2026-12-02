@@ -14,13 +14,13 @@ inline constexpr std::array<Binding,count> bindings{{
     {"Main turret",KEY_ONE},{"Secondary turret",KEY_TWO},{"Test passenger",KEY_P},
     {"Passenger aim up",KEY_UP},{"Passenger aim down",KEY_DOWN},{"Passenger aim left",KEY_LEFT},{"Passenger aim right",KEY_RIGHT},
     {"Passenger fire",KEY_RIGHT_CONTROL},{"Passenger reload",KEY_RIGHT_SHIFT},
-    {"Reset training",KEY_F2},{"Change class (test)",KEY_F3},{"Change team (test)",KEY_F4},{"Grid",KEY_G},
+    {"Reset training",KEY_F2},{"Scoreboard",KEY_F3},{"Change team (test)",KEY_F4},{"Grid",KEY_G},
     {"Colliders",KEY_F6},{"Entity IDs",KEY_F7},{"Spatial grid",KEY_F8},{"Debug overlay",KEY_F10}
 }};
 class GameSettings {
 public:
     Layout layout=Layout::Auto;
-    float master=.55f,weapons=1.f,effects=.8f;
+    float master=.55f,weapons=1.f,effects=.8f,engines=.55f;
     bool muted=false;
     int key(Action a) const;
     std::string label(Action a) const;

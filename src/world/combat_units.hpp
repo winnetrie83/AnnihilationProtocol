@@ -63,6 +63,11 @@ struct CombatUnit {
     Vehicles::SecondaryTurret secondary{aim};
     float stillness=0;
     bool camouflaged=false;
+    float recoil=0.f;
+    float leftTrack=0.f,rightTrack=0.f;
+    bool moving=false;
+    std::uint32_t spreadSeed=1;
+    Entities::PlayerId creditOwner=0;
     Entities::EntityId id=0;
     Entities::PlayerId controller=0;
     Entities::EntityId aboard=0;
@@ -71,11 +76,20 @@ struct CombatUnit {
     bool present() const { return aboard==0; }
     float radius() const { return unitSpec(type).radius*size; }
 };
+inline void advanceTracks(CombatUnit& u,AnnihilationProtocol::Vec old,float oldHeading){
+    if(!isTank(u.type))return;
+    const auto f=AnnihilationProtocol::forward(u.heading);
+    const float distance=(u.pos.x-old.x)*f.x+(u.pos.y-old.y)*f.y;
+    const float turn=std::remainder(u.heading-oldHeading,360.f)*AnnihilationProtocol::pi/180.f*u.radius()*.65f;
+    u.leftTrack=std::remainder(u.leftTrack+distance+turn,8.f);
+    u.rightTrack=std::remainder(u.rightTrack+distance-turn,8.f);
+}
 struct Mine {
     AnnihilationProtocol::Vec pos;
     std::uint8_t team=0;
     float triggerRadius=13.f;
     float armTime=.35f;
     bool active=true;
+    Entities::PlayerId owner=0;
 };
 }

@@ -3,7 +3,7 @@
 #include "math.hpp"
 #include "projectile.hpp"
 namespace Engine {
-enum class EventType { WeaponFired, UnitDestroyed, VehicleEntered, VehicleExited, MineExploded, PlayerDied, UnitCaptured, ObjectDestroyed, SentryDeployed, ProjectileImpact };
+enum class EventType { WeaponFired, UnitDestroyed, VehicleEntered, VehicleExited, MineExploded, PlayerDied, UnitCaptured, ObjectDestroyed, SentryDeployed, ProjectileImpact, WeaponReloaded };
 struct Event {
     EventType type;
     Entities::EntityId entity=0;

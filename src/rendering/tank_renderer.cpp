@@ -17,16 +17,38 @@ void drawTurret(const Battlefield::CombatUnit& unit,const GameAssets& assets,Veh
     const auto barrel=slot==TurretSlot::Main?assets.unitWeapons[Battlefield::unitIndex(unit.type)][unit.team]
                                            :assets.mammothSecondaryBarrels[unit.team];
     drawPart(assets.tankTurretBases[unit.team],center,layout.baseScale*unit.size,aim,.5f,tint);
-    for(int i=0;i<layout.barrels;++i)
-        drawPart(barrel,barrelPosition(center,aim,unit.size,layout,i),layout.barrelScale*unit.size,
-                 aim+specialBarrelRotation,specialBarrelMount,tint,i==1);
+    const float recoil=slot==TurretSlot::Main?unit.recoil/.16f:unit.secondary.recoil/.08f;
+    const auto dir=AnnihilationProtocol::forward(aim);
+    const float offset=std::clamp(recoil,0.f,1.f)*unit.size*(slot==TurretSlot::Secondary?2.f:type==TankType::Mammoth?7.f:4.f);
+    for(int i=0;i<layout.barrels;++i){
+        auto pos=barrelPosition(center,aim,unit.size,layout,i);
+        pos.x-=dir.x*offset;pos.y-=dir.y*offset;
+        drawPart(barrel,pos,layout.barrelScale*unit.size,aim+specialBarrelRotation,specialBarrelMount,tint,i==1);
+    }
 }
+}
+void drawTreads(const Battlefield::CombatUnit& unit,const GameAssets& assets,Color tint){
+    const auto t=assets.unitBodies[Battlefield::unitIndex(unit.type)][unit.team];
+    const float scale=Battlefield::unitSpec(unit.type).scale*unit.size;
+    // The Kenney body already includes tracks. Animate small tread bars inside
+    // their straight outer strips; never change the silhouette or collider.
+    const float x=t.width*.5f-9.f,half=t.height*.5f-15.f;
+    if(x<=0||half<=0)return;
+    const auto transform=AnnihilationProtocol::Transform2D{unit.pos,unit.heading,scale};
+    for(int side:{-1,1}){
+        const float phase=side<0?unit.leftTrack:unit.rightTrack;
+        for(float y=-half+std::fmod(phase+8.f,8.f);y<half;y+=8.f){
+            if(y<-half||y>half)continue;
+            const auto a=transform.point({side*(x-3.f),y}),b=transform.point({side*(x+3.f),y});
+            DrawLineV({a.x,a.y},{b.x,b.y},Fade(tint,.16f));
+        }
+    }
 }
 void drawTank(const Battlefield::CombatUnit& unit,const GameAssets& assets,Color tint) {
     const auto& spec=Battlefield::unitSpec(unit.type);
     RenderQueue parts;
     parts.add(Layer::Units,0,[&]{drawPart(assets.unitBodies[Battlefield::unitIndex(unit.type)][unit.team],unit.pos,
-             spec.scale*unit.size,unit.heading+180.f,.5f,tint);});
+             spec.scale*unit.size,unit.heading+180.f,.5f,tint);if(unit.alive())drawTreads(unit,assets,tint);});
     if(unit.type==Battlefield::Object::MammothTank)
         parts.add(Layer::Weapons,0,[&]{drawTurret(unit,assets,Vehicles::TurretSlot::Secondary,tint);});
     parts.add(Layer::Weapons,1,[&]{drawTurret(unit,assets,Vehicles::TurretSlot::Main,tint);});

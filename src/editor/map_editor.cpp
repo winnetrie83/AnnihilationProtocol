@@ -33,7 +33,7 @@ Action Editor::draw(const Rendering::GameAssets& assets, World& world) {
     if (browserOpen) { browser(); return Action::None; }
     historyInput();
     const int sw = GetScreenWidth(), sh = GetScreenHeight();
-    const float left = 200, top = 88;
+    const float left = 200, top = 124;
     const Rectangle viewport{left,top,sw-left-14,sh-top-100};
     const Rectangle field{left,float(sh-78),float(std::max(80,std::min(220,sw-650))),28};
     if (!contextOpen) readName(field);
@@ -44,6 +44,11 @@ Action Editor::draw(const Rendering::GameAssets& assets, World& world) {
     palette(assets,sh);
     if (skin.button(snap?"Snap: on":"Snap: off",{12,float(sh-154),176,30},!contextOpen)) snap=!snap;
     sizeControls();
+    const bool layerEnabled=!contextOpen&&!editingName;
+    if(skin.button(showObjects?"Objects: on":"Objects: off",{left,82,112,30},layerEnabled)){showObjects=!showObjects;cancelTool();}
+    if(skin.button(showUnits?"Units: on":"Units: off",{left+120,82,100,30},layerEnabled)){showUnits=!showUnits;cancelTool();}
+    if(skin.button(showSpawns?"Spawns: on":"Spawns: off",{left+228,82,112,30},layerEnabled)){showSpawns=!showSpawns;cancelTool();}
+    if(skin.button(TextFormat("Brush %dx%d",brushSize,brushSize),{left+348,82,112,30},layerEnabled))brushSize=brushSize==5?1:brushSize+2;
     if (skin.button(confirmNew ? "Confirm new" : "New map",{12,float(sh-118),176,30},!contextOpen)) {
         if (!dirty || confirmNew) { reset(); confirmNew = false; }
         else { confirmNew = true; message = "Click Confirm new to discard unsaved changes."; }
@@ -57,7 +62,7 @@ Action Editor::draw(const Rendering::GameAssets& assets, World& world) {
     Camera2D camera{};
     camera.offset = {area.x,area.y}; camera.zoom = scale;
     BeginMode2D(camera);
-    Rendering::drawMap(map,assets,true,true,&camera,&viewport);
+    Rendering::drawMap(map,assets,true,showSpawns,&camera,&viewport,showObjects,showUnits);
     EndMode2D();
     drawSelection(area,scale,assets,viewport);
     DrawRectangleLinesEx(area,1,LIGHTGRAY);

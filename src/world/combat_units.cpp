@@ -1,4 +1,5 @@
 #include "world.hpp"
+#include "weapon_balance.hpp"
 #include <algorithm>
 #include <cmath>
 namespace Battlefield {
@@ -25,8 +26,8 @@ bool World::fireInfantry(CombatUnit& u){
     Vec pos{u.pos.x+dir.x*muzzle,u.pos.y+dir.y*muzzle};
     u.ammo.consume();u.cooldown=spec.interval;u.camouflaged=false;u.stillness=0;
     for(int i=0;i<spec.pellets;++i) {
-        float spread=(i-(spec.pellets-1)*.5f)*7.f;
-        launchShot({pos,u.aim+spread,spec.range/spec.shotSpeed,spec.shotSpeed,u.team,spec.damage,u.controller!=0,spec.projectile,u.id},u.pos);
+        float spread=(i-(spec.pellets-1)*.5f)*7.f+Weapons::nextSpread(u.spreadSeed,Weapons::spreadDegrees(spec.projectile,u.moving));
+        launchShot({pos,u.aim+spread,spec.range/spec.shotSpeed,spec.shotSpeed,u.team,spec.damage,u.controller!=0,spec.projectile,u.id,u.controller?u.controller:u.creditOwner},u.pos);
     }
     if(u.controller)++fired;
     emit(Engine::EventType::WeaponFired,pos,u.id,u.controller,spec.projectile);return true;
@@ -64,16 +65,17 @@ void World::stepUnits(float dt){
         }
         u.camouflaged=false;u.stillness=0;
         float aim=bearing(u.pos,target);
-        if(isTank(u.type)||spec.speed==0||!blockedUnit(u,u.pos,aim))u.aim=aim;
+        if(!isTank(u.type)&&(spec.speed==0||!blockedUnit(u,u.pos,aim)))u.aim=aim;
         if(spec.speed>0&&closest>spec.range*.72f) {
             float angle=bearing(u.pos,target);
             auto dir=AnnihilationProtocol::forward(angle);
             Vec next{u.pos.x+dir.x*spec.speed*dt,u.pos.y+dir.y*spec.speed*dt};
             if(!blockedUnit(u,next,angle)) {
-                auto old=u.pos;
-                u.pos=next;
+                auto old=u.pos;const float oldHeading=u.heading;
+                u.pos=next;u.moving=true;
                 u.heading=angle;
                 if(!isTank(u.type))u.aim=angle;
+                advanceTracks(u,old,oldHeading);
                 grid.move(u.id,old,next);
             }
         }
@@ -81,12 +83,14 @@ void World::stepUnits(float dt){
             using namespace Vehicles;
             auto type=tankTypeFor(u.type);
             auto main=turretPosition(u.pos,u.heading,u.size,type,TurretSlot::Main);
-            u.aim=bearing(main,target);
-            if(distance(main,target)<=spec.range)fireTankWeapon(u,TurretSlot::Main,spec.interval,spec.shotSpeed,spec.range,spec.damage/(type==TankType::Mammoth?2:1));
+            const float desired=bearing(main,target);
+            u.aim=Weapons::turnToward(u.aim,desired,turretSpeed(type)*dt);
+            if(distance(main,target)<=spec.range&&std::abs(std::remainder(desired-u.aim,360.f))<5.f)fireTankWeapon(u,TurretSlot::Main,spec.interval,spec.shotSpeed,spec.range,spec.damage/(type==TankType::Mammoth?2:1));
             if(type==TankType::Mammoth) {
                 auto front=turretPosition(u.pos,u.heading,u.size,type,TurretSlot::Secondary);
-                u.secondary.aim=bearing(front,target);
-                if(distance(front,target)<=magRange)fireTankWeapon(u,TurretSlot::Secondary,magInterval,magSpeed,magRange,magDamage);
+                const float magAim=bearing(front,target);
+                u.secondary.aim=Weapons::turnToward(u.secondary.aim,magAim,420.f*dt);
+                if(distance(front,target)<=magRange&&std::abs(std::remainder(magAim-u.secondary.aim,360.f))<5.f)fireTankWeapon(u,TurretSlot::Secondary,magInterval,magSpeed,magRange,magDamage);
             }
             continue;
         }

@@ -25,6 +25,7 @@ void World::damageObject(int index) {
     if (!rule.hits) return;
     auto& hits = objectHits.at(static_cast<std::size_t>(index));
     if (++hits < rule.hits) return;
+    if(pickups.size()<2048)pickups.push_back({{float(x*tile+cell.offsetX),float(y*tile+cell.offsetY)},20});
     cell.object = rule.wreck;
     cell.solid = false;
     map.setCell(x,y,cell);

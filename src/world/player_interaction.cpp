@@ -46,7 +46,7 @@ const char* World::interact(Players::PlayerState& player) {
         bool capture=u.team!=player.team;
         u.controller=player.id;u.team=player.team;u.unmanned=false;
         u.crew.reset();u.crew.enterDriver(player.id);
-        if(capture)emit(Engine::EventType::UnitCaptured,u.pos,u.id,player.id);
+        if(capture){++player.stats.vehiclesCaptured;emit(Engine::EventType::UnitCaptured,u.pos,u.id,player.id);}
     }
     player.vehicle=u.id;s.aboard=u.id;s.camouflaged=false;s.stillness=0;
     emit(Engine::EventType::VehicleEntered,u.pos,u.id,player.id);
@@ -68,23 +68,6 @@ bool World::exitTank(Players::PlayerState& player) {
     }
     return false;
 }
-void World::cycleWeapon(){cycleWeapon(local());}
-void World::cycleWeapon(Players::PlayerState& player){
-    auto& s=soldier(player);
-    if(player.vehicle||!s.alive())return;
-    int current=int(s.type)-int(Object::PistolSoldier);
-    if(current<0||current>4)current=2;
-    int next=(current+1)%5;
-    auto candidate=s;candidate.type=Object(int(Object::PistolSoldier)+next);
-    if(blockedUnit(candidate,s.pos,s.heading))return;
-    player.ammo[current]=s.ammo;
-    s.type=Object(int(Object::PistolSoldier)+next);
-    s.ammo=player.ammo[next];
-    s.health=std::min(s.health,unitSpec(s.type).health);
-    s.cooldown=std::max(s.cooldown,unitSpec(s.type).interval);
-    s.camouflaged=false;
-    s.stillness=0;
-}
 const char* World::reloadWeapon(){return reloadWeapon(local());}
 const char* World::reloadWeapon(Players::PlayerState& player) {
     if(!active(player).alive())return "Destroyed - reset training";
@@ -94,6 +77,7 @@ const char* World::reloadWeapon(Players::PlayerState& player) {
     if(ammo.loaded()==ammo.capacity())return "Magazine full";
     if(!ammo.remaining())return "No reserve ammunition";
     ammo.startReload();
+    emit(Engine::EventType::WeaponReloaded,u.pos,u.id,player.id);
     return "Reloading";
 }
 void World::stepInfantry(Players::PlayerState& player,Input input,float dt){
@@ -109,6 +93,7 @@ void World::stepInfantry(Players::PlayerState& player,Input input,float dt){
         m.x/=length;
         m.y/=length;
     }
+    const auto old=s.pos;
     Vec p{s.pos.x+m.x*spec.speed*dt,s.pos.y};
     if(!blockedUnit(s,p,s.heading))s.pos.x=p.x;
     p={s.pos.x,s.pos.y+m.y*spec.speed*dt};
@@ -121,6 +106,7 @@ void World::stepInfantry(Players::PlayerState& player,Input input,float dt){
         s.stillness=0;
         s.camouflaged=false;
     }
+    s.moving=distance(old,s.pos)>.01f;
     s.cooldown=std::max(0.f,s.cooldown-dt);s.ammo.update(dt);if(input.fire)fireInfantry(s);
 }
 const char* World::deploySentry(float aim){return deploySentry(local(),aim);}
@@ -137,6 +123,7 @@ const char* World::deploySentry(Players::PlayerState& player,float aim){
     Vec p{s.pos.x+dir.x*reach,s.pos.y+dir.y*reach};
     if(!unitPathClear(sentry,s.pos,p,aim,s.id)||blockedUnit(sentry,p,aim))return "Sentry placement blocked";
     sentry.pos=p;
+    sentry.creditOwner=player.id;
     auto id=addUnit(sentry);
     player.sentry=false;
     emit(Engine::EventType::SentryDeployed,p,id,player.id);
@@ -154,7 +141,7 @@ const char* World::deployMine(Players::PlayerState& player,float aim){
     Vec p{s.pos.x+dir.x*reach,s.pos.y+dir.y*reach};
     if(blocked(p,10,s.id))return "Mine placement blocked";
     for(const auto& mine:minesPlaced)if(distance(mine.pos,p)<20)return "Too close to another mine";
-    minesPlaced.push_back({p,player.team,13.f,.35f,true});
+    minesPlaced.push_back({p,player.team,13.f,.35f,true,player.id});
     --player.mines;
     return "Anti-tank mine deployed";
 }

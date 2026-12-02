@@ -14,6 +14,7 @@ using Vehicles::Input; using Vehicles::TankType; using Weapons::Shot;
 using Entities::EntityId; using Entities::PlayerId;
 struct PassengerInput { float aim=0; bool aimChanged=false, fire=false; };
 struct PlayerInput { PlayerId player=0; Input input; };
+struct Salvage { Vec pos; int amount; };
 struct Impact { Vec position; float age=0.f; };
 enum class Action { Interact, Reload, Sentry, Mine, CycleClass, MainTurret, SecondaryTurret, Passenger, PassengerReload };
 // Vereiste 3: 3. useful and correct encapsulation (explain why)
@@ -42,6 +43,13 @@ public:
     bool addPlayer(PlayerId id,int spawnSlot,std::uint8_t team,Object infantryClass=Object::RifleSoldier);
     const Players::PlayerState& playerState(PlayerId id) const {return players.at(id);}
     unsigned playerCount() const;
+    bool hasPlayer(PlayerId id) const{return players.contains(id);}
+    void beginDeployment(PlayerId id);
+    bool needsDeployment(PlayerId id) const;
+    const char* deployPlayer(PlayerId id,Object type);
+    int resources(std::uint8_t team) const {return team<teamResources.size()?teamResources[team]:0;}
+    const std::vector<Salvage>& salvage() const {return pickups;}
+
     const char* command(PlayerId player,Action action,float aim=0);
     const Players::PlayerState& localPlayer() const{return players.at(1);}
     bool inTank() const{return localPlayer().vehicle!=0;}
@@ -55,7 +63,6 @@ public:
     const char* interact();
     const char* deploySentry(float aim);
     const char* deployMine(float aim);
-    void cycleWeapon();
     bool inMammoth() const{return inTank()&&controlled().type==Object::MammothTank;}
     bool secondarySelected() const{return inMammoth()&&(localPlayer().passenger||controlled().crew.driverSlot()==Vehicles::TurretSlot::Secondary);}
     bool hasPassenger() const{return inMammoth()&&controlled().crew.passenger()!=0;}
@@ -90,6 +97,9 @@ private:
     Entities::Registry registry; Physics::SpatialGrid grid; Players::Roster players;
     std::vector<unsigned char> objectHits;
     std::vector<Impact> activeImpacts;
+    std::array<int,14> teamResources{};
+    std::vector<Salvage> pickups;
+    void stepResources(float dt);
     std::vector<Shot> shots; std::vector<Mine> minesPlaced;
     std::vector<Engine::Event> pendingEvents;
     mutable Engine::Metrics counters{}; Engine::Metrics lastMetrics{};
@@ -105,14 +115,13 @@ private:
     const CombatUnit* nearbyTank(const Players::PlayerState& player,bool allowPassenger) const;
     const char* interact(Players::PlayerState& player);
     bool exitTank(Players::PlayerState& player);
-    void cycleWeapon(Players::PlayerState& player);
     const char* reloadWeapon(Players::PlayerState& player);
     const char* deploySentry(Players::PlayerState& player,float aim);
     const char* deployMine(Players::PlayerState& player,float aim);
     const char* selectTurret(Players::PlayerState& player,Vehicles::TurretSlot slot);
     EntityId addUnit(CombatUnit unit);
     void emit(Engine::EventType type,Vec p,EntityId id=0,PlayerId player=0,Weapons::ProjectileType projectile=Weapons::ProjectileType::Pistol);
-    void damageUnit(CombatUnit& unit,int damage);
+    void damageUnit(CombatUnit& unit,int damage,PlayerId attacker=0);
     void damageObject(int index);
     bool outside(const Physics::Collider& shape) const;
     int blockingObject(Vec p,float r) const;

@@ -1,6 +1,7 @@
 #pragma once
 #include "entity_id.hpp"
 #include "ammunition.hpp"
+#include "deployment.hpp"
 #include <array>
 namespace Players {
 struct PlayerState {
@@ -11,6 +12,9 @@ struct PlayerState {
     bool passenger=false;
     std::array<Weapons::Ammunition,5> ammo{Weapons::Ammunition{},Weapons::Ammunition{},Weapons::Ammunition{},Weapons::Ammunition{},Weapons::Ammunition{}};
     bool sentry=true;
+    bool awaitingDeployment=false;
+    float respawnRemaining=0;
+    MatchStats stats{};
     int mines=3;
     Entities::EntityId controlled() const { return vehicle?vehicle:infantry; }
 };

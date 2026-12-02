@@ -10,14 +10,31 @@ class TacticalIntel {
 public:
     // Shared by every player on the same team, independent of controller.
     static constexpr float unitRange=160.f;
-    static constexpr float structureRange=2.f*unitRange;
+    static constexpr float allyPadding=12.f;
     static constexpr bool isStructure(Battlefield::Object type) {
         using Battlefield::Object;
         return type==Object::GatlingTurret || type==Object::CannonTurret ||
                type==Object::RocketTurret || type==Object::SentryGun;
     }
-    static constexpr float sensorRange(Battlefield::Object type) {
-        return isStructure(type)?structureRange:unitRange;
+    // Radius is based on the rendered body, not the weapon or a full sensor range.
+    static float bodyExtent(Battlefield::Object type,float size=1.f) {
+        using namespace Battlefield;
+        // Native body dimensions from the original Retina PNGs (catalog editor
+        // dimensions include other proportions and are not the rendered body).
+        constexpr std::array<AnnihilationProtocol::Vec,unitSpecs.size()> bodySizes{{
+            {84,84},{104,120},{104,104},{124,144},{52,43},{57,43},{52,43},{50,43},
+            {57,43},{49,43},{128,128},{128,128},{128,128},{56,56},{49,43}
+        }};
+        const auto sprite=bodySizes.at(unitIndex(type));
+        const float scale=unitSpec(type).scale*size;
+        const bool infantry=!isTank(type)&&!isStructure(type);
+        return std::hypot(sprite.x*scale*(infantry?.62f:.5f),sprite.y*scale*.5f);
+    }
+    static float sensorRange(const Battlefield::CombatUnit& unit,Entities::EntityId localControlled) {
+        const float minimum=bodyExtent(Battlefield::Object::LightTank);
+        const float small=std::max(minimum,bodyExtent(unit.type,unit.size))+allyPadding;
+        if(unit.id==localControlled&&localControlled!=0)return std::max(unitRange,small);
+        return small*(isStructure(unit.type)?2.f:1.f);
     }
     bool friendly(const Battlefield::CombatUnit& unit) const {
         return unit.present() && unit.alive() && unit.team==team;
@@ -29,13 +46,14 @@ public:
     int fogHeight() const { return height*Battlefield::tile/fogSpacing; }
     const std::vector<std::uint8_t>& fogAlpha() const { return alpha; }
     std::uint64_t fogRevision() const { return revision; }
-    static float visibilityStrength(float distance,float range) {
-        const float t=std::clamp((range-distance)/(range*fadeFraction),0.f,1.f);
+    static float visibilityStrength(float distance,float range,float fade=0.f) {
+        if(fade<=0)fade=range*fadeFraction;
+        const float t=std::clamp((range-distance)/fade,0.f,1.f);
         return t*t*(3.f-2.f*t);
     }
     enum class Visibility : unsigned char { Unknown, Explored, Visible };
     void reset(){width=height=0;team=255;tiles.clear();memory.clear();observers.clear();previousObservers.clear();exploration.clear();current.clear();alpha.clear();++revision;}
-    void update(const Battlefield::MapData& map,const std::vector<Battlefield::CombatUnit>& units,unsigned localTeam){
+    void update(const Battlefield::MapData& map,const std::vector<Battlefield::CombatUnit>& units,unsigned localTeam,Entities::EntityId localControlled){
         using namespace Battlefield;
         const bool fresh=width!=map.width()||height!=map.height()||team!=localTeam;
         if(fresh){
@@ -51,8 +69,8 @@ public:
         for(const auto& unit:units){
             if(!friendly(unit))continue;
             const auto p=unit.pos;
-            const float range=sensorRange(unit.type);
-            observers.push_back({p,range});
+            const float range=sensorRange(unit,localControlled);
+            observers.push_back({p,range,unit.id==localControlled?range*fadeFraction:std::min(range*fadeFraction,allyPadding*.75f)});
             const int x0=std::max(0,int(std::floor((p.x-range)/tile)));
             const int y0=std::max(0,int(std::floor((p.y-range)/tile)));
             const int x1=std::min(width-1,int(std::floor((p.x+range)/tile)));
@@ -77,7 +95,7 @@ public:
         // Static observers do not require a new GPU texture upload.
         const bool moved=fresh||observers.size()!=previousObservers.size()||
             !std::equal(observers.begin(),observers.end(),previousObservers.begin(),previousObservers.end(),
-                        [](const Observer& a,const Observer& b){return a.pos.x==b.pos.x&&a.pos.y==b.pos.y&&a.range==b.range;});
+                        [](const Observer& a,const Observer& b){return a.pos.x==b.pos.x&&a.pos.y==b.pos.y&&a.range==b.range&&a.fade==b.fade;});
         if(moved) refreshFog();
     }
     Visibility at(int x,int y) const {
@@ -85,7 +103,7 @@ public:
         return tiles[y*width+x];
     }
     const Battlefield::Cell& remembered(int x,int y) const { return memory.at(y*width+x); }
-    bool sees(AnnihilationProtocol::Vec pos,float maxRange=structureRange) const {
+    bool sees(AnnihilationProtocol::Vec pos,float maxRange=10000.f) const {
         for(const auto& observer:observers){
             const float range=std::min(observer.range,maxRange);
             const float dx=observer.pos.x-pos.x,dy=observer.pos.y-pos.y;
@@ -99,7 +117,7 @@ public:
         return unit.camouflaged?sees(unit.pos,Battlefield::stealthRevealRange):sees(unit.pos);
     }
 private:
-    struct Observer { AnnihilationProtocol::Vec pos; float range; };
+    struct Observer { AnnihilationProtocol::Vec pos; float range,fade; };
     int width=0,height=0;
     unsigned team=255;
     std::vector<Visibility> tiles;
@@ -121,7 +139,7 @@ private:
                 const float dx=(x+.5f)*fogSpacing-p.x,dy=(y+.5f)*fogSpacing-p.y;
                 const float d2=dx*dx+dy*dy;
                 if(d2>=range*range)continue;
-                const auto strength=static_cast<std::uint8_t>(std::lround(255.f*visibilityStrength(std::sqrt(d2),range)));
+                const auto strength=static_cast<std::uint8_t>(std::lround(255.f*visibilityStrength(std::sqrt(d2),range,observer.fade)));
                 auto& v=current[static_cast<std::size_t>(y)*w+x];v=std::max(v,strength);
             }
         }

@@ -19,7 +19,7 @@ void Editor::drawSelection(Rectangle area,float scale,const Rendering::GameAsset
     int x=int((mouse.x-area.x)/size),y=int((mouse.y-area.y)/size);
     if (x<0||x>=map.width()||y<0||y>=map.height()) return;
     Rectangle box{area.x+x*size,area.y+y*size,size,size};
-    bool valid=mode==Mode::Terrain||canPlace(x,y);
+    bool valid=mode==Mode::Terrain||(canPlace(x,y)&&layerVisible(brush));
     if (mode==Mode::Spawn) valid=valid && map.playerCapacity()<maxPlayers;
     if (mode==Mode::Object || (mode==Mode::Move && !brush.spawn)) {
         Cell preview=placement(x,y,mouse,area,scale);
@@ -32,8 +32,12 @@ void Editor::drawSelection(Rectangle area,float scale,const Rendering::GameAsset
              area.y+(y*tile+preview.offsetY-half.y)*scale,
              half.x*2*scale,half.y*2*scale};
     } else if (mode==Mode::Terrain) {
+        const int r=brushSize/2;
+        const int x0=std::max(0,x-r),y0=std::max(0,y-r),x1=std::min(map.width()-1,x+r),y1=std::min(map.height()-1,y+r);
         auto t=assets.terrain[terrainId];
-        DrawTexturePro(t,{0,0,float(t.width),float(t.height)},box,{0,0},0,Fade(WHITE,.55f));
+        for(int yy=y0;yy<=y1;++yy)for(int xx=x0;xx<=x1;++xx)
+            DrawTexturePro(t,{0,0,float(t.width),float(t.height)},{area.x+xx*size,area.y+yy*size,size,size},{0,0},0,Fade(WHITE,.55f));
+        box={area.x+x0*size,area.y+y0*size,(x1-x0+1)*size,(y1-y0+1)*size};
     } else {
         DrawCircle(int(box.x+size/2),int(box.y+size/2),size*.3f,Fade(valid?GREEN:RED,.55f));
         DrawText(TextFormat("%d",mode==Mode::Move?int(brush.spawn):map.nextSpawnPlayer()),int(box.x+size*.35f),int(box.y+size*.25f),std::max(8,int(size*.5f)),WHITE);

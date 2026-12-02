@@ -19,6 +19,11 @@ private:
     Mode mode = Mode::Select;
     bool snap = true;
     bool painting = false;
+    int brushSize=1;
+    bool showObjects=true,showUnits=true,showSpawns=true;
+    bool layerVisible(const Battlefield::Cell& cell) const {
+        return cell.spawn?showSpawns:Battlefield::isCombatUnit(cell.object)?showUnits:showObjects;
+    }
     bool browserOpen = false;
     int browserPage = 0;
     std::string pendingMap;

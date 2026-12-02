@@ -32,7 +32,7 @@ void Editor::pick(float wx,float wy) {
     for (int y=std::min(map.height()-1,int(wy/tile)+2);y>=std::max(0,int(wy/tile)-2);--y)
         for (int x=std::min(map.width()-1,int(wx/tile)+2);x>=std::max(0,int(wx/tile)-2);--x) {
             const Cell& cell=map.at(x,y);
-            if (!cell.occupied()) continue;
+            if (!cell.occupied()||!layerVisible(cell)) continue;
             const auto half=cell.spawn?AnnihilationProtocol::Vec{22.f,22.f}:cell.objectHalfExtents();
             float cx=x*tile+(cell.spawn?tile/2:cell.offsetX), cy=y*tile+(cell.spawn?tile/2:cell.offsetY);
             if (std::abs(wx-cx)<=half.x && std::abs(wy-cy)<=half.y) { selectedX=x; selectedY=y; return; }
@@ -71,14 +71,19 @@ void Editor::objectInput(Rectangle area,float scale,Rectangle viewport) {
         return;
     }
     if (mode==Mode::Terrain && IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
-        if (cell.terrain!=Terrain(terrainId)) {
-            if (!painting) { remember(); painting=true; }
-            cell.terrain=Terrain(terrainId); map.setCell(x,y,cell); dirty=true;
-        }
+        const int radius=brushSize/2;
+        for(int yy=std::max(0,y-radius);yy<=std::min(map.height()-1,y+radius);++yy)
+            for(int xx=std::max(0,x-radius);xx<=std::min(map.width()-1,x+radius);++xx){
+                auto tileCell=map.at(xx,yy);
+                if(tileCell.terrain==Terrain(terrainId))continue;
+                if(!painting){remember();painting=true;}
+                tileCell.terrain=Terrain(terrainId);map.setCell(xx,yy,tileCell);dirty=true;
+            }
     } else if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
         if (mode==Mode::Select) { pick(wx,wy); return; }
         if (!canPlace(x,y)) { message="Cell occupied"; return; }
         Cell placed=placement(x,y,mouse,area,scale);
+        if(!layerVisible(placed)){message="Layer hidden - show it before editing";return;}
         placed.terrain=cell.terrain;
         if (mode==Mode::Spawn) {
             int player=map.nextSpawnPlayer();

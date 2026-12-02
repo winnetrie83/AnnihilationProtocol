@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(AnnihilationProtocol VERSION 0.2.25 LANGUAGES C CXX)
+project(AnnihilationProtocol VERSION 0.2.26 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -21,12 +21,16 @@ add_executable(AnnihilationProtocol
     src/main.cpp
     src/entities/entity_id.hpp
     src/entities/entity_registry.hpp
+    src/players/deployment.hpp
+    src/ui/deployment_menu.hpp
+    src/world/deployment.cpp
     src/players/player_state.hpp
     src/players/player_roster.hpp
     src/engine/game_events.hpp
     src/engine/fixed_step.hpp
     src/resources/texture_cache.hpp
     src/resources/audio_cache.hpp
+    src/resources/spatial_audio.hpp
     src/rendering/render_queue.hpp
     src/rendering/animation.hpp
     src/rendering/particles.hpp
@@ -82,6 +86,7 @@ add_executable(AnnihilationProtocol
     src/ui/tactical_map.cpp
     src/ui/ui_skin.hpp
     src/ui/ui_skin.cpp
+    src/weapons/weapon_balance.hpp
     src/weapons/projectile.hpp
     src/weapons/ammunition.hpp
     src/tanks/light_tank.cpp

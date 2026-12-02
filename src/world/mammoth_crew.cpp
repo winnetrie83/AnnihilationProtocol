@@ -1,4 +1,5 @@
 #include "world.hpp"
+#include "weapon_balance.hpp"
 #include <algorithm>
 namespace Battlefield {
 using namespace Vehicles;
@@ -45,8 +46,9 @@ bool World::fireTankWeapon(CombatUnit& u,TurretSlot slot,float interval,float sp
     }
     ammo.consume(layout.barrels);
     cooldown=interval;
+    (slot==TurretSlot::Main?u.recoil:u.secondary.recoil)=slot==TurretSlot::Main?.16f:.08f;
     auto projectile=slot==TurretSlot::Secondary?Weapons::ProjectileType::Mag:Weapons::ProjectileType::CannonShell;
-    for(int i=0;i<layout.barrels;++i)launchShot({muzzles[i],aim,range/speed,speed,u.team,damage,u.controller!=0,projectile,u.id},barrelPosition(center,aim,u.size,layout,i));
+    for(int i=0;i<layout.barrels;++i)launchShot({muzzles[i],aim,range/speed,speed,u.team,damage,u.controller!=0,projectile,u.id,slot==TurretSlot::Secondary&&u.crew.passenger()?u.crew.passenger():u.controller},barrelPosition(center,aim,u.size,layout,i));
     if(u.controller)fired+=layout.barrels;
     emit(Engine::EventType::WeaponFired,muzzles[0],u.id,slot==TurretSlot::Secondary&&u.crew.passenger()?u.crew.passenger():u.controller,projectile);
     return true;
@@ -65,10 +67,17 @@ void World::stepMounted(Players::PlayerState& player,Input input,PassengerInput 
     float delta=std::remainder(u.heading-old,360.f);
     if(u.type==Object::MammothTank){
         u.secondary.aim=std::remainder(u.secondary.aim+delta,360.f);
-        if(secondarySelected(player)&&input.aimChanged)u.secondary.aim=std::remainder(input.aim,360.f);
-        if(u.crew.passenger()&&passenger.aimChanged&&std::isfinite(passenger.aim))u.secondary.aim=std::remainder(passenger.aim,360.f);
+        u.secondary.targetAim=std::remainder(u.secondary.targetAim+delta,360.f);
+        const bool selected=secondarySelected(player)||u.crew.passenger();
+        if(!selected)u.secondary.turning=false;
+        if(secondarySelected(player)&&input.aimChanged){u.secondary.targetAim=input.aim;u.secondary.turning=true;}
+        if(u.crew.passenger()&&passenger.aimChanged&&std::isfinite(passenger.aim)){u.secondary.targetAim=passenger.aim;u.secondary.turning=true;}
+        if(selected&&u.secondary.turning){
+            u.secondary.aim=Weapons::turnToward(u.secondary.aim,u.secondary.targetAim,420.f*dt);
+            if(std::abs(std::remainder(u.secondary.targetAim-u.secondary.aim,360.f))<.01f)u.secondary.turning=false;
+        }
     }
-    if(!secondarySelected(player))u.aim=std::remainder(input.aim,360.f);
+    if(!secondarySelected(player))u.aim=Weapons::turnToward(u.aim,input.aim,turretSpeed(type)*dt);
     else u.aim=std::remainder(u.aim+delta,360.f);
     if(!secondarySelected(player)&&input.fire)fireTankWeapon(u,TurretSlot::Main,stats.fireInterval,spec.shotSpeed,stats.range,spec.damage/(type==TankType::Mammoth?2:1));
     if(u.type==Object::MammothTank&&((secondarySelected(player)&&input.fire)||(u.crew.passenger()&&passenger.fire)))fireTankWeapon(u,TurretSlot::Secondary,magInterval,magSpeed,magRange,magDamage);

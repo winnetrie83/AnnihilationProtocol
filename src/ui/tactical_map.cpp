@@ -106,7 +106,7 @@ bool drawTacticalScreen(const Battlefield::World& world,const TacticalIntel& int
     if(skin.button("+",{w-74,h-63,50,25},view.zoom<7.999f))view.zoomAt(inner,mw,mh,mid,1.2f);
     drawTacticalMap(world,intel,skin,area,camera,field,true,&view,fog);
     legend({24,h-61,w-300,20});
-    Skin::label("Dark: unexplored  |  Dim: explored  |  Shared sight: units 160 / structures 320",{24,h-36,w-48,18},14,LIGHTGRAY,true);
+    Skin::label("Dark: unexplored  |  Dim: explored  |  Shared sight: local sensor + compact ally halos",{24,h-36,w-48,18},14,LIGHTGRAY,true);
     return close;
 }
 }

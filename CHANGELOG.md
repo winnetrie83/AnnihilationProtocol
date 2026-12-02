@@ -1,3 +1,12 @@
+## 0.2.26 - Deployment, economy and combat polish
+- Keep full local sensor and use compact body-sized friendly halos, double for structures.
+- Add class selection, team resource costs, salvage pickups, respawn delay and scoreboard. Crewman and Assault remain free.
+- Add projectile spread, turret turn rates, armor modifiers and explosive splash; retain one HP pool and existing collision masks.
+- Add barrel recoil, animated tread bars, temporary tracks, dust, smoke/fire, differentiated flashes and casing marks.
+- Add positional audio, weapon sound variations, engine playback and persistent engine volume (v1 config migration).
+- Add terrain brush sizes and editor layer visibility. Preserve map v7, all assets and maps. LAN, full multi-object editor and tank production remain pending.
+- Linked headless core tests and warning-clean mock-raylib syntax checks pass; graphical/audio runtime and Windows build not verified.
+
 ## 0.2.25 - Shared team vision
 - Share current vision from all living present friendly units, including owned parked vehicles; exclude dead and embarked units.
 - Use 160-world-pixel unit sensors and double-radius 320-world-pixel structure sensors (existing stationary defense turrets). Preserve the smooth fog mask, using a proportional 20% fade; share detection and terrain memory across all three views.

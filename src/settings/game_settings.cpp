@@ -49,8 +49,9 @@ std::filesystem::path GameSettings::configPath(){
 }
 bool GameSettings::load(const std::filesystem::path& path){
     std::ifstream in(path);int version=0,l=0,m=0;float a,b,c;
-    if(!(in>>version>>l>>a>>b>>c>>m)||version!=1||l<0||l>2||!std::isfinite(a)||!std::isfinite(b)||!std::isfinite(c))return false;
+    if(!(in>>version>>l>>a>>b>>c>>m)||(version!=1&&version!=2)||l<0||l>2||!std::isfinite(a)||!std::isfinite(b)||!std::isfinite(c))return false;
     GameSettings candidate;candidate.layout=Layout(l);candidate.master=std::clamp(a,0.f,1.f);candidate.weapons=std::clamp(b,0.f,1.f);candidate.effects=std::clamp(c,0.f,1.f);candidate.muted=m!=0;
+    if(version==2){float e;if(!(in>>e)||!std::isfinite(e))return false;candidate.engines=std::clamp(e,0.f,1.f);}
     for(auto& k:candidate.overrides)if(!(in>>k)|| (k&&!validKey(k)))return false;
     // A changed system layout or damaged config must not introduce duplicate bindings.
     for(std::size_t i=0;i<count;++i)for(std::size_t j=0;j<i;++j)if(candidate.key(Action(i))==candidate.key(Action(j))){candidate.resetKeys();break;}
@@ -59,7 +60,7 @@ bool GameSettings::load(const std::filesystem::path& path){
 bool GameSettings::save(const std::filesystem::path& path) const {
     std::error_code ec;if(!path.parent_path().empty())std::filesystem::create_directories(path.parent_path(),ec);
     std::ofstream out(path);if(!out)return false;
-    out<<1<<' '<<int(layout)<<' '<<master<<' '<<weapons<<' '<<effects<<' '<<muted<<'\n';
+    out<<2<<' '<<int(layout)<<' '<<master<<' '<<weapons<<' '<<effects<<' '<<muted<<' '<<engines<<'\n';
     for(int k:overrides)out<<k<<' ';
     out<<'\n';out.flush();return bool(out);
 }

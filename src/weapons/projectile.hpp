@@ -18,5 +18,6 @@ struct Shot {
     bool playerShot = true;
     ProjectileType type = ProjectileType::Pistol;
     Entities::EntityId source=0;
+    Entities::PlayerId owner=0;
 };
 }
