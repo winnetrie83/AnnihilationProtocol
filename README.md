@@ -1,4 +1,16 @@
-# Annihilation Protocol v0.2.21 — Dedicated game viewport and Kenney UI
+# Annihilation Protocol v0.2.22 — Minimap and tactical map
+
+## v0.2.22 — Minimap and tactical map
+
+Extract over v0.2.21, keeping the existing assets, maps and .git folders. Based on repository commit `3df96fda`. One C++17 CMake target with raylib 5.5 remains. No assets, maps or dependencies have changed.
+
+- The right sidebar now contains a dedicated, aspect-ratio-preserving minimap above the active unit and equipment. Compact layouts reduce the portrait and equipment rows to leave room for the map and zoom controls. The battlefield viewport remains unchanged.
+- Press **M** or click the sidebar's **M / Map** button to open a separate full-window tactical screen. Press **M**, **Esc** or **Close (M)** to return. The local simulation is paused while this screen is open; movement, firing, equipment deployment and battlefield zoom are disabled. The map is not an overlay on the battlefield. Future LAN sessions will need a non-pausing client view.
+- **B** replaces M for deploying Engineer anti-tank mines in gameplay. The map editor keeps its existing M move shortcut. Q still deploys the Assault sentry. F2 resets the exploration state together with the battlefield. Map loading and changing the local test team also reset exploration.
+- Both views share the same projection, reconnaissance model and Kenney UI skin. A white triangle marks the player and heading; a white rectangle shows the battlefield camera bounds. Blue marks friendly active units, red marks detected hostile units, and outlined amber squares mark detected empty vehicles (not a new neutral team). Friendly mines appear as amber circles. Dead units and soldiers aboard vehicles do not get duplicate markers.
+- `ui/tactical_intel.hpp` records unknown, explored and currently visible map tiles. Living, present, non-empty friendly units provide a provisional 320-world-pixel sensor radius; hostile camouflaged units are detected only within the existing 96-pixel reveal range. Enemy markers disappear when contact is lost. Dark unexplored terrain and dim explored terrain are presentation-only. Obstacles are drawn in currently visible areas. The map is a simplified terrain-color schematic, not a second world renderer. Detection currently does not account for occlusion, and Fog of War does not change the main battlefield or AI. No radar buildings or LAN synchronization have been introduced.
+- `ui/tactical_map.*` draws both maps inside their own scissor rectangle. The entire map remains visible without distortion, including rectangular maps and all supported sizes. The minimap remains independent of battlefield zoom. Existing collision, world simulation and map format v7 remain unchanged.
+- Verification: C++17 syntax checking of the changed translation units passed with a temporary raylib declaration shim. A linked headless harness using the actual World core tested detection and stealth boundaries, exploration and reset, 90 projection combinations, 72 clipped map draws, sidebar map and close buttons, and pointer ownership. Real GPU rendering, visual appearance and performance still need local verification; no raylib installation is available in this environment. No test harness or shim is shipped.
 
 ## v0.2.21 — Game layout and UI skin
 
@@ -80,7 +92,7 @@ Extract over v0.2.18.1, retaining assets, maps and .git. This update contains so
 - Sprite usage updated to your requested Soldier 1 set: `soldier1_gun`, `soldier1_machine`, `soldier1_silencer`, `soldier1_rpg` and `soldier1_shotgun`.
 - On-foot controls changed: **W/S move forward/backward in the mouse direction**, **A/D strafe left/right**, while the unit keeps aiming at the mouse.
 - Crewman and Engineer are the vehicle-capable infantry classes. The Engineer can also **hack empty enemy vehicles** and enter them.
-- Assault can deploy the existing sentry with **Q**. Engineer now carries **3 anti-tank mines** and deploys them with **M**.
+- Assault can deploy the existing sentry with **Q**. Engineer now carries **3 anti-tank mines** and deploys them with **M** (changed to **B** in v0.2.22).
 - Added the new stealth class **Phantom operative** using the silenced weapon. After **3 seconds standing still**, the operative becomes camouflaged. Friendly rendering shows a translucent soldier; enemies are shown as a bush-like camouflage marker and AI only notices them again at close range or after they move/fire.
 - HUD expanded to show the current class, its role text and class-specific action hint.
 - Mammoth render order corrected so the **rear twin-barrel turret and its barrels render above the front turret**, and the **front turret mount is moved further forward** on the hull.

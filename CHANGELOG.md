@@ -1,3 +1,11 @@
+## 0.2.22 - Minimap and tactical map
+- Add a dedicated minimap to the right sidebar with responsive equipment layout; preserve the separate battlefield viewport and camera zoom.
+- Add a full-window tactical screen opened with M or the sidebar button and closed with M, Esc or Close. Pause the local simulation while viewing it and block battlefield input.
+- Share aspect-ratio-preserving map projection, clipping, simplified terrain, friendly/hostile/empty vehicle markers, local player heading and camera bounds across both views.
+- Track unknown, explored and visible tiles with a provisional 320-pixel friendly sensor radius and the existing 96-pixel stealth reveal distance. Hide lost enemy contacts; no main-world fog, occlusion or AI changes.
+- Rebind Engineer mines to B; retain M for object movement in the editor. Reset reconnaissance on reset, map load and team change.
+- Keep existing assets, maps, collision and one CMake target. Changed translation units syntax-checked; linked headless detection, layout, clipping and button tests passed. Real graphical runtime still requires local testing.
+
 ## 0.2.21 - Dedicated battlefield viewport and Kenney UI
 - Add a responsive game layout with top bar, bottom bar, right sidebar and a clipped battlefield viewport; use the actual viewport center for camera and mouse transforms.
 - Clip all world draws and debug geometry, use viewport-aware culling and restrict mouse aim/fire/wheel zoom and directional deployment to the battlefield.

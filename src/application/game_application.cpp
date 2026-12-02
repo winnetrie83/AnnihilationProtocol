@@ -35,7 +35,8 @@ int GameApplication::run() {
     enum class Screen { Menu, Game, Settings, Planned, Editor };
     Screen screen=Screen::Menu;
     std::string planned;
-    bool grid=false, paused=false, exit=false;
+    bool grid=false, paused=false, tactical=false, exit=false;
+    UI::TacticalIntel intel;
     float zoom=1, volume=.55f, noticeTime=0;
     Engine::FixedStep fixed;
     Rendering::DebugOptions debug;
@@ -61,9 +62,16 @@ int GameApplication::run() {
         const auto layout=UI::GameLayout::forWindow(sw,sh);
         const auto mouse=GetMousePosition();
         const bool inside=layout.contains(mouse);
-        if(screen!=Screen::Game||paused) {fieldPointer.reset();lastSimInside=false;}
+        if(screen!=Screen::Game||paused||tactical) {fieldPointer.reset();lastSimInside=false;}
+        bool mapTransition=false;
+        if(screen==Screen::Game&&!paused&&IsKeyPressed(KEY_M)){
+            tactical=!tactical;mapTransition=true;fieldPointer.reset();lastSimInside=false;
+        }
         if (IsKeyPressed(KEY_ESCAPE)) {
-            if (screen==Screen::Game) paused=!paused;
+            if (screen==Screen::Game) {
+                if(tactical||mapTransition){tactical=false;mapTransition=true;fieldPointer.reset();lastSimInside=false;}
+                else paused=!paused;
+            }
             else if (screen!=Screen::Editor) screen=Screen::Menu;
         }
         if (screen==Screen::Game) {
@@ -73,16 +81,16 @@ int GameApplication::run() {
             if (IsKeyPressed(KEY_F7)) debug.ids=!debug.ids;
             if (IsKeyPressed(KEY_F8)) debug.sectors=!debug.sectors;
             noticeTime=std::max(0.f,noticeTime-dt);
-            if (!paused && !world.inTank() && world.playerHealth()>0 && IsKeyPressed(KEY_F4)) {
+            if (!paused && !tactical && !mapTransition && !world.inTank() && world.playerHealth()>0 && IsKeyPressed(KEY_F4)) {
                 world.setPlayerTeam(static_cast<std::uint8_t>(Vehicles::nextTeamColor(teamColor)));
                 teamColor=static_cast<Vehicles::TeamColor>(world.team());
             }
-            if (!paused && IsKeyPressed(KEY_F2)) { world.resetBattlefield(); fixed.reset(); particles.clear(); noticeTime=0; }
-            if (!paused && IsKeyPressed(KEY_F3)) world.command(world.localPlayer().id,Battlefield::Action::CycleClass);
-            if(!paused&&inside)zoom=std::clamp(zoom+GetMouseWheelMove()*.12f,.55f,1.8f);
+            if (!paused && !tactical && !mapTransition && IsKeyPressed(KEY_F2)) { world.resetBattlefield(); intel.reset(); fixed.reset(); particles.clear(); noticeTime=0; }
+            if (!paused && !tactical && !mapTransition && IsKeyPressed(KEY_F3)) world.command(world.localPlayer().id,Battlefield::Action::CycleClass);
+            if(!paused&&!tactical&&!mapTransition&&inside)zoom=std::clamp(zoom+GetMouseWheelMove()*.12f,.55f,1.8f);
             camera.target=toVector2(world.playerPosition());
             camera.offset=layout.cameraCenter(); camera.zoom=zoom;
-            if (!paused) {
+            if (!paused && !tactical && !mapTransition) {
                 if (IsKeyPressed(KEY_E)) {
                     notice=world.command(world.localPlayer().id,Battlefield::Action::Interact); noticeTime=2.5f;
                     camera.target=toVector2(world.playerPosition());
@@ -106,7 +114,7 @@ int GameApplication::run() {
                 }
                 if (IsKeyPressed(KEY_R)) { notice=world.command(world.localPlayer().id,Battlefield::Action::Reload); noticeTime=2.5f; }
                 if (inside&&IsKeyPressed(KEY_Q)) { notice=world.command(world.localPlayer().id,Battlefield::Action::Sentry,input.aim); noticeTime=2.5f; }
-                if (inside&&IsKeyPressed(KEY_M)) { notice=world.command(world.localPlayer().id,Battlefield::Action::Mine,input.aim); noticeTime=2.5f; }
+                if (inside&&IsKeyPressed(KEY_B)) { notice=world.command(world.localPlayer().id,Battlefield::Action::Mine,input.aim); noticeTime=2.5f; }
                 const double start=GetTime();
                 ticks=fixed.advance(dt,[&](float step){world.step(input,step,passenger);lastSimInside=inside;if(inside)lastSimMouse=mouse;});
                 simMs=float((GetTime()-start)*1000.0);
@@ -118,13 +126,14 @@ int GameApplication::run() {
                 world.clearEvents();
                 camera.target=toVector2(world.playerPosition());
             }
+            intel.update(world.mapData(),world.units(),world.team());
         }
         BeginDrawing();
         ClearBackground({17,24,27,255});
         switch (screen) {
         case Screen::Menu:
             switch (UI::mainMenu(skin,sw,sh)) {
-            case UI::MenuAction::Training: world.loadTraining(); playtest=false; paused=false; fixed.reset(); particles.clear(); noticeTime=0; screen=Screen::Game; break;
+            case UI::MenuAction::Training: world.loadTraining(); intel.reset(); tactical=false; playtest=false; paused=false; fixed.reset(); particles.clear(); noticeTime=0; screen=Screen::Game; break;
             case UI::MenuAction::Host: planned="LAN hosting - planned for v0.4"; screen=Screen::Planned; break;
             case UI::MenuAction::Join: planned="LAN joining - planned for v0.4"; screen=Screen::Planned; break;
             case UI::MenuAction::Editor: screen=Screen::Editor; break;
@@ -134,12 +143,17 @@ int GameApplication::run() {
             }
             break;
         case Screen::Game: {
+            if(tactical){
+                if(UI::drawTacticalScreen(world,intel,skin,sw,sh,camera,layout.field)){tactical=false;fieldPointer.reset();lastSimInside=false;}
+                break;
+            }
             camera.target=toVector2(world.playerPosition());
             camera.offset=layout.cameraCenter(); camera.zoom=zoom;
             const double start=GetTime();
             const auto renderStats=Rendering::drawWorld(world,assets,camera,layout.field,grid,teamColor,debug,&particles);
             renderMs=float((GetTime()-start)*1000.0);
-            const auto hud=UI::drawGameHud(world,assets,skin,layout,playtest,noticeTime>0?notice.c_str():"",zoom,paused);
+            const auto hud=UI::drawGameHud(world,assets,skin,layout,playtest,noticeTime>0?notice.c_str():"",zoom,paused,intel,camera);
+            if(hud.tactical){tactical=true;fieldPointer.reset();lastSimInside=false;}
             if(hud.pause){paused=true;fieldPointer.reset();lastSimInside=false;}
             if(hud.resetZoom)zoom=1.f;
             else if(hud.zoomStep)zoom=std::clamp(zoom+hud.zoomStep*.12f,.55f,1.8f);
@@ -150,7 +164,7 @@ int GameApplication::run() {
         case Screen::Editor:
             switch (editor.draw(assets,world)) {
             case MapEditor::Action::Back: screen=Screen::Menu; break;
-            case MapEditor::Action::Play: playtest=true; paused=false; fixed.reset(); particles.clear(); noticeTime=0; screen=Screen::Game; break;
+            case MapEditor::Action::Play: intel.reset(); tactical=false; playtest=true; paused=false; fixed.reset(); particles.clear(); noticeTime=0; screen=Screen::Game; break;
             default: break;
             }
             break;
@@ -172,7 +186,7 @@ int GameApplication::run() {
 // Een fout bij het laden van assets wordt gelogd; daarna sluiten audio en venster.
 int GameApplication::execute() {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE|FLAG_VSYNC_HINT);
-    InitWindow(1280,800,"Annihilation Protocol v0.2.21");
+    InitWindow(1280,800,"Annihilation Protocol v0.2.22");
     SetWindowMinSize(800,600);
     SetExitKey(KEY_NULL);
     SetTargetFPS(60);

@@ -36,7 +36,7 @@ void portrait(const Battlefield::World& world,const Rendering::GameAssets& asset
 }
 HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAssets& assets,
                        const Skin& skin,const GameLayout& layout,bool playtest,const char* message,
-                       float zoom,bool paused){
+                       float zoom,bool paused,const TacticalIntel& intel,Camera2D camera){
     HudActions actions;
     const auto top=layout.top, side=layout.side, bottom=layout.bottom;
     const auto& ammo=world.playerAmmo();
@@ -50,39 +50,56 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
     const float pauseX=top.x+top.width-110;
     Skin::label(TextFormat("Shots: %u   Targets: %u",world.shotCount(),world.destroyedCount()),{left+titleWidth+8,top.y+9,pauseX-left-titleWidth-20,34},17,muted,true);
     actions.pause=skin.button("Pause",{pauseX,top.y+9,98,36},!paused);
-    // Side bar: selected unit, equipment and zoom controls. All text is width-fitted.
+    // The map is always confined to the sidebar. Compact equipment rows at short heights.
     const float sx=side.x+12, sw=side.width-24, sy=side.y+9;
-    auto row=[&](const char* s,float y,int size=15,Color color=RAYWHITE){Skin::label(s,{sx,sy+y,sw,21},size,color);};
-    row("ACTIVE UNIT",0,14,accent);
-    Rectangle image{sx,sy+25,sw,76};skin.field(image);portrait(world,assets,image);
-    row(world.playerName(),105,20);
-    row(weaponName(world),129,15,muted);
-    skin.divider({sx,sy+154,sw,3});
-    row("EQUIPMENT",160,14,accent);
+    const float zy=side.y+side.height-65;
+    const float mapH=std::clamp(side.height*.32f,104.f,210.f);
+    Skin::label("TACTICAL MAP",{sx,sy,sw-66,20},14,accent);
+    actions.tactical=skin.button("M / Map",{sx+sw-66,sy,66,21},!paused);
+    drawTacticalMap(world,intel,skin,{sx,sy+24,sw,mapH},camera,layout.field,false);
+    const float legendY=sy+mapH+27;
+    Skin::label("Ally",{sx,legendY,sw/3,15},12,{100,190,255,255},true);
+    Skin::label("Enemy",{sx+sw/3,legendY,sw/3,15},12,{255,105,95,255},true);
+    Skin::label("Empty",{sx+2*sw/3,legendY,sw/3,15},12,{245,211,122,255},true);
+    const float infoY=sy+mapH+46;
+    const float available=zy-10-infoY;
+    // Wide unit portrait on larger sidebars, small portrait next to name on compact windows.
+    const float imageH=available>=260?72.f:42.f;
+    const bool tall=available>=260;
+    const float imageW=tall?sw:46.f;
+    Rectangle image{sx,infoY,imageW,imageH};skin.field(image);portrait(world,assets,image);
+    const float textX=tall?sx:sx+imageW+7;
+    const float textW=tall?sw:sw-imageW-7;
+    const float nameY=tall?infoY+imageH+3:infoY;
+    Skin::label(world.playerName(),{textX,nameY,textW,21},18);
+    Skin::label(weaponName(world),{textX,nameY+21,textW,18},14,muted);
+    float y=std::max(infoY+imageH,nameY+39)+3;
+    auto row=[&](const char* text,int size=14,Color color=RAYWHITE){
+        if(y+17<=zy-8){Skin::label(text,{sx,y,sw,17},size,color);y+=18;}
+    };
     if(world.inMammoth()){
-        row(world.hasPassenger()?"Crew: 2 / 2":"Crew: 1 / 2",183);
+        row(world.hasPassenger()?"Crew: 2 / 2":"Crew: 1 / 2");
         const auto& main=world.mainTankAmmo();const auto& mag=world.passengerAmmo();
-        row(TextFormat("1  Main: %d / %d",main.loaded(),main.remaining()),205);
-        row(TextFormat("2  MAG: %d / %d",mag.loaded(),mag.remaining()),226);
-        row(world.hasPassenger()?"MAG: passenger control":"P: test passenger",247,13,muted);
-        row(world.secondarySelected()?"Selected: MAG":"Selected: twin cannon",268,13,muted);
+        row(TextFormat("1 Main: %d / %d",main.loaded(),main.remaining()));
+        row(TextFormat("2 MAG: %d / %d",mag.loaded(),mag.remaining()));
+        row(world.hasPassenger()?"MAG: passenger control":"P: test passenger",13,muted);
+        row(world.secondarySelected()?"Selected: MAG":"Selected: twin cannon",13,muted);
     }else if(world.inTank()){
-        row("Crew: 1 / 1",183);row("E: leave vehicle",205,14,muted);
+        row("Crew: 1 / 1");row("E: leave vehicle",14,muted);
     }else{
         using namespace Battlefield;
         auto type=world.infantry().type;
-        if(canDeploySentry(type))row(world.hasSentry()?"Q: deploy sentry":"Sentry used",183);
+        if(canDeploySentry(type))row(world.hasSentry()?"Q: deploy sentry":"Sentry used");
         else if(canLayMine(type)){
-            row(TextFormat("M: mines (%d left)",world.mineCount()),183);
-            row("E: capture empty vehicle",205,14,muted);
+            row(TextFormat("B: mines (%d left)",world.mineCount()));
+            row("E: capture empty vehicle",14,muted);
         }else if(isStealth(type)){
-            row(world.infantry().camouflaged?"Camouflage active":"Stand still for 3 seconds",183,14,world.infantry().camouflaged?accent:muted);
-            row("Silenced weapon",205,14,muted);
-        }else if(canDriveVehicles(type))row("E: drive friendly vehicles",183,14);
-        else row("Anti-vehicle fire support",183,14);
-        row("F3: change class (test)",247,13,muted);
+            row(world.infantry().camouflaged?"Camouflage active":"Stand still for 3 seconds",14,world.infantry().camouflaged?accent:muted);
+            row("Silenced weapon",14,muted);
+        }else if(canDriveVehicles(type))row("E: drive friendly vehicles");
+        else row("Anti-vehicle fire support");
+        row("F3: change class (test)",13,muted);
     }
-    const float zy=side.y+side.height-65;
     skin.divider({sx,zy-6,sw,3});
     Skin::label(TextFormat("VIEW ZOOM  %d%%",int(zoom*100+.5f)),{sx,zy,sw,19},14,accent);
     const float bw=(sw-12)/3;
@@ -105,7 +122,7 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
     Skin::label(*message?message:"R: reload",{ix,by+39,cw-6,20},14,*message?GOLD:muted);
     skin.divider({bx,by+65,bottom.width-24,2});
     Skin::label(world.inTank()?"W/S Drive  |  A/D Turn  |  Mouse Aim/Fire  |  E Exit  |  R Reload":"W/S Forward/back  |  A/D Strafe  |  Mouse Aim/Fire  |  E Interact  |  R Reload",{bx,by+68,bottom.width-24,16},14);
-    Skin::label(world.inMammoth()?(world.hasPassenger()?"P2: arrows aim | Right Ctrl fire | Right Shift reload | P leave | ESC Pause":"1 Main / 2 MAG | P local passenger | F2 Reset | ESC Pause"):"Q Sentry | M Mine | F2 Reset | F3 Class | F4 Team | Wheel Zoom | ESC Pause",{bx,by+86,bottom.width-24,15},13,muted);
+    Skin::label(world.inMammoth()?(world.hasPassenger()?"P2: arrows aim | Right Ctrl fire | Right Shift reload | P leave | M Map | ESC Pause":"1 Main / 2 MAG | P local passenger | F2 Reset | M Map | ESC Pause"):"Q Sentry | B Mine | M Map | F2 Reset | F3 Class | F4 Team | Wheel Zoom | ESC Pause",{bx,by+86,bottom.width-24,15},13,muted);
     return actions;
 }
 }
