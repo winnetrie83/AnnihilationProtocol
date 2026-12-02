@@ -10,7 +10,7 @@ void part(Texture2D t, Battlefield::Vec pos,float scale,float angle,float pivotX
 }
 bool isInfantry(Battlefield::Object type) {
     using Battlefield::Object;
-    return type>=Object::PistolSoldier && type<=Object::HeavyRobot;
+    return (type>=Object::PistolSoldier && type<=Object::HeavyRobot) || type==Object::CombatRobot;
 }
 
 }

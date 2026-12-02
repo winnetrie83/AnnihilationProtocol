@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(AnnihilationProtocol VERSION 0.2.19.2 LANGUAGES C CXX)
+project(AnnihilationProtocol VERSION 0.2.20.1 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -19,6 +19,24 @@ add_executable(AnnihilationProtocol
     src/application/game_application.hpp
     src/common/math.hpp
     src/main.cpp
+    src/entities/entity_id.hpp
+    src/entities/entity_registry.hpp
+    src/players/player_state.hpp
+    src/players/player_roster.hpp
+    src/engine/game_events.hpp
+    src/engine/fixed_step.hpp
+    src/resources/texture_cache.hpp
+    src/resources/audio_cache.hpp
+    src/rendering/render_queue.hpp
+    src/rendering/animation.hpp
+    src/rendering/particles.hpp
+    src/rendering/debug_draw.hpp
+    src/rendering/debug_draw.cpp
+    src/physics/sprite_mask.hpp
+    src/physics/mask_catalog.hpp
+    src/physics/collision.hpp
+    src/physics/spatial_grid.hpp
+    src/infantry/infantry_classes.hpp
     src/map/map_catalog.hpp
     src/editor/editor_palette.cpp
     src/editor/editor_view.cpp
@@ -69,7 +87,7 @@ add_executable(AnnihilationProtocol
     src/world/world.hpp
 )
 target_include_directories(AnnihilationProtocol PRIVATE
-    src/application src/common src/rendering src/tanks src/ui src/weapons src/world src/map src/editor
+    src/application src/common src/rendering src/tanks src/ui src/weapons src/world src/map src/editor src/entities src/players src/engine src/physics src/infantry src/resources
 )
 target_link_libraries(AnnihilationProtocol PRIVATE raylib)
 target_compile_definitions(AnnihilationProtocol PRIVATE ANNIHILATION_PROTOCOL_MAPS="${CMAKE_CURRENT_SOURCE_DIR}/maps" ANNIHILATION_PROTOCOL_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/assets")

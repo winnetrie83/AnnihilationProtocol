@@ -1,3 +1,20 @@
+## 0.2.20.1 - Sprite-mask collisions and close-range firing
+- Build cached alpha masks from the actual source PNGs; use a quadtree of occupied pixels for precise scaled/rotated collision, raycasts and map bounds.
+- Use only the body sprite for tank collisions; retain separate turret transforms, one HP pool, the existing spatial grid and non-solid decorations.
+- Use the mask for movement, rotation, vehicle clearance and sentry placement; allow non-penetrating contact and retry a blocked turn after movement.
+- Replace muzzle firing cancellation with a swept launch segment and immediate impact; retain ammo/cooldown and stop shots at the first actual opaque obstacle. Add projectile impact effects.
+- Display true mask contours with F6. Preserve v7 maps, assets, and the existing crew/AI policy; no additional dependencies.
+- Existing core, four-player and legacy map tests passed; check real sprite masks and point-blank fire; graphical runtime and frame performance still require local verification.
+
+## 0.2.20 - Engine overhaul
+- Replace separate player/AI tank state with a persistent entity registry and stable runtime IDs; keep health, weapon state and crew on the same entity.
+- Add four-player roster, validated player commands, independent input and shared Mammoth seats; retain one local graphical player and test passenger. No LAN transport yet.
+- Centralize unit and tank-driver stats; restore Combat Android with a separate Phantom type; save v7 maps and read legacy v1–v6.
+- Add oriented tank colliders, circle/box overlap, swept projectile raycasts, trigger queries and 128-pixel dynamic spatial grid. Preserve one HP pool and existing AI policy.
+- Add fixed-step helper, typed events, resource caches, rendering layers, shared turret transforms, camera culling, basic moving shadows, explosion animation and cosmetic particles.
+- Add F6/F7/F8/F10 debug views and measured CPU/frame/candidate metrics. Keep source-only single-target distribution, no unchanged assets or maps.
+- Temporary core regressions and four-player/two-crew tests passed; all translation units syntax-checked using raylib API stubs. Real graphical build/runtime and performance benchmark remain to be verified locally.
+
 ## 0.2.19.2 - Hull-relative idle MAG
 - Carry the front Mammoth turret with hull rotation whenever no new aim input is received, keeping its last hull-relative angle.
 - Preserve independent active aiming, turret position, crew and ammunition behavior.

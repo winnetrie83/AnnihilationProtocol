@@ -3,7 +3,10 @@
 #include "heavy_tank.hpp"
 #include <stdexcept>
 #include <algorithm>
+#include <unordered_map>
+#include <memory>
 namespace Rendering {
+// Vereiste 44: 44. useful string class usage (c++ functionality)
 Texture2D GameAssets::load(const std::string& name) {
     return loadAsset("Topdown Tanks Remastered/PNG/Retina/"+name+".png");
 }
@@ -14,12 +17,7 @@ Texture2D GameAssets::loadAssetAny(const std::vector<std::string>& relativePaths
     for (const auto& relativePath : relativePaths) {
         auto full=assetRoot/relativePath;
         if (!std::filesystem::exists(full)) continue;
-        Texture2D texture=LoadTexture(full.string().c_str());
-        if (!texture.id) continue;
-        SetTextureFilter(texture,TEXTURE_FILTER_BILINEAR);
-        SetTextureWrap(texture,TEXTURE_WRAP_CLAMP);
-        textures.push_back(texture);
-        return texture;
+        return cache.load(full);
     }
     throw std::runtime_error("Missing asset: "+relativePaths.front());
 }
@@ -30,8 +28,7 @@ Texture2D GameAssets::loadColoredAsset(const std::string& color,const std::strin
 GameAssets::GameAssets() {
     assetRoot=std::filesystem::path(GetApplicationDirectory())/"assets";
     if (!std::filesystem::exists(assetRoot)) assetRoot=ANNIHILATION_PROTOCOL_ASSETS;
-    textures.reserve(terrain.size()+objects.size()+6*Vehicles::teamColorNames.size()+1+explosionFrames.size());
-    try {
+    {
         for (std::size_t i=0; i<terrain.size(); ++i) terrain[i]=load(std::string("tiles/")+Battlefield::terrainCatalog[i].sprite);
         for (std::size_t i=1; i<std::size_t(Battlefield::Object::LightTank); ++i) objects[i]=load(std::string("map_objects/")+Battlefield::objectCatalog[i].sprite);
         for (std::size_t i=0; i<Vehicles::teamColorNames.size(); ++i) {
@@ -56,6 +53,28 @@ GameAssets::GameAssets() {
                 if (unitWeapons[u][i].id) SetTextureFilter(unitWeapons[u][i],TEXTURE_FILTER_POINT);
             }
         }
+        // Decode original PNG alpha once on the CPU. No GPU readback or per-tick image decoding.
+        std::unordered_map<unsigned,std::shared_ptr<const Physics::SpriteMask>> maskCache;
+        auto makeMask=[&](Texture2D texture)->std::shared_ptr<const Physics::SpriteMask>{
+            auto found=maskCache.find(texture.id);if(found!=maskCache.end())return found->second;
+            Image image=LoadImage(cache.sourcePath(texture).c_str());
+            if(!image.data)throw std::runtime_error("Cannot read sprite alpha");
+            if(image.width!=texture.width||image.height!=texture.height){UnloadImage(image);throw std::runtime_error("Sprite mask dimensions differ from texture");}
+            Color* pixels=LoadImageColors(image);
+            if(!pixels){UnloadImage(image);throw std::runtime_error("Cannot read sprite colors");}
+            std::shared_ptr<Physics::SpriteMask> mask;
+            try {
+                mask=std::make_shared<Physics::SpriteMask>();
+                std::vector<unsigned char> alpha(std::size_t(image.width)*image.height);
+                for(std::size_t i=0;i<alpha.size();++i)alpha[i]=pixels[i].a;
+                mask->build(image.width,image.height,alpha);
+            }catch(...){UnloadImageColors(pixels);UnloadImage(image);throw;}
+            UnloadImageColors(pixels);UnloadImage(image);
+            maskCache.emplace(texture.id,mask);return mask;
+        };
+        for(std::size_t i=1;i<std::size_t(Battlefield::Object::LightTank);++i)masks.objects[i]=makeMask(objects[i]);
+        for(std::size_t u=0;u<unitBodies.size();++u)for(std::size_t t=0;t<Vehicles::teamColorNames.size();++t)
+            masks.units[u][t]=makeMask(unitBodies[u][t]);
         using Weapons::ProjectileType;
         auto projectile=[&](ProjectileType type, Texture2D texture) {
             projectileTextures[static_cast<std::size_t>(type)]=texture;
@@ -70,12 +89,7 @@ GameAssets::GameAssets() {
         projectile(ProjectileType::BazookaRocket,loadAsset("Tower Defense/PNG/Retina/towerDefense_tile251.png"));
         for (std::size_t i=0; i<explosionFrames.size(); ++i)
             explosionFrames[i]=load("neutral/explosion"+std::to_string(i+1));
-    } catch (...) {
-        for (auto texture : textures) UnloadTexture(texture);
-        throw;
     }
 }
-GameAssets::~GameAssets() {
-    for (auto texture : textures) UnloadTexture(texture);
-}
+GameAssets::~GameAssets() = default;
 }

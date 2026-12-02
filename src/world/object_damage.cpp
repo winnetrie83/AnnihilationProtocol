@@ -28,7 +28,7 @@ void World::damageObject(int index) {
     cell.object = rule.wreck;
     cell.solid = false;
     map.setCell(x,y,cell);
-    activeImpacts.push_back({{float(x*tile+cell.offsetX),float(y*tile+cell.offsetY)},0.f});
+    emit(Engine::EventType::ObjectDestroyed,{float(x*tile+cell.offsetX),float(y*tile+cell.offsetY)});
     ++destroyed;
 }
 } // namespace Battlefield

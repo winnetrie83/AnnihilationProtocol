@@ -1,8 +1,7 @@
 #include "medium_tank.hpp"
+#include "combat_units.hpp"
 namespace Vehicles {
 const TankStats& MediumTank::stats() const {
-    static constexpr TankStats values{200,150,23,.25f,520,52.f/76.f,.80f,60.f*.80f*52.f/76.f,
-        "Medium tank"};
-    return values;
+    return Battlefield::unitSpec(Battlefield::Object::MediumTank).driver;
 }
 } // namespace Vehicles

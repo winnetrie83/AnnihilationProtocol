@@ -19,7 +19,7 @@ const char* weaponName(const Battlefield::World& world) {
     case Battlefield::Object::ShotgunSoldier: return "Shotgun";
     case Battlefield::Object::RifleSoldier: return "Machine rifle";
     case Battlefield::Object::BazookaSoldier: return "Rocket launcher";
-    case Battlefield::Object::CombatRobot: return "Silenced pistol";
+    case Battlefield::Object::PhantomSoldier: return "Silenced pistol";
     default: return "Support weapon";
     }
 }
@@ -63,7 +63,7 @@ void drawGameHud(const Battlefield::World& world,int sw,int sh,bool playtest,con
 
     const int infoX=2*sw/3+10;
     DrawText("CLASS / EQUIPMENT",infoX,panelY+10,15,LIGHTGRAY);
-    DrawText(world.inTank()?(world.hasPassenger()?"Crew: 2 / 2":"Crew: 1 / 2"):className(world),infoX,panelY+31,20,RAYWHITE);
+    DrawText(world.inMammoth()?(world.hasPassenger()?"Crew: 2 / 2":"Crew: 1 / 2"):world.inTank()?"Crew: 1 / 1":className(world),infoX,panelY+31,20,RAYWHITE);
     if (world.inMammoth()) {
         const auto& mag=world.passengerAmmo();
         const auto& main=world.mainTankAmmo();

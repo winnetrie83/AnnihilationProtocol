@@ -26,19 +26,15 @@ inline constexpr TurretLayout turretLayout(TankType type, TurretSlot slot=Turret
 inline constexpr float specialBarrelMount=.20f;
 inline constexpr float specialBarrelRotation=180.f;
 inline Vec turretPosition(Vec hull,float heading,float size,TankType type,TurretSlot slot) {
-    auto d=AnnihilationProtocol::forward(heading);
-    float o=turretLayout(type,slot).offset*size;
-    return {hull.x+d.x*o,hull.y+d.y*o};
+    return AnnihilationProtocol::Transform2D{hull,heading,size}.point({0,turretLayout(type,slot).offset});
 }
 inline Vec barrelPosition(Vec center,float aim,float size,const TurretLayout& layout,int index) {
-    auto side=AnnihilationProtocol::forward(aim+90);
-    float o=(index-(layout.barrels-1)*.5f)*2*layout.spacing*size;
-    return {center.x+side.x*o,center.y+side.y*o};
+    const float offset=(index-(layout.barrels-1)*.5f)*2*layout.spacing;
+    return AnnihilationProtocol::Transform2D{center,aim,size}.point({offset,0});
 }
 inline Vec muzzlePosition(Vec barrel,float aim,float size,const TurretLayout& layout) {
-    auto d=AnnihilationProtocol::forward(aim);
-    float o=layout.barrelHeight*layout.barrelScale*(1.f-specialBarrelMount)*size;
-    return {barrel.x+d.x*o,barrel.y+d.y*o};
+    const float offset=layout.barrelHeight*layout.barrelScale*(1.f-specialBarrelMount);
+    return AnnihilationProtocol::Transform2D{barrel,aim,size}.point({0,offset});
 }
 inline Weapons::Ammunition mainAmmo(TankType type) {
     return type==TankType::Mammoth ? Weapons::Ammunition(Weapons::AmmoSpec{2,48,1.6f})

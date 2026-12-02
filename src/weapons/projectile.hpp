@@ -2,6 +2,7 @@
 // Voorkomt dat dit headerbestand meermaals wordt verwerkt.
 #pragma once
 #include "math.hpp"
+#include "entity_id.hpp"
 #include <cstdint>
 
 namespace Weapons {
@@ -16,5 +17,6 @@ struct Shot {
     int damage = 15;
     bool playerShot = true;
     ProjectileType type = ProjectileType::Pistol;
+    Entities::EntityId source=0;
 };
 }

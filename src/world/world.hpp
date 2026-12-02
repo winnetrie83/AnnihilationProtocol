@@ -1,108 +1,131 @@
 #pragma once
 #include "tank.hpp"
 #include "map_data.hpp"
-#include "combat_units.hpp"
-#include <memory>
-#include <cstdint>
+#include "entity_registry.hpp"
+#include "player_roster.hpp"
+#include "game_events.hpp"
+#include "collision.hpp"
+#include "mask_catalog.hpp"
+#include "spatial_grid.hpp"
 #include <vector>
-
 namespace Battlefield {
 using AnnihilationProtocol::Vec;
-using Vehicles::Input;
-using Vehicles::TankType;
-using Vehicles::Tank;
-using Weapons::Shot;
+using Vehicles::Input; using Vehicles::TankType; using Weapons::Shot;
+using Entities::EntityId; using Entities::PlayerId;
 struct PassengerInput { float aim=0; bool aimChanged=false, fire=false; };
-struct Impact { Vec position; float age = 0.f; };
+struct PlayerInput { PlayerId player=0; Input input; };
+struct Impact { Vec position; float age=0.f; };
+enum class Action { Interact, Reload, Sentry, Mine, CycleClass, MainTurret, SecondaryTurret, Passenger, PassengerReload };
+// Vereiste 3: 3. useful and correct encapsulation (explain why)
+// Only World mutates simulation state. Callers receive const views or validated commands.
+// Vereiste 6: 6. useful and correct object composition (explain why)
+// World owns the entity registry, player roster and spatial grid.
+// Vereiste 36: 36. everything in one or more self-made useful namespace(s)
 class World {
 public:
     World();
-    const Cell& at(int x, int y) const { return map.at(x,y); }
-    const MapData& mapData() const { return map; }
-    void loadMap(const MapData& newMap, int playerNumber = 1);
-    int playerCapacity() const { return map.playerCapacity(); }
-    void loadTraining();
-    bool blocked(Vec position, float radius) const;
-    void step(Input input, float dt, PassengerInput passenger={});
-    void resetBattlefield();
-    bool inTank() const { return driving; }
-    const Tank& player() const { return *tank; }
-    const CombatUnit& infantry() const { return soldier; }
-    Vec playerPosition() const;
-    float playerRadius() const;
+    explicit World(const Physics::MaskCatalog& masks);
+    const Cell& at(int x,int y) const {return map.at(x,y);}
+    const MapData& mapData() const{return map;}
+    void loadMap(const MapData& newMap,int playerNumber=1);
+    int playerCapacity() const{return map.playerCapacity();}
+    void loadTraining(); void resetBattlefield();
+    bool blocked(Vec p,float r,EntityId ignore=0,EntityId ignore2=0) const;
+    bool blockedUnit(const CombatUnit& unit,Vec p,float angle,EntityId ignore=0) const;
+    Physics::Collider collider(const CombatUnit& unit,Vec p,float angle) const;
+    Physics::Collider objectCollider(const Cell& c,int x,int y) const;
+    Physics::Collider collider(const CombatUnit& unit) const {
+        return collider(unit,unit.pos,isTank(unit.type)?unit.heading:unit.aim);
+    }
+    void step(Input input,float dt,PassengerInput passenger={});
+    void stepPlayers(const std::vector<PlayerInput>& inputs,float dt,PassengerInput testPassenger={});
+    bool addPlayer(PlayerId id,int spawnSlot,std::uint8_t team,Object infantryClass=Object::RifleSoldier);
+    const Players::PlayerState& playerState(PlayerId id) const {return players.at(id);}
+    unsigned playerCount() const;
+    const char* command(PlayerId player,Action action,float aim=0);
+    const Players::PlayerState& localPlayer() const{return players.at(1);}
+    bool inTank() const{return localPlayer().vehicle!=0;}
+    const CombatUnit& infantry() const{return registry.at(localPlayer().infantry);}
+    const CombatUnit& controlled() const{return registry.at(localPlayer().controlled());}
+    const CombatUnit& entity(EntityId id) const{return registry.at(id);}
+    Vec playerPosition() const{return controlled().pos;}
+    float playerRadius() const{return controlled().radius();}
     const char* playerName() const;
     const CombatUnit* nearbyTank() const;
     const char* interact();
     const char* deploySentry(float aim);
     const char* deployMine(float aim);
     void cycleWeapon();
-    bool inMammoth() const { return driving && tank->type()==TankType::Mammoth; }
-    bool secondarySelected() const { return inMammoth() && crew.driverSlot()==Vehicles::TurretSlot::Secondary; }
-    bool hasPassenger() const { return inMammoth() && crew.passenger()!=0; }
+    bool inMammoth() const{return inTank()&&controlled().type==Object::MammothTank;}
+    bool secondarySelected() const{return inMammoth()&&(localPlayer().passenger||controlled().crew.driverSlot()==Vehicles::TurretSlot::Secondary);}
+    bool hasPassenger() const{return inMammoth()&&controlled().crew.passenger()!=0;}
     const char* selectTurret(Vehicles::TurretSlot slot);
     bool enterPassenger(unsigned playerId);
     bool leavePassenger(unsigned playerId);
     const char* toggleLocalPassenger();
     void reloadPassenger();
     Vec playerAimOrigin() const;
-    CombatUnit mountedUnit() const;
-    const Weapons::Ammunition& passengerAmmo() const { return secondary.ammo; }
-    const Weapons::Ammunition& mainTankAmmo() const { return tankAmmo; }
-    const Weapons::Ammunition& playerAmmo() const { return driving ? (secondarySelected()?secondary.ammo:tankAmmo) : soldier.ammo; }
+    const Weapons::Ammunition& passengerAmmo() const{return controlled().secondary.ammo;}
+    const Weapons::Ammunition& mainTankAmmo() const{return controlled().ammo;}
+    const Weapons::Ammunition& playerAmmo() const{return secondarySelected()?passengerAmmo():controlled().ammo;}
     const char* reloadWeapon();
-    bool hasSentry() const { return sentryAvailable; }
-    int mineCount() const { return engineerMines; }
-    std::uint8_t team() const { return playerTeam; }
-    const std::vector<Shot>& projectiles() const { return shots; }
-    const std::vector<CombatUnit>& units() const { return combatants; }
-    const std::vector<Mine>& mines() const { return minesPlaced; }
-    int playerHealth() const { return driving ? tankHealth : soldier.health; }
-    int maxPlayerHealth() const;
-    void setPlayerTeam(std::uint8_t team) { if (!driving && soldier.alive()) { playerTeam=team%14; soldier.team=playerTeam; } }
-    unsigned shotCount() const { return fired; }
-    const std::vector<Impact>& impacts() const { return activeImpacts; }
-    unsigned destroyedCount() const { return destroyed; }
+    bool hasSentry() const{return localPlayer().sentry;}
+    int mineCount() const{return localPlayer().mines;}
+    std::uint8_t team() const{return localPlayer().team;}
+    const std::vector<Shot>& projectiles() const{return shots;}
+    const std::vector<CombatUnit>& units() const{return registry.all();}
+    const std::vector<Mine>& mines() const{return minesPlaced;}
+    int playerHealth() const{return controlled().health;}
+    int maxPlayerHealth() const{return unitSpec(controlled().type).health;}
+    void setPlayerTeam(std::uint8_t team);
+    unsigned shotCount() const{return fired;}
+    unsigned destroyedCount() const{return destroyed;}
+    const std::vector<Impact>& impacts() const{return activeImpacts;}
+    const Engine::Metrics& metrics() const{return lastMetrics;}
+    const std::vector<Engine::Event>& events() const{return pendingEvents;}
+    void clearEvents(){pendingEvents.clear();}
 private:
-    MapData map;
-    MapData originalMap;
+    const Physics::MaskCatalog* spriteMasks=nullptr; // GameAssets outlives World.
+    MapData map,originalMap; int localSpawnSlot=1;
+    Entities::Registry registry; Physics::SpatialGrid grid; Players::Roster players;
     std::vector<unsigned char> objectHits;
     std::vector<Impact> activeImpacts;
-    unsigned destroyed = 0;
-    int blockingObject(Vec position, float radius) const;
+    std::vector<Shot> shots; std::vector<Mine> minesPlaced;
+    std::vector<Engine::Event> pendingEvents;
+    mutable Engine::Metrics counters{}; Engine::Metrics lastMetrics{};
+    unsigned fired=0,destroyed=0;
+    Players::PlayerState& local(){return players.at(1);}
+    CombatUnit& soldier(const Players::PlayerState& player){return registry.at(player.infantry);}
+    CombatUnit& active(const Players::PlayerState& player) {
+        return registry.at(player.controlled());
+    }
+    const CombatUnit& soldier(const Players::PlayerState& player) const{return registry.at(player.infantry);}
+    const CombatUnit& active(const Players::PlayerState& player) const{return registry.at(player.controlled());}
+    bool secondarySelected(const Players::PlayerState& player) const;
+    const CombatUnit* nearbyTank(const Players::PlayerState& player,bool allowPassenger) const;
+    const char* interact(Players::PlayerState& player);
+    bool exitTank(Players::PlayerState& player);
+    void cycleWeapon(Players::PlayerState& player);
+    const char* reloadWeapon(Players::PlayerState& player);
+    const char* deploySentry(Players::PlayerState& player,float aim);
+    const char* deployMine(Players::PlayerState& player,float aim);
+    const char* selectTurret(Players::PlayerState& player,Vehicles::TurretSlot slot);
+    EntityId addUnit(CombatUnit unit);
+    void emit(Engine::EventType type,Vec p,EntityId id=0,PlayerId player=0,Weapons::ProjectileType projectile=Weapons::ProjectileType::Pistol);
+    void damageUnit(CombatUnit& unit,int damage);
     void damageObject(int index);
-    std::vector<CombatUnit> combatants;
-    std::vector<Mine> minesPlaced;
-    std::uint8_t playerTeam=0;
-    int tankHealth=110;
-    CombatUnit soldier{Object::RifleSoldier,{},0};
-    Weapons::Ammunition tankAmmo{Weapons::ProjectileType::CannonShell};
-    Vehicles::SecondaryTurret secondary;
-    Vehicles::MammothCrew crew;
-    std::array<Weapons::Ammunition,5> infantryAmmo{{
-        Weapons::Ammunition(Weapons::ProjectileType::Pistol),
-        Weapons::Ammunition(Weapons::ProjectileType::ShotgunPellet),
-        Weapons::Ammunition(Weapons::ProjectileType::Rifle),
-        Weapons::Ammunition(Weapons::ProjectileType::BazookaRocket),
-        Weapons::Ammunition(Weapons::ProjectileType::Pistol)
-    }};
-    bool driving=false, sentryAvailable=true;
-    int engineerMines=3;
-    void stepInfantry(Input input,float dt);
-    void stepMounted(Input input,PassengerInput passenger,float dt);
-    bool fireTankWeapon(TankType type,Vehicles::TurretSlot slot,Vec pos,float heading,float aim,float size,
-                        std::uint8_t team,bool playerShot,Weapons::Ammunition& ammo,float& cooldown,
-                        float interval,float speed,float range,int damage);
-    bool exitTank();
-    void selectTank(TankType type);
+    bool outside(const Physics::Collider& shape) const;
+    int blockingObject(Vec p,float r) const;
+    int blockingObject(const Physics::Collider& shape) const;
+    bool unitBlocked(const Physics::Collider& shape,EntityId ignore=0,EntityId ignore2=0) const;
+    bool unitPathClear(const CombatUnit& unit,Vec from,Vec to,float angle,EntityId ignore=0) const;
+    bool advanceShot(Shot& shot,Vec from,Vec to);
+    void launchShot(Shot shot,Vec origin);
+    void stepShots(float dt); void stepMines(float dt); void stepUnits(float dt);
+    void stepInfantry(Players::PlayerState& player,Input input,float dt);
+    void stepMounted(Players::PlayerState& player,Input input,PassengerInput passenger,float dt);
+    bool fireTankWeapon(CombatUnit& unit,Vehicles::TurretSlot slot,float interval,float speed,float range,int damage);
+    bool fireInfantry(CombatUnit& unit);
     void spawnUnits();
-    void stepUnits(float dt);
-    bool hitUnit(const Shot& shot);
-    bool unitBlocked(Vec position, float radius, const CombatUnit* ignore=nullptr) const;
-    void stepMines(float dt);
-    void detonateMine(std::size_t index, Vec position);
-    Vec spawn{};
-    std::unique_ptr<Tank> tank;
-    std::vector<Shot> shots;
-    unsigned fired = 0;
 };
-} // namespace Battlefield
+}

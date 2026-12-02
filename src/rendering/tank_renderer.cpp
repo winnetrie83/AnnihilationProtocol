@@ -1,4 +1,5 @@
 #include "tank_renderer.hpp"
+#include "render_queue.hpp"
 namespace Rendering {
 namespace {
 void drawPart(Texture2D t,Vehicles::Vec pos,float scale,float angle,float pivotY,Color tint,bool mirror=false) {
@@ -23,13 +24,12 @@ void drawTurret(const Battlefield::CombatUnit& unit,const GameAssets& assets,Veh
 }
 void drawTank(const Battlefield::CombatUnit& unit,const GameAssets& assets,Color tint) {
     const auto& spec=Battlefield::unitSpec(unit.type);
-    drawPart(assets.unitBodies[Battlefield::unitIndex(unit.type)][unit.team],unit.pos,
-             spec.scale*unit.size,unit.heading+180.f,.5f,tint);
-    if(unit.type==Battlefield::Object::MammothTank) {
-        drawTurret(unit,assets,Vehicles::TurretSlot::Secondary,tint);
-        drawTurret(unit,assets,Vehicles::TurretSlot::Main,tint);
-    } else {
-        drawTurret(unit,assets,Vehicles::TurretSlot::Main,tint);
-    }
+    RenderQueue parts;
+    parts.add(Layer::Units,0,[&]{drawPart(assets.unitBodies[Battlefield::unitIndex(unit.type)][unit.team],unit.pos,
+             spec.scale*unit.size,unit.heading+180.f,.5f,tint);});
+    if(unit.type==Battlefield::Object::MammothTank)
+        parts.add(Layer::Weapons,0,[&]{drawTurret(unit,assets,Vehicles::TurretSlot::Secondary,tint);});
+    parts.add(Layer::Weapons,1,[&]{drawTurret(unit,assets,Vehicles::TurretSlot::Main,tint);});
+    parts.flush();
 }
 }

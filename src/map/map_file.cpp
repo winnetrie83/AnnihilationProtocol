@@ -20,7 +20,7 @@ void MapFile::save(const std::string& name, const MapData& map) const {
     std::filesystem::create_directories(directory);
     std::ofstream out(file);
     if (!out) throw std::runtime_error("Cannot open map for writing");
-    out << "{\n  \"version\": 6,\n  \"width\": " << map.width() << ",\n  \"height\": " << map.height() << ",\n  \"cells\": [\n";
+    out << "{\n  \"version\": 7,\n  \"width\": " << map.width() << ",\n  \"height\": " << map.height() << ",\n  \"cells\": [\n";
     for (int y = 0; y < map.height(); ++y) {
         for (int x = 0; x < map.width(); ++x) {
             const Cell& cell = map.at(x,y);
@@ -71,7 +71,7 @@ MapData MapFile::load(const std::string& name) const {
     std::ifstream in(path(name));
     if (!in) throw std::runtime_error("Map file not found");
     expect(in,'{'); key(in,"version");
-    const int version = number(in,6);
+    const int version = number(in,7);
     if (version == 0) throw std::runtime_error("Unsupported map version");
     int width=defaultCols, height=defaultRows, legacyPlayer=0;
     if (version>=3) {
@@ -84,7 +84,7 @@ MapData MapFile::load(const std::string& name) const {
     for (int i = 0; i < width*height; ++i) {
         if (i != 0) expect(in,',');
         expect(in,'['); int terrain = number(in,version == 1 ? 4 : int(terrainCatalog.size())-1);
-        expect(in,','); int object = number(in,version == 1 ? 2 : int(objectCatalog.size())-1);
+        expect(in,','); int object = number(in,version == 1 ? 2 : version<7 ? 46 : int(objectCatalog.size())-1);
         expect(in,','); int spawn = number(in,version>=3 ? maxPlayers : 1);
         if (version<3 && spawn) {
             spawn=++legacyPlayer;
@@ -92,6 +92,7 @@ MapData MapFile::load(const std::string& name) const {
         }
         int rotation = 0; bool solid = true;
         if (version >= 2) { expect(in,','); rotation = number(in,3); expect(in,','); solid = number(in,1) != 0; }
+        if (version==5 && object==41) object=int(Object::CombatRobot);
         Cell cell{Terrain(terrain),Object(object),static_cast<std::uint8_t>(spawn),rotation,solid};
         if (version>=4) {
             expect(in,','); cell.offsetX=number(in,tile-1);

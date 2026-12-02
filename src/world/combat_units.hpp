@@ -4,6 +4,8 @@
 #include "ammunition.hpp"
 #include "turret_layout.hpp"
 #include <array>
+#include "infantry_classes.hpp"
+#include "entity_id.hpp"
 namespace Battlefield {
 // Values in world pixels, seconds and hit points; provisional local gameplay balance.
 struct UnitSpec {
@@ -13,12 +15,13 @@ struct UnitSpec {
     float scale, weaponScale, weaponPivot;
     Weapons::ProjectileType projectile;
     float weaponPivotX = .5f;
+    Vehicles::TankStats driver{}; // Explicit driver-specific balance; all other values are shared.
 };
-inline constexpr std::array<UnitSpec,14> unitSpecs{{
-    {"medium_{color}_outline","specialBarrel3_outline", 125,260,.38f,530,18,25, 70,12,1, .48f,.40f,.80f, Weapons::ProjectileType::CannonShell},
-    {"tankBody_darkLarge_outline","specialBarrel6_outline", 95,300,.65f,520,23,33, 110,22,1, 52.f/76.f,.50f,.80f, Weapons::ProjectileType::CannonShell},
-    {"heavy_{color}_outline","specialBarrel5_outline", 65,340,.9f,460,32,36, 170,35,1, 52.f/76.f,.56f,.80f, Weapons::ProjectileType::CannonShell},
-    {"tankBody_huge_outline","specialBarrel4_outline", 45,380,1.1f,440,36,39, 250,48,1, .62f,.70f,.80f, Weapons::ProjectileType::CannonShell},
+inline constexpr std::array<UnitSpec,15> unitSpecs{{
+    {"medium_{color}_outline","specialBarrel3_outline", 125,260,.38f,530,18,25, 70,12,1, .48f,.40f,.80f, Weapons::ProjectileType::CannonShell,.5f,{245,185,.38f,954.f,"Light tank"}},
+    {"tankBody_darkLarge_outline","specialBarrel6_outline", 95,300,.65f,520,23,33, 110,22,1, 52.f/76.f,.50f,.80f, Weapons::ProjectileType::CannonShell,.5f,{200,150,.25f,936.f,"Medium tank"}},
+    {"heavy_{color}_outline","specialBarrel5_outline", 65,340,.9f,460,32,36, 170,35,1, 52.f/76.f,.56f,.80f, Weapons::ProjectileType::CannonShell,.5f,{135,95,.55f,828.f,"Heavy tank"}},
+    {"tankBody_huge_outline","specialBarrel4_outline", 45,380,1.1f,440,36,39, 250,48,1, .62f,.70f,.80f, Weapons::ProjectileType::CannonShell,.5f,{95,75,1.1f,792.f,"Mammoth tank"}},
     {"soldier1_gun","", 104,180,.36f,580,11,15, 45,8,1, .5f,0,0, Weapons::ProjectileType::Pistol},
     {"soldier1_shotgun","", 92,115,.88f,500,11,16, 55,8,5, .5f,0,0, Weapons::ProjectileType::ShotgunPellet},
     {"soldier1_machine","", 96,240,.17f,650,11,16, 60,9,1, .5f,0,0, Weapons::ProjectileType::Rifle},
@@ -29,6 +32,7 @@ inline constexpr std::array<UnitSpec,14> unitSpecs{{
     {"towerDefense_tile180","towerDefense_tile249", 0,350,.85f,500,26,39, 150,35,1, .5f,.5f,88.f/128.f, Weapons::ProjectileType::CannonShell},
     {"towerDefense_tile181","towerDefense_tile205", 0,390,1.25f,330,26,30, 130,48,1, .5f,.5f,60.f/128.f, Weapons::ProjectileType::TurretRocket},
     {"barricadeMetal","specialBarrel3_outline", 0,180,.2f,580,12,19, 45,7,1, .50f,.34f,Vehicles::specialBarrelMount, Weapons::ProjectileType::Gatling, .50f},
+    {"robot1_gun","", 90,210,.35f,560,12,16, 65,12,1, .6f,0,0, Weapons::ProjectileType::Rifle},
 }};
 inline const UnitSpec& unitSpec(Object type) { return unitSpecs.at(unitIndex(type)); }
 inline constexpr Vehicles::TankType tankTypeFor(Object object) {
@@ -47,45 +51,6 @@ inline constexpr Object tankObjectFor(Vehicles::TankType type) {
     default: return Object::MediumTank;
     }
 }
-inline constexpr bool isCrewman(Object type) { return type==Object::PistolSoldier; }
-inline constexpr bool isEngineer(Object type) { return type==Object::ShotgunSoldier; }
-inline constexpr bool isAssault(Object type) { return type==Object::RifleSoldier; }
-inline constexpr bool isAntiTank(Object type) { return type==Object::BazookaSoldier; }
-inline constexpr bool isStealth(Object type) { return type==Object::CombatRobot; }
-inline constexpr bool isPlayableClass(Object type) {
-    return type>=Object::PistolSoldier && type<=Object::CombatRobot;
-}
-inline constexpr bool canDriveVehicles(Object type) { return isCrewman(type) || isEngineer(type); }
-inline constexpr bool canHackVehicles(Object type) { return isEngineer(type); }
-inline constexpr bool canDeploySentry(Object type) { return isAssault(type); }
-inline constexpr bool canLayMine(Object type) { return isEngineer(type); }
-inline constexpr const char* roleName(Object type) {
-    switch (type) {
-    case Object::PistolSoldier: return "Crewman";
-    case Object::ShotgunSoldier: return "Engineer";
-    case Object::RifleSoldier: return "Assault";
-    case Object::BazookaSoldier: return "Anti-tank";
-    case Object::CombatRobot: return "Phantom";
-    case Object::HeavyRobot: return "Heavy android";
-    case Object::GatlingTurret: return "Gatling turret";
-    case Object::CannonTurret: return "Cannon turret";
-    case Object::RocketTurret: return "Rocket turret";
-    case Object::SentryGun: return "Sentry gun";
-    default: return objectCatalog[static_cast<int>(type)].name;
-    }
-}
-inline constexpr const char* roleAbilitySummary(Object type) {
-    switch (type) {
-    case Object::PistolSoldier: return "Drives friendly vehicles. Fast handling, light weapon.";
-    case Object::ShotgunSoldier: return "Hacks empty vehicles and lays anti-tank mines.";
-    case Object::RifleSoldier: return "General-purpose rifleman. Can deploy a sentry.";
-    case Object::BazookaSoldier: return "Destroys armor. Slow reload, high burst damage.";
-    case Object::CombatRobot: return "Silenced operative. Camouflages after 3 seconds still.";
-    case Object::HeavyRobot: return "Support android with sustained fire.";
-    default: return "";
-    }
-}
-inline constexpr float stealthRevealRange = 96.f;
 struct CombatUnit {
     Object type;
     AnnihilationProtocol::Vec pos;
@@ -98,7 +63,12 @@ struct CombatUnit {
     Vehicles::SecondaryTurret secondary{aim};
     float stillness=0;
     bool camouflaged=false;
+    Entities::EntityId id=0;
+    Entities::PlayerId controller=0;
+    Entities::EntityId aboard=0;
+    Vehicles::MammothCrew crew{};
     bool alive() const { return health>0; }
+    bool present() const { return aboard==0; }
     float radius() const { return unitSpec(type).radius*size; }
 };
 struct Mine {

@@ -1,129 +1,316 @@
 #include "world.hpp"
-#include "medium_tank.hpp"
-#include "heavy_tank.hpp"
-#include "light_tank.hpp"
-#include "mammoth_tank.hpp"
 #include <algorithm>
-#include <stdexcept>
 #include <cmath>
-
+#include <limits>
 namespace Battlefield {
 namespace {
-float distance(Vec a, Vec b) { return std::hypot(a.x-b.x,a.y-b.y); }
-}
+using namespace Physics;
+float distance(Vec a,Vec b){return std::hypot(a.x-b.x,a.y-b.y);}
+// All editor scales are 50..200%; the largest mobile box has <128 px half diagonal.
+constexpr float maxExtent=160.f;
 
-using Vehicles::MediumTank;
-using Vehicles::HeavyTank;
-World::World() : map(MapData::training()), originalMap(map), tank(std::make_unique<MediumTank>()) { spawn=map.spawnPosition(); resetBattlefield(); }
-void World::loadMap(const MapData& newMap, int playerNumber) {
-    Vec newSpawn = newMap.spawnPosition(playerNumber);
-    originalMap = newMap;
-    spawn = newSpawn;
-    resetBattlefield();
 }
-void World::loadTraining() {
-    originalMap = MapData::training();
-    spawn = originalMap.spawnPosition();
-    resetBattlefield();
+// Vereiste 25: 25. member initialization in constructors
+World::World():map(MapData::training()),originalMap(map){resetBattlefield();}
+World::World(const Physics::MaskCatalog& masks):spriteMasks(&masks),map(MapData::training()),originalMap(map){resetBattlefield();}
+void World::loadMap(const MapData& newMap,int playerNumber){
+    newMap.spawnPosition(playerNumber); // Validate before changing the current match.
+    localSpawnSlot=playerNumber;originalMap=newMap;
+    auto old=players.contains(1)?players.at(1):Players::PlayerState{};
+    players.clear();players.add(old);resetBattlefield();
 }
-void World::resetBattlefield() {
-    driving=false; sentryAvailable=true; engineerMines=3; crew.reset(); secondary={};
-    soldier={Object::RifleSoldier,spawn,playerTeam};
-    soldier.health=unitSpec(soldier.type).health;
-    soldier.cooldown=0; soldier.stillness=0; soldier.camouflaged=false;
-    for (int i=0;i<5;++i) {
-        auto type=static_cast<Object>(static_cast<int>(Object::PistolSoldier)+i);
-        infantryAmmo[i]=Weapons::Ammunition(unitSpec(type).projectile);
-    }
+void World::loadTraining(){loadMap(MapData::training());}
+unsigned World::playerCount() const {
+    unsigned n=0;for(PlayerId id=1;id<=Players::Roster::capacity;++id)if(players.contains(id))++n;
+    return n;
+}
+bool World::addPlayer(PlayerId id,int spawnSlot,std::uint8_t team,Object infantryClass){
+    if(id<1||id>Players::Roster::capacity||players.contains(id)||team>=14||!isPlayableClass(infantryClass)||!originalMap.hasSpawn(spawnSlot))return false;
+    for(const auto& u:registry.all())if(u.crew.passenger()==id)return false;
+    // No ID collision with the local seat test.
+    for(PlayerId other=1;other<=Players::Roster::capacity;++other)
+        if(players.contains(other)&&players.at(other).spawnSlot==spawnSlot)return false;
+    const Vec spawn=originalMap.spawnPosition(spawnSlot);
+    CombatUnit unit{infantryClass,spawn,team};
+    unit.health=unitSpec(unit.type).health;
+    unit.controller=id;
+    if(blockedUnit(unit,spawn,0))return false;
+    Players::PlayerState player;player.id=id;player.team=team;player.spawnSlot=spawnSlot;
+    for(int i=0;i<5;++i)player.ammo[i]=Weapons::Ammunition(unitSpec(Object(int(Object::PistolSoldier)+i)).projectile);
+    player.infantry=addUnit(unit);return players.add(std::move(player));
+}
+void World::resetBattlefield(){
+    // Reset restores the existing roster and selected spawn slots, not old damage.
+    std::vector<Players::PlayerState> previous;
+    for(PlayerId id=1;id<=Players::Roster::capacity;++id)if(players.contains(id))previous.push_back(players.at(id));
+    std::uint8_t team=previous.empty()?0:previous.front().team;
+    players.clear();
+    registry.clear();
     map=originalMap;
-    shots.clear(); activeImpacts.clear(); minesPlaced.clear();
-    objectHits.assign(static_cast<std::size_t>(map.width()*map.height()),0);
+    grid.reset(map.width()*tile,map.height()*tile);
+    shots.clear();
+    activeImpacts.clear();
+    minesPlaced.clear();
+    pendingEvents.clear();
+    counters={};
+    lastMetrics={};
     fired=destroyed=0;
+    objectHits.assign(std::size_t(map.width()*map.height()),0);
+    if(!addPlayer(1,localSpawnSlot,team))throw std::runtime_error("Local spawn is blocked");
     spawnUnits();
+    for(const auto& player:previous)if(player.id!=1)addPlayer(player.id,player.spawnSlot,player.team);
 }
-
-void World::selectTank(TankType type) {
-    if (type == TankType::Heavy) tank = std::make_unique<HeavyTank>();
-    else if (type == TankType::Light) tank = std::make_unique<Vehicles::LightTank>();
-    else if (type == TankType::Mammoth) tank = std::make_unique<Vehicles::MammothTank>();
-    else tank = std::make_unique<MediumTank>();
+EntityId World::addUnit(CombatUnit unit) {
+    auto id=registry.add(unit);
+    grid.insert(id,unit.pos);
+    return id;
 }
-
-bool World::blocked(Vec p, float r) const {
-    if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(r) || r < 0)
-        return true;
-    if (p.x-r < 0 || p.y-r < 0 || p.x+r >= map.width()*tile || p.y+r >= map.height()*tile)
-        return true;
-    return blockingObject(p,r) >= 0 || unitBlocked(p,r);
+void World::setPlayerTeam(std::uint8_t team) {
+    if(!inTank()&&infantry().alive()) {
+        local().team=team%14;
+        soldier(local()).team=local().team;
+    }
 }
-
-int World::blockingObject(Vec p, float r) const {
-    for (int y = std::max(0,int((p.y-r)/tile)-2); y <= std::min(map.height()-1,int((p.y+r)/tile)+2); ++y) {
-        for (int x = std::max(0,int((p.x-r)/tile)-2); x <= std::min(map.width()-1,int((p.x+r)/tile)+2); ++x) {
-            if (!at(x,y).blocks()) continue;
-            const Cell& cell=at(x,y);
-            const float ox=x*tile+cell.offsetX, oy=y*tile+cell.offsetY;
-            const auto half=cell.objectHalfExtents();
-            const float cx=std::clamp(p.x,ox-half.x,ox+half.x);
-            const float cy=std::clamp(p.y,oy-half.y,oy+half.y);
-            if ((p.x-cx)*(p.x-cx)+(p.y-cy)*(p.y-cy) <= r*r) return y*map.width()+x;
+Physics::Collider World::objectCollider(const Cell& c,int x,int y) const {
+    const Vec pos{float(x*tile+c.offsetX),float(y*tile+c.offsetY)};
+    if(isCombatUnit(c.object)){
+        CombatUnit unit{c.object,pos,c.team,90.f*c.rotation,90.f*c.rotation,0,c.sizePercent/100.f};
+        return collider(unit);
+    }
+    if(spriteMasks){
+        const auto& mask=spriteMasks->objects.at(int(c.object));
+        if(mask){auto size=c.objectSize();return Physics::spriteCollider(*mask,pos,{size.x/mask->width,size.y/mask->height},90.f*c.rotation);}
+    }
+    return Physics::rectangle(pos,c.objectHalfExtents());
+}
+Physics::Collider World::collider(const CombatUnit& unit,Vec p,float angle) const {
+    if(spriteMasks){
+        const auto& mask=spriteMasks->units.at(unitIndex(unit.type)).at(unit.team);
+        if(mask){
+            const bool infantry=(unit.type>=Object::PistolSoldier&&unit.type<=Object::HeavyRobot)||unit.type==Object::CombatRobot;
+            const float scale=unitSpec(unit.type).scale*unit.size;
+            const float rotation=isTank(unit.type)?angle+180.f:infantry?angle-90.f:unit.heading;
+            return Physics::spriteCollider(*mask,p,{scale,scale},rotation,{infantry?.38f:.5f,.5f});
         }
     }
+    // Geometry-only fallback for headless tests with no graphical resources.
+    if(isTank(unit.type)){
+        const auto& sprite=objectCatalog.at(int(unit.type));
+        return Physics::rectangle(p,{sprite.width*.25f*unit.size,sprite.height*.25f*unit.size},angle);
+    }
+    return Physics::circle(p,unit.radius());
+}
+bool World::outside(const Physics::Collider& shape) const{
+    float x=Physics::projection(shape,{1,0}),y=Physics::projection(shape,{0,1});
+    const bool boundsOutside=shape.center.x-x<0||shape.center.y-y<0||shape.center.x+x>=map.width()*tile||shape.center.y+y>=map.height()*tile;
+    if(!boundsOutside||!shape.mask)return boundsOutside;
+    // The mask's rotated bounding rectangle may reach past the map while all
+    // opaque pixels still fit. Only test actual outline vertices in that case.
+    for(const auto& edge:shape.mask->edges)for(Vec pixel:{edge.a,edge.b}){
+        auto p=Physics::spritePoint(shape,pixel);
+        if(p.x<-.0001f||p.y<-.0001f||p.x>map.width()*tile+.0001f||p.y>map.height()*tile+.0001f)return true;
+    }
+    return false;
+}
+int World::blockingObject(Vec p,float r) const{return blockingObject(Physics::circle(p,r));}
+int World::blockingObject(const Physics::Collider& shape) const{
+    auto p=shape.center;float r=Physics::extent(shape);
+    for(int y=std::max(0,int((p.y-r)/tile)-2);y<=std::min(map.height()-1,int((p.y+r)/tile)+2);++y)
+        for(int x=std::max(0,int((p.x-r)/tile)-2);x<=std::min(map.width()-1,int((p.x+r)/tile)+2);++x) {
+            const auto& c=at(x,y);
+            if(!c.blocks())continue;
+            ++counters.collisionChecks;
+            if(Physics::overlaps(shape,objectCollider(c,x,y)))return y*map.width()+x;
+        }
     return -1;
 }
-void World::detonateMine(std::size_t index, Vec position) {
-    if (index>=minesPlaced.size() || !minesPlaced[index].active) return;
-    minesPlaced[index].active=false;
-    activeImpacts.push_back({position,0.f});
+bool World::unitBlocked(const Physics::Collider& shape,EntityId ignore,EntityId ignore2) const{
+    bool hit=false;
+    grid.visit(shape.center,Physics::extent(shape)+maxExtent,[&](EntityId id) {
+        if(hit||id==ignore||id==ignore2)return;
+        const auto& u=registry.at(id);
+        if(!u.present()||!u.alive()||!u.solid)return;
+        ++counters.collisionChecks;
+        hit=Physics::overlaps(shape,collider(u));
+    });
+    return hit;
 }
-void World::stepMines(float dt) {
-    for (auto& mine : minesPlaced) if (mine.armTime>0) mine.armTime=std::max(0.f,mine.armTime-dt);
-    for (std::size_t i=0;i<minesPlaced.size();++i) {
-        auto& mine=minesPlaced[i];
-        if (!mine.active || mine.armTime>0) continue;
-        if (driving && playerHealth()>0 && playerTeam!=mine.team && distance(mine.pos,playerPosition())<=mine.triggerRadius+playerRadius()) {
-            tankHealth=std::max(0,tankHealth-85);
-            if (!tankHealth) { activeImpacts.push_back({playerPosition(),0.f}); soldier.health=0; crew.reset(); }
-            detonateMine(i,mine.pos);
-            continue;
-        }
-        for (auto& unit:combatants) {
-            if (!unit.alive() || unit.team==mine.team || !isTank(unit.type)) continue;
-            if (distance(mine.pos,unit.pos)>mine.triggerRadius+unit.radius()) continue;
-            unit.health=std::max(0,unit.health-85);
-            if (!unit.health) { activeImpacts.push_back({unit.pos,0.f}); ++destroyed; }
-            detonateMine(i,mine.pos);
-            break;
-        }
+bool World::blocked(Vec p,float r,EntityId ignore,EntityId ignore2) const{
+    if(!std::isfinite(p.x)||!std::isfinite(p.y)||!std::isfinite(r)||r<0)return true;
+    auto shape=Physics::circle(p,r);
+    return outside(shape)||blockingObject(shape)>=0||unitBlocked(shape,ignore,ignore2);
+}
+bool World::blockedUnit(const CombatUnit& unit,Vec p,float angle,EntityId ignore) const{
+    auto shape=collider(unit,p,angle);
+    return outside(shape)||blockingObject(shape)>=0||unitBlocked(shape,unit.id,ignore);
+}
+bool World::unitPathClear(const CombatUnit& unit,Vec from,Vec to,float angle,EntityId ignore) const {
+    // Interaction clearance uses the same physical shape, not an oversized circle.
+    const int steps=std::max(1,int(std::ceil(distance(from,to)/2.f)));
+    for(int i=1;i<=steps;++i){
+        const float t=float(i)/steps;
+        if(blockedUnit(unit,{from.x+(to.x-from.x)*t,from.y+(to.y-from.y)*t},angle,ignore))return false;
     }
-    minesPlaced.erase(std::remove_if(minesPlaced.begin(),minesPlaced.end(),[](const Mine& mine){ return !mine.active; }),minesPlaced.end());
+    return true;
 }
+void World::emit(Engine::EventType type,Vec p,EntityId id,PlayerId player,Weapons::ProjectileType projectile) {
+    pendingEvents.push_back({type,id,player,p,projectile});
+    if(type==Engine::EventType::UnitDestroyed||type==Engine::EventType::MineExploded||type==Engine::EventType::ObjectDestroyed)activeImpacts.push_back({p,0.f});
+}
+void World::damageUnit(CombatUnit& unit,int damage){
+    if(!unit.alive())return;
+    unit.health=std::max(0,unit.health-damage);if(unit.health)return;
+    emit(Engine::EventType::UnitDestroyed,unit.pos,unit.id,unit.controller);
+    bool playerDeath=false;
+    for(PlayerId id=1;id<=Players::Roster::capacity;++id){
+        if(!players.contains(id))continue;
+        auto& player=players.at(id);
+        if(player.controlled()!=unit.id)continue;
+        playerDeath=true;
+        if(player.vehicle)soldier(player).health=0;
+        emit(Engine::EventType::PlayerDied,unit.pos,unit.id,id);
+    }
+    unit.crew.reset();
+    if(!playerDeath)++destroyed;
+}
+void World::stepMines(float dt){
+    for(auto& mine:minesPlaced) {
+        mine.armTime=std::max(0.f,mine.armTime-dt);
+        if(mine.armTime>0)continue;
+        grid.visit(mine.pos,mine.triggerRadius+maxExtent,[&](EntityId id) {
+            if(!mine.active)return;
+            auto& u=registry.at(id);
+            if(!u.present()||!u.alive()||u.team==mine.team||!isTank(u.type))return;
+            ++counters.collisionChecks;
+            if(Physics::overlaps(Physics::circle(mine.pos,mine.triggerRadius),collider(u))) {
+                mine.active=false;
+                damageUnit(u,85);
+                emit(Engine::EventType::MineExploded,mine.pos,id);
+            }
+        });
+    }
+    minesPlaced.erase(std::remove_if(minesPlaced.begin(),minesPlaced.end(),[](const Mine& m) {
+        return !m.active;
+    }),minesPlaced.end());
+}
+bool World::advanceShot(Shot& shot,Vec from,Vec to){
+    ++counters.raycasts;
+    float best=std::numeric_limits<float>::infinity();
+    int object=-1;
+    EntityId target=0;
+    for(int y=std::max(0,int((std::min(from.y,to.y)-3)/tile)-2);y<=std::min(map.height()-1,int((std::max(from.y,to.y)+3)/tile)+2);++y)
+        for(int x=std::max(0,int((std::min(from.x,to.x)-3)/tile)-2);x<=std::min(map.width()-1,int((std::max(from.x,to.x)+3)/tile)+2);++x) {
+            const auto& c=at(x,y);
+            if(!c.blocks())continue;
+            ++counters.collisionChecks;
+            float t=Physics::raycast(from,to,objectCollider(c,x,y),0);
+            if(t<best) {
+                best=t;
+                object=y*map.width()+x;
+            }
+        }
+    Vec center{(from.x+to.x)*.5f,(from.y+to.y)*.5f};
+    grid.visit(center,distance(from,to)*.5f+maxExtent+3,[&](EntityId id) {
+        auto& u=registry.at(id);
+        if(!u.present()||!u.alive()||u.team==shot.team||id==shot.source)return;
+        ++counters.collisionChecks;
+        float t=Physics::raycast(from,to,collider(u),0);
+        if(t<best) {
+            best=t;
+            object=-1;
+            target=id;
+        }
+    });
+    if(std::isfinite(best)) {
+        shot.pos={from.x+(to.x-from.x)*best,from.y+(to.y-from.y)*best};
+        shot.life=0;
+        emit(Engine::EventType::ProjectileImpact,shot.pos,target,0,shot.type);
+        if(object>=0)damageObject(object);
+        else if(target) {
+            auto& u=registry.at(target);
+            int damage=shot.damage;
+            if(shot.type==Weapons::ProjectileType::Mag) {
+                if(u.type==Object::HeavyTank||u.type==Object::MammothTank)damage=std::max(1,damage/4);
+                else if(u.type==Object::MediumTank)damage=std::max(1,damage/2);
+            }
+            damageUnit(u,damage);
+        }
+        return false;
+    }
+    shot.pos=to;
+    if(outside(Physics::circle(to,0))){shot.life=0;return false;}
+    return true;
+}
+void World::launchShot(Shot shot,Vec origin){
+    // Always consume ammunition/fire. Sweep the segment inside the barrel first,
+    // so a nearby obstacle receives the impact instead of suppressing the shot
+    // or letting a protruding muzzle shoot through it.
+    if(advanceShot(shot,origin,shot.pos))shots.push_back(shot);
+}
+void World::stepShots(float dt){
+    for(auto& shot:shots){
+        float elapsed=std::min(dt,shot.life);if(elapsed<=0)continue;
+        auto dir=AnnihilationProtocol::forward(shot.heading);
+        Vec from=shot.pos,to{from.x+dir.x*shot.speed*elapsed,from.y+dir.y*shot.speed*elapsed};
+        if(advanceShot(shot,from,to))shot.life-=elapsed;
+    }
 
-void World::step(Input input, float dt, PassengerInput passenger) {
-    if (!std::isfinite(dt) || dt <= 0 || !std::isfinite(input.aim) ||
-        !std::isfinite(input.turn) || !std::isfinite(input.throttle)) return;
-    dt = std::min(dt, 0.05f);
-    if (!driving) stepInfantry(input,dt);
-    else if (tankHealth>0) stepMounted(input,passenger,dt);
-    stepUnits(dt);
-    stepMines(dt);
-    for (auto& impact : activeImpacts) impact.age += dt;
-    activeImpacts.erase(std::remove_if(activeImpacts.begin(),activeImpacts.end(),
-        [](const Impact& impact) { return impact.age >= .35f; }),activeImpacts.end());
-    for (auto& shot : shots) {
-        const auto d = AnnihilationProtocol::forward(shot.heading);
-        shot.life -= dt;
-        for (int j = 0; j < 5 && shot.life > 0; ++j) {
-            shot.pos.x += d.x*shot.speed*dt/5;
-            shot.pos.y += d.y*shot.speed*dt/5;
-            if (shot.pos.x<0 || shot.pos.y<0 || shot.pos.x>=map.width()*tile || shot.pos.y>=map.height()*tile || blockingObject(shot.pos,3)>=0) {
-                const int index = blockingObject(shot.pos,3);
-                if (index >= 0) damageObject(index);
-                shot.life = 0;
-            } else if (hitUnit(shot)) { shot.life=0; break; }
-        }
-    }
-    shots.erase(std::remove_if(shots.begin(),shots.end(),
-        [](const Shot& shot) { return shot.life <= 0; }),shots.end());
+    shots.erase(std::remove_if(shots.begin(),shots.end(),[](const Shot& s) {
+        return s.life<=0;
+    }),shots.end());
 }
-} // namespace Battlefield
+void World::step(Input input,float dt,PassengerInput passenger){
+    stepPlayers({{1,input}},dt,passenger);
+}
+void World::stepPlayers(const std::vector<PlayerInput>& inputs,float dt,PassengerInput testPassenger) {
+    if(!std::isfinite(dt)||dt<=0)return;
+    dt=std::min(dt,.05f);counters={};counters.ticks=lastMetrics.ticks+1;
+    // Vereiste 49: 49. useful usage of a lambda function — input lookup for the current tick.
+    auto read=[&](PlayerId id){
+        Input input{};input.aim=active(players.at(id)).aim;input.aimChanged=false;
+        for(const auto& frame:inputs)if(frame.player==id){input=frame.input;break;}
+        if(!std::isfinite(input.aim)||!std::isfinite(input.turn)||!std::isfinite(input.throttle)) {
+            input={};
+            input.aim=active(players.at(id)).aim;
+            input.aimChanged=false;
+        }
+        return input;
+    };
+    for(PlayerId id=1;id<=Players::Roster::capacity;++id){
+        if(!players.contains(id))continue;
+        auto& player=players.at(id);auto& u=active(player);
+        if(!u.alive()||player.passenger)continue;
+        auto old=u.pos;auto input=read(id);
+        if(player.vehicle){
+            PassengerInput passenger{};
+            if(u.crew.passenger()&&players.contains(u.crew.passenger())){
+                auto p=read(u.crew.passenger());passenger={p.aim,p.aimChanged,p.fire};
+            }else if(id==1&&u.crew.passenger())passenger=testPassenger;
+            stepMounted(player,input,passenger,dt);
+        }else stepInfantry(player,input,dt);
+        grid.move(u.id,old,u.pos);
+    }
+    stepUnits(dt);stepMines(dt);stepShots(dt);
+    for(auto& impact:activeImpacts)impact.age+=dt;
+    activeImpacts.erase(std::remove_if(activeImpacts.begin(),activeImpacts.end(),[](const Impact& i) {
+        return i.age>=.35f;
+    }),activeImpacts.end());
+    lastMetrics=counters;
+}
+const char* World::command(PlayerId id,Action action,float aim){
+    if(!players.contains(id))return "Unknown local player";
+    auto& player=players.at(id);
+    switch(action){
+    case Action::Interact:return interact(player);
+    case Action::Reload:return reloadWeapon(player);
+    case Action::Sentry:return deploySentry(player,aim);
+    case Action::Mine:return deployMine(player,aim);
+    case Action::CycleClass:cycleWeapon(player);return "";
+    case Action::MainTurret:return selectTurret(player,Vehicles::TurretSlot::Main);
+    case Action::SecondaryTurret:return selectTurret(player,Vehicles::TurretSlot::Secondary);
+    case Action::Passenger:return id==1?toggleLocalPassenger():"Local seat test only";
+    case Action::PassengerReload:if(id==1)reloadPassenger();return "";
+    }
+    return "Unknown action";
+}
+}

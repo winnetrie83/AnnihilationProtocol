@@ -1,4 +1,51 @@
-# Annihilation Protocol v0.2.19.2 — Hull-relative idle MAG
+# Annihilation Protocol v0.2.20.1 — Sprite-mask collisions
+
+## v0.2.20.1 — Collision and close-range firing hotfix
+
+Extract over v0.2.20, preserving assets, maps and .git. This release adds no textures, map changes or dependencies. It retains C++17, raylib 5.5 and one CMake target.
+
+- Physical collision uses each original PNG's alpha mask (alpha >= 128), with the exact render pivot, rotation and scale. The full tank hull sprite participates; independently rendered turrets, barrels, shadows and effects do not. Infantry uses its complete sprite (including any weapon baked into the texture). Static map objects and defense-turret bases use their own masks; non-solid map decorations remain non-solid. The original sprites are unchanged.
+- `physics/sprite_mask.hpp` builds a CPU quadtree of occupied pixels once during asset initialization. Completely transparent areas are skipped, fully opaque regions are merged into rectangles, and existing spatial-grid / bounds checks remain broad-phase filters. There is no per-tick image decoding or GPU readback. The headless default World constructor retains primitive shapes when no mask catalog is supplied; the graphical application always supplies the complete mask catalog.
+- Tank/infantry movement, hull rotation, nearby-vehicle clearance, exits, sentry placement, mine overlap and projectile hits use the real masks. Touching edges without penetration are allowed; a turn that initially fails is retried after translation. Rotation can still be blocked if opaque pixels actually intersect another solid object. The map editor retains its conservative spawn validation and selection boxes, which are not runtime colliders.
+- Projectiles retain continuous segment collision, now against alpha-mask geometry with no arbitrary 3-pixel padding. The projectile centerline determines contact; projectile artwork is not a separate physical mask. Mines keep their circular trigger areas.
+- Firing no longer fails because the muzzle is near or beyond an obstacle. A shot consumes ammunition normally; a sweep from the barrel mount to the muzzle handles an immediate impact if blocked, preventing shooting through walls. Otherwise the shot starts at the muzzle as before. Both Mammoth barrels, MAG and infantry share the hit logic. ProjectileImpact events show a small cosmetic impact effect.
+- F6 now shows the actual alpha-mask outlines in playtest/gameplay, not coarse rectangles. F7/F8/F10 still work. No changes to damage zones, HP, team balance, AI targeting policy, map format or crew controls.
+- Validation: 242 actual sprite masks loaded in a temporary core harness from existing assets; transparent corners verified on all four tank types, a tree and a barrel. Point-blank MAG consumes ammo, impacts/destroys a barrel and does not pass through it. Existing core, four-player/crew, legacy-map, mine and projectile regressions passed. All translation units syntax-checked against raylib API declarations; no real graphical build or FPS measurement in this environment.
+
+## v0.2.20 — Engine foundation
+
+Extract over v0.2.19.2, keeping your existing `assets/`, `maps/` and `.git/`. One C++17 CMake target with raylib 5.5 remains. The ZIP contains all source/header files, README, CHANGELOG, CMakeLists.txt and .gitignore; no unchanged assets or maps and no build products.
+
+### Engine architecture
+
+- `entities/`: every runtime combat unit has a unique `EntityId`. Infantry, AI units, occupied and parked tanks share one registry. Entering/exiting changes controller and seat assignments, not the vehicle object or ID. HP, ammunition, weapon cooldowns and aim remain on the vehicle. IDs are runtime identifiers, not map-file IDs, and are not reused during the lifetime of a World. The vector may relocate storage when units are added: refer to units by ID, not long-lived pointers.
+- `players/`: four distinct player slots, each with a `PlayerId`, spawn slot, infantry ID, controlled vehicle, class ammunition and equipment. `World::addPlayer`, `command` and `stepPlayers` accept player-specific input. A second registered friendly player can enter an occupied Mammoth as a gunner; only qualified classes can drive/capture empty vehicles. Driver and passenger share one persistent vehicle and independent weapons. The graphical application still starts one local player; the P/arrows/right Ctrl/right Shift test remains available when player ID 2 is not registered. Networking, connection handling, join menus and per-client views are not implemented yet. Team IDs still use the existing 14 team-color indices.
+- `world/`: fixed-step simulation owns the authoritative entities and player state, validates commands, handles projectiles, damage, mines, capture and AI. All tank statistics are now in `UnitSpec`, including explicitly named driver-specific values (old AI/player balance retained). Tank subclasses remain polymorphic movement models. The existing AI target/attack policy is retained; no waypoints or new pathfinding.
+- `physics/`: circle/rectangle intersection, SAT for oriented boxes, segment raycasts and trigger overlap. Tanks have rotating rectangular hull collision; infantry uses circles; static map objects use quarter-turn rectangular bounds. Projectiles use a swept segment, choosing the first hit rather than fixed movement samples; box padding at corners is conservative. Mines trigger only on hostile tanks. No damage zones; one HP pool per unit. A 128-world-pixel spatial grid indexes dynamic entities for nearby queries, collision, targeting and projectile checks. Movement updates its bucket immediately. Static objects retain the map-cell broad phase.
+- `engine/`: a 60 Hz fixed-step helper and typed gameplay events (`WeaponFired`, `UnitDestroyed`, `VehicleEntered`, `VehicleExited`, `MineExploded`, `PlayerDied`, `UnitCaptured`, `ObjectDestroyed`, `SentryDeployed`). The application consumes and clears events each frame; events drive sound and cosmetic particles. They are local events, not a network protocol. `World::command` is the validated discrete action API; `stepPlayers` advances continuous input. The local UI submits discrete actions before its fixed updates.
+- `rendering/`: ordered render layers (terrain, decals, shadows, obstacles, units, weapons within compound models, canopy, effects, debug, UI), conservative camera culling for dynamic units/projectiles/effects and a shared local-to-world transform for turret mounts/barrels/muzzles. The rear Mammoth turret still renders above the front MAG, whose mount remains at +26 pixels. Inactive turrets follow hull rotation, maintaining their relative angle. Sprite animation selects the existing explosion frames. A bounded presentation-only particle system provides muzzle flashes and fading impact puffs; moving ellipse shadows follow units. These are simple 2D effects, not dynamic lighting or new walking/track animation artwork.
+- `resources/`: RAII texture and sound caches keyed by asset path, with strict team-color loading. Shared textures are loaded/unloaded once. The existing shot sound remains; no new audio assets.
+- `infantry/`: class/ability definitions have their own header. Phantom is a distinct `PhantomSoldier`; the original Combat Android (`robot1_gun`) is available again in the editor in all 14 existing colors.
+
+### Map compatibility
+
+New saves use map format **v7** with the same cell layout and a new appended object ID for Combat Android (47). Existing v1–v6 maps load. In v5, old object ID 41 is migrated to Combat Android. In v6, ID 41 is interpreted as Phantom, matching v0.2.19.2; older v6 maps from before the infantry change cannot distinguish these two uses automatically. Replace the affected Phantom with Combat Android in the editor if needed, then save as v7. Existing map files are not changed by this release. Retain the old game version if you need to open a v7 map with older tooling.
+
+### Debug controls
+
+| Key | Function |
+|---|---|
+| F6 | Toggle actual collider outlines |
+| F7 | Toggle entity IDs and controller IDs |
+| F8 | Toggle spatial grid |
+| F10 | Toggle engine performance overlay |
+
+The overlay displays measured FPS/frame time, CPU simulation/render submission time, ticks this frame, visible/present units, active projectiles, loaded textures, candidate/collision/raycast counts from the last simulation tick and player count. Render CPU time is not GPU execution time. Existing training controls and F2/F3/F4 remain. Use F6 to inspect the new rectangular colliders; collision geometry and projectile hit detection are deliberate behavior changes and may feel different from earlier versions.
+
+### Verification and limitations
+
+Core C++17 regression checks (temporary, not shipped) covered stable entity IDs, movement, collision/raycast geometry, munitions, crew, turret relative rotation, capture, stealth, sentries, mines, map compatibility and fixed ticks. A four-player simulation test with two real player entities sharing a Mammoth also passed. All translation units passed syntax checks against a temporary raylib API declaration stub. A full real raylib/Windows graphical build and live rendering/performance test were not available in the development environment. The project still requires local compilation and playtesting. No live LAN, adaptive AI, general-purpose dynamic lighting, walking/track animation assets or building gameplay are introduced here.
+
 
 ## v0.2.19.2 — Idle MAG orientation
 
@@ -204,7 +251,7 @@ Search for `Vereiste X:` in the source or this README. The English descriptions 
 | Vereiste 2: | 2. useful and correct abstraction (explain why) | Aanwezig | application/game_application.hpp — hides lifecycle |
 | Vereiste 3: | 3. useful and correct encapsulation (explain why) | Aanwezig | world/world.hpp |
 | Vereiste 4: | 4. useful and correct inheritance (explain why) | Aanwezig | tanks/medium_tank.hpp, heavy_tank.hpp |
-| Vereiste 5: | 5. useful and correct polymorphism (explain why) | Aanwezig | world/world.cpp — virtual stats |
+| Vereiste 5: | 5. useful and correct polymorphism (explain why) | Aanwezig | tanks/tank.cpp — virtual model stats |
 | Vereiste 6: | 6. useful and correct object composition (explain why) | Aanwezig | world/world.hpp |
 | Vereiste 7: | 7. useful and correct base class | Aanwezig | tanks/tank.hpp |
 | Vereiste 8: | 8. useful and correct abstract base class | Aanwezig | tanks/tank.hpp |
@@ -216,36 +263,36 @@ Search for `Vereiste X:` in the source or this README. The English descriptions 
 | Vereiste 14: | 14. maintainability by clean uniform code style and good function naming and/or comments everywhere | Deels | Refactored; continue review |
 | Vereiste 15: | 15. separate header files | Aanwezig | Headers next to source |
 | Vereiste 16: | 16. one complete project that compiles and does not crash | Deels | Core compiled and simulation checked; Windows build pending |
-| Vereiste 17: | 17. fully working project | Deels | Training, editor and destructible props; tank combat and LAN pending |
+| Vereiste 17: | 17. fully working project | Deels | Training, editor, infantry and tank combat; LAN pending |
 | Vereiste 18: | 18. sufficient git commits (+/- weekly) | Open | User maintains weekly Git commits |
 | Vereiste 19: | 19. correct files on git | Deels | .gitignore present; repository not supplied |
 | Vereiste 20: | 20. working build manual as readme on GitHub (project must be possible to build from scratch on a clean PC) | Deels | Build section above; clean PC verification pending |
 | Vereiste 21: | 21. at least 2 default constructors | Aanwezig | World and GameAssets default constructors |
 | Vereiste 22: | 22. at least 2 parameterized constructors | Aanwezig | map/map_data.hpp and map/map_file.hpp — map dimensions, cells and storage directory |
 | Vereiste 23: | 23. at least 2 copy constructors | Deels | map/map_data.hpp — independent map copy; second useful copy constructor pending |
-| Vereiste 24: | 24. at least 2 destructors | Aanwezig | GameAssets and SoundResource destructors |
+| Vereiste 24: | 24. at least 2 destructors | Aanwezig | resources/texture_cache.hpp and audio_cache.hpp destructors |
 | Vereiste 25: | 25. member initialization in constructors (the stuff behind a colon) | Aanwezig | world/world.cpp |
 | Vereiste 26: | 26. constructor forwarding | Deels | map/map_data.cpp — delegating constructor; confirm grading interpretation |
-| Vereiste 27: | 27. useful proven (dynamic) polymorphism | Aanwezig | world/world.cpp; entering a parked tank selects its concrete dynamic type |
+| Vereiste 27: | 27. useful proven (dynamic) polymorphism | Aanwezig | tanks/tank.cpp — base reference to concrete movement model |
 | Vereiste 28: | 28. useful usage of "this" (if the code does not work without it) | Open | Not yet implemented |
 | Vereiste 29: | 29. useful member function | Aanwezig | application/game_application.cpp |
 | Vereiste 30: | 30. default values in function definition | Aanwezig | rendering/world_renderer.cpp |
-| Vereiste 31: | 31. useful member variabel | Aanwezig | tanks/tank.hpp |
-| Vereiste 32: | 32. useful getters and setters for member variables | Aanwezig | map/map_data.hpp — read and change cells; tanks/tank.hpp — position |
+| Vereiste 31: | 31. useful member variabel | Aanwezig | entities/entity_registry.hpp — next ID |
+| Vereiste 32: | 32. useful getters and setters for member variables | Aanwezig | map/map_data.hpp — read and change cells; entities/entity_registry.hpp — lookup |
 | Vereiste 33: | 33. correct usage of inline function | Aanwezig | common/math.hpp |
-| Vereiste 34: | 34. useful template function or class | Open | Not yet implemented |
+| Vereiste 34: | 34. useful template function or class | Aanwezig | engine/fixed_step.hpp, physics/spatial_grid.hpp |
 | Vereiste 35: | 35. useful friend function or class | Open | Not yet implemented |
 | Vereiste 36: | 36. everything in one or more self-made useful namespace(s) | Aanwezig | world/world.hpp; meaningful namespaces |
 | Vereiste 37: | 37. 2 useful unsigned chars or other better usage of memory efficient type | Aanwezig | map/map_data.hpp; Terrain and Object; tanks/team_color.hpp |
 | Vereiste 38: | 38. at least 4 useful const references for variables | Aanwezig | tank.cpp, tank_renderer.cpp, world_renderer.cpp (two) |
 | Vereiste 39: | 39. at least 4 useful const references for functions | Aanwezig | Tank::step, drawTank, drawWorld (two parameters); also GameAssets::load |
-| Vereiste 40: | 40. 2 useful and correct smart pointers | Deels | One unique_ptr in World; second use pending |
-| Vereiste 41: | 41. dynamic memory allocation (new) | Deels | make_unique allocates dynamically; explicit new not present |
-| Vereiste 42: | 42. dynamic memory removing (delete or kill children) | Deels | unique_ptr destroys old tank; confirm grading of RAII |
+| Vereiste 40: | 40. 2 useful and correct smart pointers | Open | Old per-entry unique_ptr replaced by canonical registry; do not add artificial smart pointers |
+| Vereiste 41: | 41. dynamic memory allocation (new) | Open | Containers allocate dynamically, but no explicit new |
+| Vereiste 42: | 42. dynamic memory removing (delete or kill children) | Deels | RAII caches and containers release resources; explicit delete not present |
 | Vereiste 43: | 43. 2 useful (modern) call-by-references | Aanwezig | ui/menus.cpp — volume and paused references |
 | Vereiste 44: | 44. useful string class usage (c++ functionality) | Aanwezig | rendering/game_assets.cpp |
 | Vereiste 45: | 45. useful container class | Aanwezig | world/world.hpp |
-| Vereiste 46: | 46. useful usage of nullptr | Open | Not yet implemented |
+| Vereiste 46: | 46. useful usage of nullptr | Aanwezig | world/player_interaction.cpp — no eligible vehicle |
 | Vereiste 47: | 47. useful usage of (modern) file-I/O | Aanwezig | map/map_file.cpp — JSON file saving/loading |
 | Vereiste 48: | 48. useful exception handling | Aanwezig | application/game_application.cpp |
 | Vereiste 49: | 49. useful usage of a lambda function | Aanwezig | world/world.cpp |

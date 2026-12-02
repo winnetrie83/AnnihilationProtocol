@@ -1,25 +1,39 @@
 #include "tank.hpp"
 #include "world.hpp"
+#include "light_tank.hpp"
+#include "medium_tank.hpp"
+#include "heavy_tank.hpp"
+#include "mammoth_tank.hpp"
 #include <algorithm>
 namespace Vehicles {
-// Vereiste 39: 39. at least 4 useful const references for functions
-// De wereld wordt via const reference gebruikt om obstakels te controleren.
-void Tank::step(const Battlefield::World& world, Input input, float dt) {
-    if (!std::isfinite(dt) || dt <= 0 || !std::isfinite(input.aim) ||
-        !std::isfinite(input.turn) || !std::isfinite(input.throttle)) return;
-    dt = std::min(dt, 0.05f);
-    // Vereiste 38: 38. at least 4 useful const references for variables
-    // Hergebruik de statistieken van het concrete tanktype zonder kopie.
-    const auto& s = stats();
-    bodyAngle = std::remainder(bodyAngle + std::clamp(input.turn,-1.f,1.f)*s.turnSpeed*dt,360.f);
-    const auto direction = AnnihilationProtocol::forward(bodyAngle);
-    const float distance = std::clamp(input.throttle,-1.f,1.f)*s.speed*dt;
-    Vec next = pos;
-    next.x += direction.x*distance;
-    if (!world.blocked(next,s.collisionRadius*scale)) pos.x = next.x;
-    next = pos;
-    next.y += direction.y*distance;
-    if (!world.blocked(next,s.collisionRadius*scale)) pos.y = next.y;
-    cooldown = std::max(0.f,cooldown-dt);
+// Vereiste 5/7/8/9/27: virtual model behaviour works directly on shared entity state.
+// Vereiste 5: 5. useful and correct polymorphism (explain why)
+// Vereiste 27: 27. useful proven (dynamic) polymorphism — model() returns a base reference.
+const Tank& model(TankType type) {
+    static const LightTank l;
+    static const MediumTank m;
+    static const HeavyTank h;
+    static const MammothTank mm;
+    switch(type) {
+        case TankType::Light:return l;
+        case TankType::Heavy:return h;
+        case TankType::Mammoth:return mm;
+        default:return m;
+    }
 }
-} // namespace Vehicles
+// Vereiste 39: 39. at least 4 useful const references for functions
+void Tank::step(const Battlefield::World& world,Battlefield::CombatUnit& unit,Input input,float dt) const {
+    // Vereiste 38: 38. at least 4 useful const references for variables
+    const auto& s=stats();
+    float heading=std::remainder(unit.heading+std::clamp(input.turn,-1.f,1.f)*s.turnSpeed*dt,360.f);
+    const bool turned=!world.blockedUnit(unit,unit.pos,heading);
+    if(turned)unit.heading=heading;
+    auto dir=AnnihilationProtocol::forward(unit.heading);
+    float d=std::clamp(input.throttle,-1.f,1.f)*s.speed*dt;
+    Vec p{unit.pos.x+dir.x*d,unit.pos.y};if(!world.blockedUnit(unit,p,unit.heading))unit.pos.x=p.x;
+    p={unit.pos.x,unit.pos.y+dir.y*d};if(!world.blockedUnit(unit,p,unit.heading))unit.pos.y=p.y;
+    // A turn that was blocked before translating may now fit at the new position.
+    if(!turned&&!world.blockedUnit(unit,unit.pos,heading))unit.heading=heading;
+    unit.cooldown=std::max(0.f,unit.cooldown-dt);
+}
+}

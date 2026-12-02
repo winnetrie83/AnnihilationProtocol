@@ -11,4 +11,14 @@ struct Vec { float x = 0, y = 0; };
 inline Vec forward(float angle) {
     return {std::sin(angle*pi/180), -std::cos(angle*pi/180)};
 }
+// A local coordinate uses +x to the right and +y towards the parent's front.
+struct Transform2D {
+    Vec position;
+    float angle=0, scale=1;
+    Vec point(Vec local) const {
+        const auto f=forward(angle), r=forward(angle+90.f);
+        return {position.x+scale*(r.x*local.x+f.x*local.y),
+                position.y+scale*(r.y*local.x+f.y*local.y)};
+    }
+};
 }

@@ -18,8 +18,8 @@ enum class Terrain : std::uint8_t { Grass, RoadX, RoadY, Crossing, Sand, Grass2,
 enum class Object : std::uint8_t { None, Sandbag, Tree, BeigeSandbag, OpenSandbag, GreenTreeSmall, BrownTreeLarge,
     BrownTreeSmall, WoodCrate, MetalCrate, RedBarrel, GreenBarrel, BlackBarrel, RustBarrel,
     MetalBarricade, WoodBarricade, RedFence, YellowFence, LargeOilSpill, SmallOilSpill, GreenTwigs, BrownTwigs,
-    BeigeOpenSandbag, CrookedWire, StraightWire, GreenLeaf, BrownLeaf, WoodCrateWreck, MetalCrateWreck, RedBarrelWreck, GreenBarrelWreck, BlackBarrelWreck, RustBarrelWreck, LightTank, MediumTank, HeavyTank, MammothTank, PistolSoldier, ShotgunSoldier, RifleSoldier, BazookaSoldier, CombatRobot, HeavyRobot, GatlingTurret, CannonTurret, RocketTurret, SentryGun };
-inline constexpr bool isCombatUnit(Object object) { return object >= Object::LightTank && object <= Object::SentryGun; }
+    BeigeOpenSandbag, CrookedWire, StraightWire, GreenLeaf, BrownLeaf, WoodCrateWreck, MetalCrateWreck, RedBarrelWreck, GreenBarrelWreck, BlackBarrelWreck, RustBarrelWreck, LightTank, MediumTank, HeavyTank, MammothTank, PistolSoldier, ShotgunSoldier, RifleSoldier, BazookaSoldier, PhantomSoldier, HeavyRobot, GatlingTurret, CannonTurret, RocketTurret, SentryGun, CombatRobot };
+inline constexpr bool isCombatUnit(Object object) { return object >= Object::LightTank && object <= Object::CombatRobot; }
 inline constexpr bool isTank(Object object) { return object >= Object::LightTank && object <= Object::MammothTank; }
 inline constexpr int unitIndex(Object object) { return int(object)-int(Object::LightTank); }
 // Default placement collision; the editor can still override it.

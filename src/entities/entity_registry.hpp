@@ -1,0 +1,25 @@
+#pragma once
+#include "combat_units.hpp"
+#include <vector>
+#include <stdexcept>
+namespace Entities {
+// IDs survive ownership changes and are never reused during this World lifetime.
+// Vereiste 31: 31. useful member variabel — next tracks persistent IDs.
+// Vereiste 45: 45. useful container class — vector holds all runtime units.
+class Registry {
+public:
+    void clear() { entries.clear(); first=next; }
+    EntityId add(Battlefield::CombatUnit value) {
+        if (!next) throw std::overflow_error("Entity ID exhausted");
+        value.id=next++; entries.push_back(value); return value.id;
+    }
+    Battlefield::CombatUnit& at(EntityId id) { return entries.at(index(id)); }
+    const Battlefield::CombatUnit& at(EntityId id) const { return entries.at(index(id)); }
+    const std::vector<Battlefield::CombatUnit>& all() const { return entries; }
+    std::vector<Battlefield::CombatUnit>& all() { return entries; }
+private:
+    std::size_t index(EntityId id) const { if(id<first || id>=next) throw std::out_of_range("Entity ID"); return id-first; }
+    EntityId first=1,next=1;
+    std::vector<Battlefield::CombatUnit> entries;
+};
+}
