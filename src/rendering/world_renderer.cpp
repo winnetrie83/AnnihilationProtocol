@@ -54,7 +54,7 @@ void drawMap(const Battlefield::MapData& map,const GameAssets& assets,bool grid,
 }
 // Vereiste 56: 56. meaningful usage of a GUI
 // Vereiste 58: 58. useful (non trivial) usage of an external library (not Qt)
-RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,Camera2D camera,Rectangle viewport,bool grid,Vehicles::TeamColor teamColor,const DebugOptions& debug,const ParticleSystem* particles) {
+RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,Camera2D camera,Rectangle viewport,bool grid,Vehicles::TeamColor teamColor,const DebugOptions& debug,const ParticleSystem* particles,const UI::TacticalIntel* intel) {
     using namespace Battlefield;
     (void)teamColor;
     BeginScissorMode(int(viewport.x),int(viewport.y),int(viewport.width),int(viewport.height));
@@ -67,33 +67,41 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
     auto visible=[&](Vec p,float r){return p.x+r>=a.x&&p.x-r<=b.x&&p.y+r>=a.y&&p.y-r<=b.y;};
     int x0=std::clamp(int(a.x/tile)-3,0,world.mapData().width()),x1=std::clamp(int(b.x/tile)+4,x0,world.mapData().width());
     int y0=std::clamp(int(a.y/tile)-3,0,world.mapData().height()),y1=std::clamp(int(b.y/tile)+4,y0,world.mapData().height());
+    using Visibility=UI::TacticalIntel::Visibility;
+    auto known=[&](int x,int y){return !intel||intel->at(x,y)!=Visibility::Unknown;};
+    auto cellAt=[&](int x,int y)->const Cell&{return intel?intel->remembered(x,y):world.at(x,y);};
+    auto seen=[&](Vec p){return !intel||intel->sees(p);};
     // Terrain already arrives in layer order; avoid per-tile heap allocations.
     for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x) {
-        const auto& cell=world.at(x,y);
+        if(!known(x,y))continue;
+        const auto& cell=cellAt(x,y);
         sprite(assets.terrain[int(cell.terrain)],x*tile+tile/2.f,y*tile+tile/2.f,tile,tile);
     }
     for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x) {
-        const auto& c=world.at(x,y);
+        if(!known(x,y))continue;
+        const auto& c=cellAt(x,y);
         if(c.object==Object::None)continue;
         Vec pos{float(x*tile+c.offsetX),float(y*tile+c.offsetY)};
         auto h=c.objectHalfExtents();
         if(!visible(pos,std::hypot(h.x,h.y)))continue;
         bool tree=c.object==Object::Tree||c.object==Object::GreenTreeSmall||c.object==Object::BrownTreeLarge||c.object==Object::BrownTreeSmall;
         Layer layer=tree?Layer::Canopy:c.solid?Layer::Obstacles:Layer::Decals;
-        queue.add(layer,0,[&,pos,x,y]{drawObject(world.at(x,y),assets,pos.x,pos.y);});
-        if(debug.colliders&&c.solid)queue.add(Layer::Debug,0,[&,x,y] {
+        queue.add(layer,0,[&,pos,x,y]{drawObject(cellAt(x,y),assets,pos.x,pos.y);});
+        if(debug.colliders&&c.solid&&(!intel||intel->at(x,y)==Visibility::Visible))queue.add(Layer::Debug,0,[&,x,y] {
             drawCollider(world.objectCollider(world.at(x,y),x,y),ORANGE);
         });
     }
-    for(const auto& mine:world.mines())if(visible(mine.pos,12))queue.add(Layer::Decals,1,[&mine] {
+    for(const auto& mine:world.mines())if(visible(mine.pos,12)&&(!intel||mine.team==world.team()))queue.add(Layer::Decals,1,[&mine] {
         DrawCircleV({mine.pos.x,mine.pos.y},8,{55,62,58,255});
         DrawCircleLines(int(mine.pos.x),int(mine.pos.y),8,DARKGRAY);
         DrawCircleV({mine.pos.x,mine.pos.y},3,mine.armTime>0?ORANGE:RED);
     });
     for(const auto& unit:world.units()){
         if(!unit.present())continue;
-        ++stats.total;if(!visible(unit.pos,160.f*unit.size))continue;++stats.visible;
-        const bool enemyHidden=unit.camouflaged&&unit.team!=world.team();
+        ++stats.total;if(!visible(unit.pos,160.f*unit.size))continue;
+        if(intel && !(unit.team==world.team()&&unit.alive()&&!unit.unmanned) && !seen(unit.pos))continue;
+        ++stats.visible;
+        const bool enemyHidden=unit.alive()&&unit.camouflaged&&unit.team!=world.team()&&(!intel||!intel->detects(unit));
         if(!enemyHidden&&unit.alive())queue.add(Layer::Shadows,0,[&unit] {
             DrawEllipse(int(unit.pos.x+3),int(unit.pos.y+4),unit.radius()*.95f,unit.radius()*.65f,Fade(BLACK,.16f));
         });
@@ -106,24 +114,24 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
             Color tint=u.camouflaged?Fade(WHITE,.45f):WHITE;
             drawCombatUnit(u,assets,tint,u.id!=world.controlled().id);
         });
-        if(debug.colliders&&unit.alive())queue.add(Layer::Debug,0,[&world,&unit] {
+        if(debug.colliders&&unit.alive()&&!enemyHidden)queue.add(Layer::Debug,0,[&world,&unit] {
             drawCollider(world.collider(unit),LIME);
         });
-        if(debug.ids)queue.add(Layer::Debug,1,[&unit] {
+        if(debug.ids&&!enemyHidden)queue.add(Layer::Debug,1,[&unit] {
             DrawText(TextFormat("#%u P%u",unit.id,unit.controller),int(unit.pos.x),int(unit.pos.y-unit.radius()-25),12,GOLD);
         });
     }
-    if(const auto* near=world.nearbyTank())queue.add(Layer::Debug,0,[&world,near] {
+    if(const auto* near=world.nearbyTank();near&&seen(near->pos))queue.add(Layer::Debug,0,[&world,near] {
         DrawCircleLines(int(near->pos.x),int(near->pos.y),Physics::anchorExtent(world.collider(*near))+5,GOLD);
     });
-    for(const auto& shot:world.projectiles())if(visible(shot.pos,24))queue.add(Layer::Effects,0,[&assets,&shot] {
+    for(const auto& shot:world.projectiles())if(visible(shot.pos,24)&&seen(shot.pos))queue.add(Layer::Effects,0,[&assets,&shot] {
         drawProjectile(shot,assets);
     });
     const SpriteAnimation explosion{assets.explosionFrames.size(),.07f};
-    for(const auto& impact:world.impacts())if(visible(impact.position,32))queue.add(Layer::Effects,1,[&assets,&impact,explosion] {
+    for(const auto& impact:world.impacts())if(visible(impact.position,32)&&seen(impact.position))queue.add(Layer::Effects,1,[&assets,&impact,explosion] {
         sprite(assets.explosionFrames[explosion.frame(impact.age)],impact.position.x,impact.position.y,48,48);
     });
-    if(particles)for(const auto& particle:particles->all())if(visible(particle.pos,16))
+    if(particles)for(const auto& particle:particles->all())if(visible(particle.pos,16)&&seen(particle.pos))
         queue.add(Layer::Effects,2,[&particle]{
             const float fraction=particle.age/particle.lifetime;
             const Color tint=particle.flash?Fade(GOLD,1.f-fraction):Fade(DARKGRAY,.30f*(1.f-fraction));
@@ -134,6 +142,12 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
     if(debug.sectors) {
         constexpr int size=Physics::SpatialGrid::cellSize;
         for(int y=std::max(0,int(a.y/size));y<=std::min(world.mapData().height()*tile/size,int(b.y/size)+1);++y)for(int x=std::max(0,int(a.x/size));x<=std::min(world.mapData().width()*tile/size,int(b.x/size)+1);++x)DrawRectangleLines(x*size,y*size,size,size,Fade(GOLD,.65f));
+    }
+    // Fog is drawn last in world space so oversized sprites, shadows and debug geometry cannot reveal unseen tiles.
+    if(intel)for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x){
+        const auto v=intel->at(x,y);
+        if(v!=Visibility::Visible)DrawRectangleRec({float(x*tile),float(y*tile),float(tile),float(tile)},
+            v==Visibility::Unknown?Color{8,12,15,255}:Color{8,12,15,160});
     }
     EndMode2D();
     EndScissorMode();

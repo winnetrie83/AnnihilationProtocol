@@ -1,3 +1,11 @@
+## 0.2.23 - Battlefield fog, tactical navigation and settings
+- Apply shared reconnaissance to battlefield rendering; remember last-seen static map cells, hide unseen hostile units and effects, darken unexplored and dim explored terrain. Preserve editor visibility and existing collision/AI behavior.
+- Add independent tactical map panning, cursor-centered zoom (100–800%), zoom buttons and fit/reset, with clipping and map-bound constraints. Keep minimap fitted to the entire map.
+- Resolve Windows keyboard layout via native layout translation; correct AZERTY M, display physical movement keys as ZQSD and offer manual QWERTY/AZERTY presets.
+- Add persistent controls/audio/display settings to main and pause menus; allow rebinding 26 actions, swapping conflicts, resetting keys, and update HUD/debug hints. Keep Esc, F11, mouse and editor controls fixed.
+- Add master/weapon/effects volume, mute and existing impact/explosion audio. Preserve asset paths and map format; no new dependencies beyond the Windows system user32 library.
+- C++17 syntax and linked headless tests passed, including visibility, memory, navigation, keybind storage/capture and simulated Windows keyboard translation. Native Windows and real graphical/audio tests remain local tasks.
+
 ## 0.2.22 - Minimap and tactical map
 - Add a dedicated minimap to the right sidebar with responsive equipment layout; preserve the separate battlefield viewport and camera zoom.
 - Add a full-window tactical screen opened with M or the sidebar button and closed with M, Esc or Close. Pause the local simulation while viewing it and block battlefield input.

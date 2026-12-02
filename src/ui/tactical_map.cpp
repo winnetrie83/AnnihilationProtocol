@@ -22,39 +22,41 @@ void legend(Rectangle r){
 }
 }
 void drawTacticalMap(const Battlefield::World& world,const TacticalIntel& intel,const Skin& skin,
-                     Rectangle area,Camera2D camera,Rectangle field,bool large){
+                     Rectangle area,Camera2D camera,Rectangle field,bool large,TacticalView* view){
     using namespace Battlefield;
     skin.field(area);
     Rectangle inner{area.x+4,area.y+4,area.width-8,area.height-8};
     if(inner.width<=0||inner.height<=0)return;
     const auto& map=world.mapData();
-    const auto p=MapProjection::fit(inner,float(map.width()*tile),float(map.height()*tile));
+    const auto p=view?view->projection(inner,float(map.width()*tile),float(map.height()*tile)):MapProjection::fit(inner,float(map.width()*tile),float(map.height()*tile));
     const auto r=p.bounds;
     // Scissor to the map frame; marker edges and view outline cannot spill into UI.
-    BeginScissorMode(int(std::floor(r.x)),int(std::floor(r.y)),
-                     int(std::ceil(r.x+r.width))-int(std::floor(r.x)),
-                     int(std::ceil(r.y+r.height))-int(std::floor(r.y)));
+    BeginScissorMode(int(inner.x),int(inner.y),int(inner.width),int(inner.height));
     DrawRectangleRec(r,{11,17,20,255});
     const float t=tile*p.scale;
-    for(int y=0;y<map.height();++y)for(int x=0;x<map.width();++x){
+    const int x0=std::clamp(int(std::floor((inner.x-r.x)/t))-2,0,map.width()),x1=std::clamp(int(std::ceil((inner.x+inner.width-r.x)/t))+2,x0,map.width());
+    const int y0=std::clamp(int(std::floor((inner.y-r.y)/t))-2,0,map.height()),y1=std::clamp(int(std::ceil((inner.y+inner.height-r.y)/t))+2,y0,map.height());
+    for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x){
         const auto visibility=intel.at(x,y);
         if(visibility==TacticalIntel::Visibility::Unknown)continue;
-        const auto& c=map.at(x,y);
+        const auto& c=intel.remembered(x,y);
         const bool current=visibility==TacticalIntel::Visibility::Visible;
         const auto color=terrainColor(c.terrain);
         DrawRectangleRec({r.x+x*t,r.y+y*t,t,t},current?color:dim(color));
     }
     // Draw obstacles after all terrain, so wide objects cannot be overwritten by the next tile.
-    for(int y=0;y<map.height();++y)for(int x=0;x<map.width();++x){
-        if(intel.at(x,y)!=TacticalIntel::Visibility::Visible)continue;
-        const auto& c=map.at(x,y);
+    for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x){
+        if(intel.at(x,y)==TacticalIntel::Visibility::Unknown)continue;
+        const auto& c=intel.remembered(x,y);
         // Never leak live obstacle changes outside sensor range.
         if(c.object!=Object::None&&!isCombatUnit(c.object)&&c.blocks()){
             const auto center=p.point({float(x*tile+c.offsetX),float(y*tile+c.offsetY)});
             const auto half=c.objectHalfExtents();
-            DrawRectangleRec({center.x-half.x*p.scale,center.y-half.y*p.scale,2*half.x*p.scale,2*half.y*p.scale},{42,59,39,255});
+            DrawRectangleRec({center.x-half.x*p.scale,center.y-half.y*p.scale,2*half.x*p.scale,2*half.y*p.scale},intel.at(x,y)==TacticalIntel::Visibility::Visible?Color{42,59,39,255}:Color{21,29,19,255});
         }
     }
+    for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x)if(intel.at(x,y)==TacticalIntel::Visibility::Unknown)
+        DrawRectangleRec({r.x+x*t,r.y+y*t,t,t},{11,17,20,255});
     const auto a=GetScreenToWorld2D({field.x,field.y},camera);
     const auto b=GetScreenToWorld2D({field.x+field.width,field.y+field.height},camera);
     const auto va=p.point({a.x,a.y}),vb=p.point({b.x,b.y});
@@ -87,17 +89,29 @@ void drawTacticalMap(const Battlefield::World& world,const TacticalIntel& intel,
                      {pos.x-f.x*s*.6f+side.x*s*.65f,pos.y-f.y*s*.6f+side.y*s*.65f},WHITE);
     }
     EndScissorMode();
-    DrawRectangleLinesEx(r,1,{100,119,119,255});
+    DrawRectangleLinesEx(inner,1,{100,119,119,255});
 }
 bool drawTacticalScreen(const Battlefield::World& world,const TacticalIntel& intel,const Skin& skin,
-                        int width,int height,Camera2D camera,Rectangle field){
+                        int width,int height,Camera2D camera,Rectangle field,TacticalView& view,const char* mapKey){
     const float w=float(width),h=float(height);
     skin.panel({8,8,w-16,h-16});
     Skin::label("TACTICAL MAP",{24,18,w-200,32},28,accent);
-    Skin::label("Local simulation paused | M / ESC to return",{24,52,w-48,20},15,LIGHTGRAY);
-    const bool close=skin.button("Close (M)",{w-158,20,134,34});
-    drawTacticalMap(world,intel,skin,{24,82,w-48,h-153},camera,field,true);
-    legend({24,h-61,w-48,20});
+    Skin::label("Drag to pan | Mouse wheel to zoom | Local simulation paused",{24,52,w-48,20},15,LIGHTGRAY);
+    const bool close=skin.button(TextFormat("Close (%s)",mapKey),{w-158,20,134,34});
+    const Rectangle area{24,82,w-48,h-153}, inner{area.x+4,area.y+4,area.width-8,area.height-8};
+    const float mw=world.mapData().width()*Battlefield::tile,mh=world.mapData().height()*Battlefield::tile;
+    const auto mouse=GetMousePosition();
+    const bool inside=CheckCollisionPointRec(mouse,inner);
+    if(!IsMouseButtonDown(MOUSE_BUTTON_LEFT))view.dragging=false;
+    else if(IsMouseButtonPressed(MOUSE_BUTTON_LEFT)){view.dragging=inside;view.lastMouse=mouse;}
+    else if(view.dragging){view.pan(inner,mw,mh,{mouse.x-view.lastMouse.x,mouse.y-view.lastMouse.y});view.lastMouse=mouse;}
+    if(inside){const float wheel=GetMouseWheelMove();if(wheel!=0)view.zoomAt(inner,mw,mh,mouse,std::pow(1.2f,wheel));}
+    const Vector2 mid{inner.x+inner.width/2,inner.y+inner.height/2};
+    if(skin.button("-",{w-250,h-63,40,25},view.zoom>1.001f))view.zoomAt(inner,mw,mh,mid,1/1.2f);
+    if(skin.button(TextFormat("%d%% / Fit",int(view.zoom*100+.5f)),{w-204,h-63,124,25}))view.reset();
+    if(skin.button("+",{w-74,h-63,50,25},view.zoom<7.999f))view.zoomAt(inner,mw,mh,mid,1.2f);
+    drawTacticalMap(world,intel,skin,area,camera,field,true,&view);
+    legend({24,h-61,w-300,20});
     Skin::label("Dark: unexplored  |  Dim: previously explored  |  Detection: 320 world pixels",{24,h-36,w-48,18},14,LIGHTGRAY,true);
     return close;
 }

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(AnnihilationProtocol VERSION 0.2.22 LANGUAGES C CXX)
+project(AnnihilationProtocol VERSION 0.2.23 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -71,6 +71,10 @@ add_executable(AnnihilationProtocol
     src/ui/game_hud.cpp
     src/ui/game_hud.hpp
     src/ui/game_layout.hpp
+    src/settings/keyboard_layout.hpp
+    src/settings/keyboard_layout.cpp
+    src/settings/game_settings.hpp
+    src/settings/game_settings.cpp
     src/ui/tactical_intel.hpp
     src/ui/tactical_map.hpp
     src/ui/tactical_map.cpp
@@ -93,9 +97,12 @@ add_executable(AnnihilationProtocol
     src/world/world.hpp
 )
 target_include_directories(AnnihilationProtocol PRIVATE
-    src/application src/common src/rendering src/tanks src/ui src/weapons src/world src/map src/editor src/entities src/players src/engine src/physics src/infantry src/resources
+    src/application src/common src/rendering src/tanks src/ui src/weapons src/world src/map src/editor src/entities src/players src/engine src/physics src/infantry src/resources src/settings
 )
 target_link_libraries(AnnihilationProtocol PRIVATE raylib)
+if(WIN32)
+    target_link_libraries(AnnihilationProtocol PRIVATE user32)
+endif()
 target_compile_definitions(AnnihilationProtocol PRIVATE ANNIHILATION_PROTOCOL_MAPS="${CMAKE_CURRENT_SOURCE_DIR}/maps" ANNIHILATION_PROTOCOL_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/assets")
 add_custom_command(TARGET AnnihilationProtocol POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory

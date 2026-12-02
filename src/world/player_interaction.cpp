@@ -27,9 +27,9 @@ const CombatUnit* World::nearbyTank(const Players::PlayerState& player,bool allo
 }
 const char* World::interact() { return interact(local()); }
 const char* World::interact(Players::PlayerState& player) {
-    if(!active(player).alive())return "Destroyed - F2 to reset";
+    if(!active(player).alive())return "Destroyed - reset training";
     if(player.vehicle){
-        if(!player.passenger&&active(player).crew.passenger())return "Passenger must leave first (P)";
+        if(!player.passenger&&active(player).crew.passenger())return "Passenger must leave first";
         const bool passenger=player.passenger;
         return exitTank(player)?(passenger?"Passenger left":"Vehicle parked"):"No safe exit - move the tank first";
     }
@@ -87,7 +87,7 @@ void World::cycleWeapon(Players::PlayerState& player){
 }
 const char* World::reloadWeapon(){return reloadWeapon(local());}
 const char* World::reloadWeapon(Players::PlayerState& player) {
-    if(!active(player).alive())return "Destroyed - F2 to reset";
+    if(!active(player).alive())return "Destroyed - reset training";
     auto& u=active(player);
     auto& ammo=secondarySelected(player)?u.secondary.ammo:u.ammo;
     if(ammo.reloading())return "Already reloading";
@@ -128,7 +128,7 @@ const char* World::deploySentry(Players::PlayerState& player,float aim){
     const auto& s=soldier(player);
     if(player.vehicle||!s.alive())return "Deploy on foot only";
     if(!canDeploySentry(s.type))return "Only the Assault class carries a sentry";
-    if(!player.sentry)return "No sentry remaining (F2 resets)";
+    if(!player.sentry)return "No sentry remaining (reset training)";
     if(!std::isfinite(aim))return "Invalid deployment direction";
     auto dir=AnnihilationProtocol::forward(aim);
     const auto& spec=unitSpec(Object::SentryGun);

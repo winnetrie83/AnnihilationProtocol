@@ -9,12 +9,13 @@ class TacticalIntel {
 public:
     static constexpr float detectionRange=320.f;
     enum class Visibility : unsigned char { Unknown, Explored, Visible };
-    void reset(){width=height=0;team=255;tiles.clear();observers.clear();}
+    void reset(){width=height=0;team=255;tiles.clear();memory.clear();observers.clear();}
     void update(const Battlefield::MapData& map,const std::vector<Battlefield::CombatUnit>& units,unsigned localTeam){
         using namespace Battlefield;
         if(width!=map.width()||height!=map.height()||team!=localTeam){
             width=map.width();height=map.height();team=localTeam;
             tiles.assign(static_cast<std::size_t>(width*height),Visibility::Unknown);
+            memory.resize(tiles.size());
         }
         for(auto& v:tiles)if(v==Visibility::Visible)v=Visibility::Explored;
         observers.clear();
@@ -29,7 +30,10 @@ public:
                 // Reveal a tile if any part intersects a sensor circle.
                 const float dx=p.x-std::clamp(p.x,float(x*tile),float((x+1)*tile));
                 const float dy=p.y-std::clamp(p.y,float(y*tile),float((y+1)*tile));
-                if(dx*dx+dy*dy<=detectionRange*detectionRange)tiles[y*width+x]=Visibility::Visible;
+                if(dx*dx+dy*dy<=detectionRange*detectionRange){
+                    tiles[y*width+x]=Visibility::Visible;
+                    memory[y*width+x]=map.at(x,y);
+                }
             }
         }
     }
@@ -37,20 +41,25 @@ public:
         if(x<0||y<0||x>=width||y>=height)return Visibility::Unknown;
         return tiles[y*width+x];
     }
+    const Battlefield::Cell& remembered(int x,int y) const { return memory.at(y*width+x); }
+    bool sees(AnnihilationProtocol::Vec pos,float range=detectionRange) const {
+        for(const auto& p:observers){
+            const float dx=p.x-pos.x,dy=p.y-pos.y;
+            if(dx*dx+dy*dy<=range*range)return true;
+        }
+        return false;
+    }
     bool detects(const Battlefield::CombatUnit& unit) const {
         if(!unit.present()||!unit.alive())return false;
         if(unit.team==team&&!unit.unmanned)return true;
         const float range=unit.camouflaged&&unit.team!=team?Battlefield::stealthRevealRange:detectionRange;
-        for(const auto& p:observers){
-            const float dx=p.x-unit.pos.x,dy=p.y-unit.pos.y;
-            if(dx*dx+dy*dy<=range*range)return true;
-        }
-        return false;
+        return sees(unit.pos,range);
     }
 private:
     int width=0,height=0;
     unsigned team=255;
     std::vector<Visibility> tiles;
+    std::vector<Battlefield::Cell> memory;
     std::vector<AnnihilationProtocol::Vec> observers;
 };
 }
