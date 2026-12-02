@@ -2,11 +2,12 @@
 #pragma once
 #include "ui_skin.hpp"
 #include "game_settings.hpp"
+#include "scroll_region.hpp"
 namespace UI {
 void centered(const char* text, int y, int size, Color color);
 enum class MenuAction { None, Training, Host, Join, Editor, Settings, Exit };
 MenuAction mainMenu(const Skin& skin,int width,int height);
-struct SettingsPage { int tab=0,page=0,capture=-1; };
+struct SettingsPage { int tab=0,capture=-1; std::array<ScrollRegion,3> scroll{}; };
 bool settingsMenu(const Skin& skin,int width,int height,Settings::GameSettings& settings,SettingsPage& state);
 enum class PauseAction { None, Resume, Settings, Leave };
 PauseAction pauseMenu(const Skin& skin,int width,int height,bool playtest=false);

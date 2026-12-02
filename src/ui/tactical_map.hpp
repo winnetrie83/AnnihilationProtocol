@@ -1,5 +1,5 @@
 #pragma once
-#include "tactical_intel.hpp"
+#include "fog_overlay.hpp"
 #include "world.hpp"
 #include "ui_skin.hpp"
 namespace UI {
@@ -49,7 +49,7 @@ struct TacticalView {
     }
 };
 void drawTacticalMap(const Battlefield::World& world,const TacticalIntel& intel,const Skin& skin,
-                     Rectangle area,Camera2D camera,Rectangle field,bool large,TacticalView* view=nullptr);
+                     Rectangle area,Camera2D camera,Rectangle field,bool large,TacticalView* view=nullptr,const Rendering::FogOverlay* fog=nullptr);
 bool drawTacticalScreen(const Battlefield::World& world,const TacticalIntel& intel,const Skin& skin,
-                        int width,int height,Camera2D camera,Rectangle field,TacticalView& view,const char* mapKey);
+                        int width,int height,Camera2D camera,Rectangle field,TacticalView& view,const char* mapKey,const Rendering::FogOverlay* fog=nullptr);
 }

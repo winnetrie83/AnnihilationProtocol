@@ -37,7 +37,7 @@ void portrait(const Battlefield::World& world,const Rendering::GameAssets& asset
 }
 HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAssets& assets,
                        const Skin& skin,const GameLayout& layout,bool playtest,const char* message,
-                       float zoom,bool paused,const TacticalIntel& intel,Camera2D camera,const Settings::GameSettings& keys){
+                       float zoom,bool paused,const TacticalIntel& intel,Camera2D camera,const Settings::GameSettings& keys,const Rendering::FogOverlay* fog){
     using A=Settings::Action;
     auto key=[&](A a){return keys.label(a);};
     HudActions actions;
@@ -59,7 +59,7 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
     const float mapH=std::clamp(side.height*.32f,104.f,210.f);
     Skin::label("TACTICAL MAP",{sx,sy,sw-66,20},14,accent);
     actions.tactical=skin.button((key(A::Map)+" / Map").c_str(),{sx+sw-66,sy,66,21},!paused);
-    drawTacticalMap(world,intel,skin,{sx,sy+24,sw,mapH},camera,layout.field,false);
+    drawTacticalMap(world,intel,skin,{sx,sy+24,sw,mapH},camera,layout.field,false,nullptr,fog);
     const float legendY=sy+mapH+27;
     Skin::label("Ally",{sx,legendY,sw/3,15},12,{100,190,255,255},true);
     Skin::label("Enemy",{sx+sw/3,legendY,sw/3,15},12,{255,105,95,255},true);

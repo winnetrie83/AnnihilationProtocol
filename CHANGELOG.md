@@ -1,3 +1,15 @@
+## 0.2.25 - Shared team vision
+- Share current vision from all living present friendly units, including owned parked vehicles; exclude dead and embarked units.
+- Use 160-world-pixel unit sensors and double-radius 320-world-pixel structure sensors (existing stationary defense turrets). Preserve the smooth fog mask, using a proportional 20% fade; share detection and terrain memory across all three views.
+- Update observer cache on position or range changes; retain enemy stealth rules and explored terrain. Update tactical map legend.
+- Preserve v0.2.24 compact settings and previous fixes. C++17 mock-raylib syntax and linked headless regression checks pass. No assets, maps, collision or AI changes. Real graphical runtime remains untested.
+
+## 0.2.24 - Smooth fog and compact settings
+- Replace tile-rectangle fog with a fine, bilinearly filtered shared mask; blend current detection and persistent exploration using a 64-pixel smooth falloff. Keep the 320-pixel detection range and existing visibility rules.
+- Reuse the fog texture across battlefield and both maps; refresh only when sensor positions or map/team change. Retain last observed object state outside detection range.
+- Compact settings into a centered 640 x 440 maximum panel with fixed tabs/footer, clipped scroll content, wheel navigation, draggable scrollbar, and independent tab offsets. Replace keybind pagination with one list.
+- Preserve settings file format, assets, maps, collision and AI. All C++17 translation units syntax-checked with mock raylib; linked headless fog/scroll and existing map/input regressions passed. Actual graphical runtime and FPS remain to be checked locally.
+
 ## 0.2.23.1 - MinGW compatibility hotfix
 - Guard Windows macros `NOMINMAX` and `WIN32_LEAN_AND_MEAN` against redefinition.
 - Preserve keyboard behavior, settings and gameplay.

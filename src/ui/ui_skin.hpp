@@ -6,7 +6,7 @@ namespace UI {
 class Skin {
 public:
     explicit Skin(const std::filesystem::path& assets);
-    bool button(const char* label,Rectangle bounds,bool enabled=true) const;
+    bool button(const char* label,Rectangle bounds,bool enabled=true,const Rectangle* inputClip=nullptr) const;
     void panel(Rectangle bounds) const;
     void field(Rectangle bounds,bool focused=false) const;
     void bar(Rectangle bounds,float fraction,bool warning=false,bool reload=false) const;

@@ -9,7 +9,6 @@ Color terrainColor(Battlefield::Terrain terrain){
     if(std::strstr(sprite,"Sand")||std::strstr(sprite,"transition"))return {170,147,98,255};
     return {91,123,73,255};
 }
-Color dim(Color c){return {static_cast<unsigned char>(c.r/2),static_cast<unsigned char>(c.g/2),static_cast<unsigned char>(c.b/2),255};}
 void legend(Rectangle r){
     const float w=r.width/4;
     const char* names[]={"Friendly","Hostile","Empty vehicle","You / view"};
@@ -22,7 +21,7 @@ void legend(Rectangle r){
 }
 }
 void drawTacticalMap(const Battlefield::World& world,const TacticalIntel& intel,const Skin& skin,
-                     Rectangle area,Camera2D camera,Rectangle field,bool large,TacticalView* view){
+                     Rectangle area,Camera2D camera,Rectangle field,bool large,TacticalView* view,const Rendering::FogOverlay* fog){
     using namespace Battlefield;
     skin.field(area);
     Rectangle inner{area.x+4,area.y+4,area.width-8,area.height-8};
@@ -37,12 +36,8 @@ void drawTacticalMap(const Battlefield::World& world,const TacticalIntel& intel,
     const int x0=std::clamp(int(std::floor((inner.x-r.x)/t))-2,0,map.width()),x1=std::clamp(int(std::ceil((inner.x+inner.width-r.x)/t))+2,x0,map.width());
     const int y0=std::clamp(int(std::floor((inner.y-r.y)/t))-2,0,map.height()),y1=std::clamp(int(std::ceil((inner.y+inner.height-r.y)/t))+2,y0,map.height());
     for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x){
-        const auto visibility=intel.at(x,y);
-        if(visibility==TacticalIntel::Visibility::Unknown)continue;
-        const auto& c=intel.remembered(x,y);
-        const bool current=visibility==TacticalIntel::Visibility::Visible;
-        const auto color=terrainColor(c.terrain);
-        DrawRectangleRec({r.x+x*t,r.y+y*t,t,t},current?color:dim(color));
+        const auto color=terrainColor(map.at(x,y).terrain);
+        DrawRectangleRec({r.x+x*t,r.y+y*t,t,t},color);
     }
     // Draw obstacles after all terrain, so wide objects cannot be overwritten by the next tile.
     for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x){
@@ -52,11 +47,10 @@ void drawTacticalMap(const Battlefield::World& world,const TacticalIntel& intel,
         if(c.object!=Object::None&&!isCombatUnit(c.object)&&c.blocks()){
             const auto center=p.point({float(x*tile+c.offsetX),float(y*tile+c.offsetY)});
             const auto half=c.objectHalfExtents();
-            DrawRectangleRec({center.x-half.x*p.scale,center.y-half.y*p.scale,2*half.x*p.scale,2*half.y*p.scale},intel.at(x,y)==TacticalIntel::Visibility::Visible?Color{42,59,39,255}:Color{21,29,19,255});
+            DrawRectangleRec({center.x-half.x*p.scale,center.y-half.y*p.scale,2*half.x*p.scale,2*half.y*p.scale},Color{42,59,39,255});
         }
     }
-    for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x)if(intel.at(x,y)==TacticalIntel::Visibility::Unknown)
-        DrawRectangleRec({r.x+x*t,r.y+y*t,t,t},{11,17,20,255});
+    if(fog)fog->draw(r);
     const auto a=GetScreenToWorld2D({field.x,field.y},camera);
     const auto b=GetScreenToWorld2D({field.x+field.width,field.y+field.height},camera);
     const auto va=p.point({a.x,a.y}),vb=p.point({b.x,b.y});
@@ -72,7 +66,7 @@ void drawTacticalMap(const Battlefield::World& world,const TacticalIntel& intel,
             continue;
         }
         const Color color=u.team==world.team()?friendly:hostile;
-        if(isTank(u.type)||u.type==Object::GatlingTurret||u.type==Object::CannonTurret||u.type==Object::RocketTurret||u.type==Object::SentryGun)
+        if(isTank(u.type)||TacticalIntel::isStructure(u.type))
             DrawRectangleRec({pos.x-radius,pos.y-radius,2*radius,2*radius},color);
         else DrawCircleV(pos,radius,color);
     }
@@ -92,7 +86,7 @@ void drawTacticalMap(const Battlefield::World& world,const TacticalIntel& intel,
     DrawRectangleLinesEx(inner,1,{100,119,119,255});
 }
 bool drawTacticalScreen(const Battlefield::World& world,const TacticalIntel& intel,const Skin& skin,
-                        int width,int height,Camera2D camera,Rectangle field,TacticalView& view,const char* mapKey){
+                        int width,int height,Camera2D camera,Rectangle field,TacticalView& view,const char* mapKey,const Rendering::FogOverlay* fog){
     const float w=float(width),h=float(height);
     skin.panel({8,8,w-16,h-16});
     Skin::label("TACTICAL MAP",{24,18,w-200,32},28,accent);
@@ -110,9 +104,9 @@ bool drawTacticalScreen(const Battlefield::World& world,const TacticalIntel& int
     if(skin.button("-",{w-250,h-63,40,25},view.zoom>1.001f))view.zoomAt(inner,mw,mh,mid,1/1.2f);
     if(skin.button(TextFormat("%d%% / Fit",int(view.zoom*100+.5f)),{w-204,h-63,124,25}))view.reset();
     if(skin.button("+",{w-74,h-63,50,25},view.zoom<7.999f))view.zoomAt(inner,mw,mh,mid,1.2f);
-    drawTacticalMap(world,intel,skin,area,camera,field,true,&view);
+    drawTacticalMap(world,intel,skin,area,camera,field,true,&view,fog);
     legend({24,h-61,w-300,20});
-    Skin::label("Dark: unexplored  |  Dim: previously explored  |  Detection: 320 world pixels",{24,h-36,w-48,18},14,LIGHTGRAY,true);
+    Skin::label("Dark: unexplored  |  Dim: explored  |  Shared sight: units 160 / structures 320",{24,h-36,w-48,18},14,LIGHTGRAY,true);
     return close;
 }
 }

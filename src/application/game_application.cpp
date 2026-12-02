@@ -38,6 +38,7 @@ int GameApplication::run() {
     std::string planned;
     bool grid=false, paused=false, tactical=false, exit=false;
     UI::TacticalIntel intel;
+    Rendering::FogOverlay fog;
     UI::TacticalView tacticalView;
     Settings::GameSettings settings;
     const auto configPath=Settings::GameSettings::configPath();
@@ -149,6 +150,7 @@ int GameApplication::run() {
             }
             if(paused||tactical||mapTransition)intel.update(world.mapData(),world.units(),world.team());
         }
+        if(screen==Screen::Game)fog.sync(intel);
         BeginDrawing();
         ClearBackground({17,24,27,255});
         switch (screen) {
@@ -165,20 +167,20 @@ int GameApplication::run() {
             break;
         case Screen::Game: {
             if(tactical){
-                if(UI::drawTacticalScreen(world,intel,skin,sw,sh,camera,layout.field,tacticalView,settings.label(KeyAction::Map).c_str())){tactical=false;fieldPointer.reset();lastSimInside=false;}
+                if(UI::drawTacticalScreen(world,intel,skin,sw,sh,camera,layout.field,tacticalView,settings.label(KeyAction::Map).c_str(),&fog)){tactical=false;fieldPointer.reset();lastSimInside=false;}
                 break;
             }
             camera.target=toVector2(world.playerPosition());
             camera.offset=layout.cameraCenter(); camera.zoom=zoom;
             const double start=GetTime();
-            const auto renderStats=Rendering::drawWorld(world,assets,camera,layout.field,grid,teamColor,debug,&particles,&intel);
+            const auto renderStats=Rendering::drawWorld(world,assets,camera,layout.field,grid,teamColor,debug,&particles,&intel,&fog);
             renderMs=float((GetTime()-start)*1000.0);
-            const auto hud=UI::drawGameHud(world,assets,skin,layout,playtest,noticeTime>0?notice.c_str():"",zoom,paused,intel,camera,settings);
+            const auto hud=UI::drawGameHud(world,assets,skin,layout,playtest,noticeTime>0?notice.c_str():"",zoom,paused,intel,camera,settings,&fog);
             if(hud.tactical){tacticalView.dragging=false;tactical=true;fieldPointer.reset();lastSimInside=false;}
             if(hud.pause){paused=true;fieldPointer.reset();lastSimInside=false;}
             if(hud.resetZoom)zoom=1.f;
             else if(hud.zoomStep)zoom=std::clamp(zoom+hud.zoomStep*.12f,.55f,1.8f);
-            Rendering::drawDebugOverlay(world,debug,renderStats,assets.textureCount()+skin.textureCount(),paused?0:ticks,paused?0:simMs,renderMs,GetFrameTime()*1000.f,layout.field,settings);
+            Rendering::drawDebugOverlay(world,debug,renderStats,assets.textureCount()+skin.textureCount()+fog.textureCount(),paused?0:ticks,paused?0:simMs,renderMs,GetFrameTime()*1000.f,layout.field,settings);
             if(paused){switch(UI::pauseMenu(skin,sw,sh,playtest)){
                 case UI::PauseAction::Resume:paused=false;break;
                 case UI::PauseAction::Settings:settingsReturn=Screen::Game;settingsPage={};screen=Screen::Settings;break;
@@ -215,7 +217,7 @@ int GameApplication::run() {
 // Een fout bij het laden van assets wordt gelogd; daarna sluiten audio en venster.
 int GameApplication::execute() {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE|FLAG_VSYNC_HINT);
-    InitWindow(1280,800,"Annihilation Protocol v0.2.23.1");
+    InitWindow(1280,800,"Annihilation Protocol v0.2.25");
     SetWindowMinSize(800,600);
     SetExitKey(KEY_NULL);
     SetTargetFPS(60);

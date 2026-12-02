@@ -3,63 +3,135 @@
 #include <algorithm>
 #include <cmath>
 #include <vector>
+#include <cstdint>
 namespace UI {
 // Presentation-only reconnaissance. Never changes simulation or AI behavior.
 class TacticalIntel {
 public:
-    static constexpr float detectionRange=320.f;
+    // Shared by every player on the same team, independent of controller.
+    static constexpr float unitRange=160.f;
+    static constexpr float structureRange=2.f*unitRange;
+    static constexpr bool isStructure(Battlefield::Object type) {
+        using Battlefield::Object;
+        return type==Object::GatlingTurret || type==Object::CannonTurret ||
+               type==Object::RocketTurret || type==Object::SentryGun;
+    }
+    static constexpr float sensorRange(Battlefield::Object type) {
+        return isStructure(type)?structureRange:unitRange;
+    }
+    bool friendly(const Battlefield::CombatUnit& unit) const {
+        return unit.present() && unit.alive() && unit.team==team;
+    }
+    // Eight mask samples per terrain tile, with a proportional smooth falloff.
+    static constexpr int fogSpacing=8;
+    static constexpr float fadeFraction=.2f;
+    int fogWidth() const { return width*Battlefield::tile/fogSpacing; }
+    int fogHeight() const { return height*Battlefield::tile/fogSpacing; }
+    const std::vector<std::uint8_t>& fogAlpha() const { return alpha; }
+    std::uint64_t fogRevision() const { return revision; }
+    static float visibilityStrength(float distance,float range) {
+        const float t=std::clamp((range-distance)/(range*fadeFraction),0.f,1.f);
+        return t*t*(3.f-2.f*t);
+    }
     enum class Visibility : unsigned char { Unknown, Explored, Visible };
-    void reset(){width=height=0;team=255;tiles.clear();memory.clear();observers.clear();}
+    void reset(){width=height=0;team=255;tiles.clear();memory.clear();observers.clear();previousObservers.clear();exploration.clear();current.clear();alpha.clear();++revision;}
     void update(const Battlefield::MapData& map,const std::vector<Battlefield::CombatUnit>& units,unsigned localTeam){
         using namespace Battlefield;
-        if(width!=map.width()||height!=map.height()||team!=localTeam){
+        const bool fresh=width!=map.width()||height!=map.height()||team!=localTeam;
+        if(fresh){
             width=map.width();height=map.height();team=localTeam;
             tiles.assign(static_cast<std::size_t>(width*height),Visibility::Unknown);
-            memory.resize(tiles.size());
+            memory.assign(tiles.size(),Cell{});
+            const auto n=static_cast<std::size_t>(fogWidth())*fogHeight();
+            exploration.assign(n,0);current.assign(n,0);alpha.assign(n,255);
         }
         for(auto& v:tiles)if(v==Visibility::Visible)v=Visibility::Explored;
+        previousObservers.swap(observers);
         observers.clear();
         for(const auto& unit:units){
-            if(!unit.alive()||!unit.present()||unit.team!=team||unit.unmanned)continue;
-            const auto p=unit.pos;observers.push_back(p);
-            const int x0=std::max(0,int(std::floor((p.x-detectionRange)/tile)));
-            const int y0=std::max(0,int(std::floor((p.y-detectionRange)/tile)));
-            const int x1=std::min(width-1,int(std::floor((p.x+detectionRange)/tile)));
-            const int y1=std::min(height-1,int(std::floor((p.y+detectionRange)/tile)));
+            if(!friendly(unit))continue;
+            const auto p=unit.pos;
+            const float range=sensorRange(unit.type);
+            observers.push_back({p,range});
+            const int x0=std::max(0,int(std::floor((p.x-range)/tile)));
+            const int y0=std::max(0,int(std::floor((p.y-range)/tile)));
+            const int x1=std::min(width-1,int(std::floor((p.x+range)/tile)));
+            const int y1=std::min(height-1,int(std::floor((p.y+range)/tile)));
             for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x){
                 // Reveal a tile if any part intersects a sensor circle.
                 const float dx=p.x-std::clamp(p.x,float(x*tile),float((x+1)*tile));
                 const float dy=p.y-std::clamp(p.y,float(y*tile),float((y+1)*tile));
-                if(dx*dx+dy*dy<=detectionRange*detectionRange){
+                if(dx*dx+dy*dy<=range*range){
                     tiles[y*width+x]=Visibility::Visible;
-                    memory[y*width+x]=map.at(x,y);
+                    const auto& live=map.at(x,y);
+                    // Terrain is immutable in a match. Refresh obstacle memory only at its
+                    // own visible position; otherwise retain the last observed object.
+                    auto& saved=memory[y*width+x];
+                    const Cell& anchor=saved.object!=Object::None?saved:live;
+                    const float ax=x*tile+anchor.offsetX-p.x, ay=y*tile+anchor.offsetY-p.y;
+                    saved.terrain=live.terrain;
+                    if(ax*ax+ay*ay<=range*range) saved=live;
                 }
             }
         }
+        // Static observers do not require a new GPU texture upload.
+        const bool moved=fresh||observers.size()!=previousObservers.size()||
+            !std::equal(observers.begin(),observers.end(),previousObservers.begin(),previousObservers.end(),
+                        [](const Observer& a,const Observer& b){return a.pos.x==b.pos.x&&a.pos.y==b.pos.y&&a.range==b.range;});
+        if(moved) refreshFog();
     }
     Visibility at(int x,int y) const {
         if(x<0||y<0||x>=width||y>=height)return Visibility::Unknown;
         return tiles[y*width+x];
     }
     const Battlefield::Cell& remembered(int x,int y) const { return memory.at(y*width+x); }
-    bool sees(AnnihilationProtocol::Vec pos,float range=detectionRange) const {
-        for(const auto& p:observers){
-            const float dx=p.x-pos.x,dy=p.y-pos.y;
+    bool sees(AnnihilationProtocol::Vec pos,float maxRange=structureRange) const {
+        for(const auto& observer:observers){
+            const float range=std::min(observer.range,maxRange);
+            const float dx=observer.pos.x-pos.x,dy=observer.pos.y-pos.y;
             if(dx*dx+dy*dy<=range*range)return true;
         }
         return false;
     }
     bool detects(const Battlefield::CombatUnit& unit) const {
         if(!unit.present()||!unit.alive())return false;
-        if(unit.team==team&&!unit.unmanned)return true;
-        const float range=unit.camouflaged&&unit.team!=team?Battlefield::stealthRevealRange:detectionRange;
-        return sees(unit.pos,range);
+        if(friendly(unit))return true;
+        return unit.camouflaged?sees(unit.pos,Battlefield::stealthRevealRange):sees(unit.pos);
     }
 private:
+    struct Observer { AnnihilationProtocol::Vec pos; float range; };
     int width=0,height=0;
     unsigned team=255;
     std::vector<Visibility> tiles;
     std::vector<Battlefield::Cell> memory;
-    std::vector<AnnihilationProtocol::Vec> observers;
+    std::vector<Observer> observers,previousObservers;
+    std::vector<std::uint8_t> exploration,current,alpha;
+    std::uint64_t revision=0;
+    void refreshFog(){
+        const int w=fogWidth(),h=fogHeight();
+        std::fill(current.begin(),current.end(),0);
+        for(const auto& observer:observers){
+            const auto p=observer.pos;
+            const float range=observer.range;
+            const int x0=std::max(0,int(std::floor((p.x-range)/fogSpacing)));
+            const int y0=std::max(0,int(std::floor((p.y-range)/fogSpacing)));
+            const int x1=std::min(w-1,int(std::floor((p.x+range)/fogSpacing)));
+            const int y1=std::min(h-1,int(std::floor((p.y+range)/fogSpacing)));
+            for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x){
+                const float dx=(x+.5f)*fogSpacing-p.x,dy=(y+.5f)*fogSpacing-p.y;
+                const float d2=dx*dx+dy*dy;
+                if(d2>=range*range)continue;
+                const auto strength=static_cast<std::uint8_t>(std::lround(255.f*visibilityStrength(std::sqrt(d2),range)));
+                auto& v=current[static_cast<std::size_t>(y)*w+x];v=std::max(v,strength);
+            }
+        }
+        for(std::size_t i=0;i<alpha.size();++i){
+            exploration[i]=std::max(exploration[i],current[i]);
+            // Unknown = opaque; remembered = 160 alpha; fully visible = transparent.
+            const unsigned remembered=255u-(95u*exploration[i]+127u)/255u;
+            alpha[i]=static_cast<std::uint8_t>((remembered*(255u-current[i])+127u)/255u);
+        }
+        ++revision;
+    }
 };
 }

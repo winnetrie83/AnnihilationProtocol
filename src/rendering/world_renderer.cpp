@@ -54,7 +54,7 @@ void drawMap(const Battlefield::MapData& map,const GameAssets& assets,bool grid,
 }
 // Vereiste 56: 56. meaningful usage of a GUI
 // Vereiste 58: 58. useful (non trivial) usage of an external library (not Qt)
-RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,Camera2D camera,Rectangle viewport,bool grid,Vehicles::TeamColor teamColor,const DebugOptions& debug,const ParticleSystem* particles,const UI::TacticalIntel* intel) {
+RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,Camera2D camera,Rectangle viewport,bool grid,Vehicles::TeamColor teamColor,const DebugOptions& debug,const ParticleSystem* particles,const UI::TacticalIntel* intel,const FogOverlay* fog) {
     using namespace Battlefield;
     (void)teamColor;
     BeginScissorMode(int(viewport.x),int(viewport.y),int(viewport.width),int(viewport.height));
@@ -73,8 +73,8 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
     auto seen=[&](Vec p){return !intel||intel->sees(p);};
     // Terrain already arrives in layer order; avoid per-tile heap allocations.
     for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x) {
-        if(!known(x,y))continue;
-        const auto& cell=cellAt(x,y);
+        // Terrain does not change during a match. The fine fog mask conceals it.
+        const auto& cell=world.at(x,y);
         sprite(assets.terrain[int(cell.terrain)],x*tile+tile/2.f,y*tile+tile/2.f,tile,tile);
     }
     for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x) {
@@ -99,7 +99,7 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
     for(const auto& unit:world.units()){
         if(!unit.present())continue;
         ++stats.total;if(!visible(unit.pos,160.f*unit.size))continue;
-        if(intel && !(unit.team==world.team()&&unit.alive()&&!unit.unmanned) && !seen(unit.pos))continue;
+        if(intel && !intel->friendly(unit) && !seen(unit.pos))continue;
         ++stats.visible;
         const bool enemyHidden=unit.alive()&&unit.camouflaged&&unit.team!=world.team()&&(!intel||!intel->detects(unit));
         if(!enemyHidden&&unit.alive())queue.add(Layer::Shadows,0,[&unit] {
@@ -143,12 +143,8 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
         constexpr int size=Physics::SpatialGrid::cellSize;
         for(int y=std::max(0,int(a.y/size));y<=std::min(world.mapData().height()*tile/size,int(b.y/size)+1);++y)for(int x=std::max(0,int(a.x/size));x<=std::min(world.mapData().width()*tile/size,int(b.x/size)+1);++x)DrawRectangleLines(x*size,y*size,size,size,Fade(GOLD,.65f));
     }
-    // Fog is drawn last in world space so oversized sprites, shadows and debug geometry cannot reveal unseen tiles.
-    if(intel)for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x){
-        const auto v=intel->at(x,y);
-        if(v!=Visibility::Visible)DrawRectangleRec({float(x*tile),float(y*tile),float(tile),float(tile)},
-            v==Visibility::Unknown?Color{8,12,15,255}:Color{8,12,15,160});
-    }
+    // Blend a single world-aligned, bilinearly filtered texture over every layer.
+    if(intel&&fog)fog->draw({0,0,float(world.mapData().width()*tile),float(world.mapData().height()*tile)});
     EndMode2D();
     EndScissorMode();
     return stats;

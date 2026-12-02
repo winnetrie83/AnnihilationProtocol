@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(AnnihilationProtocol VERSION 0.2.23.1 LANGUAGES C CXX)
+project(AnnihilationProtocol VERSION 0.2.25 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -76,6 +76,8 @@ add_executable(AnnihilationProtocol
     src/settings/game_settings.hpp
     src/settings/game_settings.cpp
     src/ui/tactical_intel.hpp
+    src/rendering/fog_overlay.hpp
+    src/ui/scroll_region.hpp
     src/ui/tactical_map.hpp
     src/ui/tactical_map.cpp
     src/ui/ui_skin.hpp

@@ -43,8 +43,9 @@ void Skin::label(const char* text,Rectangle r,int size,Color color,bool center) 
     }
     DrawText(text,int(r.x+(center?(r.width-MeasureText(text,size))/2:0)),int(r.y+(r.height-size)/2),size,color);
 }
-bool Skin::button(const char* text,Rectangle r,bool enabled) const {
-    const bool over=CheckCollisionPointRec(GetMousePosition(),r);
+bool Skin::button(const char* text,Rectangle r,bool enabled,const Rectangle* inputClip) const {
+    const bool over=CheckCollisionPointRec(GetMousePosition(),r)&&
+        (!inputClip||CheckCollisionPointRec(GetMousePosition(),*inputClip));
     const bool pressed=enabled&&over&&IsMouseButtonDown(MOUSE_BUTTON_LEFT);
     sliced(!enabled?disabled:over?hover:normal,r,!enabled?Color{105,115,113,255}:pressed?Color{180,200,180,255}:WHITE);
     label(text,{r.x+4,r.y+1,r.width-8,r.height-5},20,enabled?Color{21,34,32,255}:Color{45,53,52,255},true);

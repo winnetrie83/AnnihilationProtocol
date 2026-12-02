@@ -1,12 +1,13 @@
 #include "menus.hpp"
 #include <algorithm>
+#include <cmath>
 namespace UI {
 void centered(const char* text, int y, int size, Color color) {
     DrawText(text, (GetScreenWidth()-MeasureText(text,size))/2, y, size, color);
 }
 MenuAction mainMenu(const Skin& skin,int sw, int sh) {
     centered("ANNIHILATION PROTOCOL",42,42,RAYWHITE);
-    centered("TACTICAL ARMORED COMBAT  /  v0.2.23.1",100,18,LIGHTGRAY);
+    centered("TACTICAL ARMORED COMBAT  /  v0.2.25",100,18,LIGHTGRAY);
     float width=std::min(420.f,float(sw-40)), x=(sw-width)/2;
     float h=std::min(48.f,(sh-190)/7.f), y=145;
     skin.panel({x-20,y-16,width+40,6*(h+8)+24});
@@ -24,9 +25,10 @@ MenuAction mainMenu(const Skin& skin,int sw, int sh) {
 // Volume en pauzestatus worden via referentie rechtstreeks in de applicatie aangepast.
 bool settingsMenu(const Skin& skin,int sw,int sh,Settings::GameSettings& settings,SettingsPage& state) {
     using namespace Settings;
-    const float w=std::min(740.f,float(sw-32)),x=(sw-w)/2,y=16,h=sh-32.f;
+    const float w=std::min(640.f,float(sw-32)),h=std::min(440.f,float(sh-40));
+    const float x=std::floor((sw-w)/2),y=std::floor((sh-h)/2);
     skin.panel({x,y,w,h});
-    Skin::label("SETTINGS",{x+16,y+12,w-32,32},30,RAYWHITE,true);
+    Skin::label("SETTINGS",{x+16,y+10,w-32,28},27,RAYWHITE,true);
     // Drain queued keys each frame, including frames without a capture request.
     int captured=0;for(int key=GetKeyPressed();key;key=GetKeyPressed())if(GameSettings::validKey(key)&&!captured)captured=key;
     if(state.capture>=0){
@@ -35,46 +37,68 @@ bool settingsMenu(const Skin& skin,int sw,int sh,Settings::GameSettings& setting
     }
     const float tabW=(w-48)/3;
     const char* tabs[]={"Controls","Audio","Display"};
-    for(int i=0;i<3;++i)if(skin.button(tabs[i],{x+16+i*(tabW+8),y+53,tabW,30},state.capture<0&&state.tab!=i))state.tab=i;
+    for(int i=0;i<3;++i)if(skin.button(tabs[i],{x+16+i*(tabW+8),y+46,tabW,30},state.capture<0&&state.tab!=i)){
+        state.scroll[state.tab].dragging=false;state.tab=i;
+    }
+    // Header, tabs and footer stay fixed. Only the settings content scrolls.
+    const Rectangle body{x+16,y+90,w-50,h-146};
+    const Rectangle track{x+w-28,body.y,12,body.height};
+    const float content=state.tab==0?128.f+float(count)*28.f:state.tab==1?320.f:96.f;
+    auto& scroll=state.scroll[state.tab];
+    const auto mouse=GetMousePosition();
+    scroll.update(body,track,content,mouse,GetMouseWheelMove(),IsMouseButtonPressed(MOUSE_BUTTON_LEFT),IsMouseButtonDown(MOUSE_BUTTON_LEFT),state.capture<0);
+    const float base=body.y-scroll.offset, left=body.x+4, width=body.width-8;
+    const float layoutW=(width-16)/3;
+    const auto inBody=[&](float yy,float hh){return yy+hh>body.y&&yy<body.y+body.height;};
+    const auto button=[&](const char* label,Rectangle r,bool enabled=true){
+        return inBody(r.y,r.height)&&skin.button(label,r,enabled&&!scroll.dragging,&body);
+    };
+    const auto label=[&](const char* text,Rectangle r,int size,Color color=RAYWHITE){
+        if(inBody(r.y,r.height))Skin::label(text,r,size,color);
+    };
+    BeginScissorMode(int(body.x),int(body.y),int(body.width),int(body.height));
     if(state.tab==0){
-        Skin::label(TextFormat("Keyboard: %s",settings.layout==Layout::Auto?detectedLayout():settings.layout==Layout::Azerty?"AZERTY (manual)":"QWERTY (manual)"),{x+18,y+92,w-36,22},18);
+        label(TextFormat("Keyboard: %s",settings.layout==Layout::Auto?detectedLayout():settings.layout==Layout::Azerty?"AZERTY (manual)":"QWERTY (manual)"),{left,base+2,width,22},18);
         const char* layouts[]={"Auto","QWERTY","AZERTY"};
-        for(int i=0;i<3;++i)if(skin.button(layouts[i],{x+16+i*(tabW+8),y+118,tabW,30},state.capture<0&&int(settings.layout)!=i))settings.setLayout(Layout(i));
-        Skin::label(state.capture>=0?"Press a new key (Esc cancels)":"Select a binding. Duplicate keys swap actions. Layout changes reset bindings.",{x+18,y+151,w-36,20},14,GOLD);
-        const int rows=std::max(1,std::min(12,int((h-266)/27)));
-        const int pages=(int(count)+rows-1)/rows;
-        state.page=std::clamp(state.page,0,pages-1);
-        for(int row=0;row<rows;++row){
-            const int i=state.page*rows+row;if(i>=int(count))break;
-            const float yy=y+177+row*27;
-            Skin::label(bindings[i].name,{x+18,yy,w-200,25},17);
-            const auto label=settings.label(Action(i));
-            if(skin.button(state.capture==i?"Press key...":label.c_str(),{x+w-175,yy,157,24},state.capture<0))state.capture=i;
+        for(int i=0;i<3;++i)if(button(layouts[i],{left+i*(layoutW+8),base+28,layoutW,28},state.capture<0&&int(settings.layout)!=i))settings.setLayout(Layout(i));
+        label("Select a binding. Duplicate keys swap actions.",{left,base+62,width,19},14,GOLD);
+        label("Changing the layout resets keybinds.",{left,base+82,width,19},14,LIGHTGRAY);
+        label("ACTION / KEY",{left,base+104,width,20},14,LIGHTGRAY);
+        for(std::size_t i=0;i<count;++i){
+            const float yy=base+128+float(i)*28.f;
+            if(!inBody(yy,26))continue;
+            label(bindings[i].name,{left,yy,width-160,26},17);
+            const auto key=settings.label(Action(i));
+            if(button(state.capture==int(i)?"Press key...":key.c_str(),{left+width-148,yy,148,25},state.capture<0))state.capture=int(i);
         }
-        const float yy=y+h-82;
-        if(skin.button("Previous",{x+16,yy,100,29},state.capture<0&&state.page>0))--state.page;
-        Skin::label(TextFormat("%d / %d",state.page+1,pages),{x+120,yy,82,29},16,RAYWHITE,true);
-        if(skin.button("Next",{x+206,yy,85,29},state.capture<0&&state.page+1<pages))++state.page;
-        if(skin.button("Reset keybinds",{x+w-175,yy,157,29},state.capture<0))settings.resetKeys();
     }else if(state.tab==1){
         auto volume=[&](const char* title,float& value,float yy){
-            Skin::label(TextFormat("%s: %d%%",title,int(value*100+.5f)),{x+22,yy,w-44,24},20);
-            const Rectangle bar{x+84,yy+29,w-168,16};
-            skin.bar(bar,value);
-            if(CheckCollisionPointRec(GetMousePosition(),bar)&&IsMouseButtonDown(MOUSE_BUTTON_LEFT))value=std::clamp((GetMousePosition().x-bar.x)/bar.width,0.f,1.f);
-            if(skin.button("-",{x+20,yy+23,54,30}))value=std::max(0.f,value-.05f);
-            if(skin.button("+",{x+w-74,yy+23,54,30}))value=std::min(1.f,value+.05f);
+            label(TextFormat("%s: %d%%",title,int(value*100+.5f)),{left,yy,width,24},20);
+            const Rectangle bar{left+64,yy+29,width-128,16};
+            if(inBody(bar.y,bar.height))skin.bar(bar,value);
+            if(!scroll.dragging&&CheckCollisionPointRec(mouse,body)&&CheckCollisionPointRec(mouse,bar)&&IsMouseButtonDown(MOUSE_BUTTON_LEFT))value=std::clamp((mouse.x-bar.x)/bar.width,0.f,1.f);
+            if(button("-",{left,yy+23,54,30}))value=std::max(0.f,value-.05f);
+            if(button("+",{left+width-54,yy+23,54,30}))value=std::min(1.f,value+.05f);
         };
-        volume("Master volume",settings.master,y+100);
-        volume("Weapons",settings.weapons,y+181);
-        volume("Impacts and explosions",settings.effects,y+262);
-        if(skin.button(settings.muted?"Unmute audio":"Mute audio",{x+20,y+352,w-40,34}))settings.muted=!settings.muted;
-        Skin::label("Music is not implemented yet.",{x+20,y+394,w-40,22},15,LIGHTGRAY);
+        volume("Master volume",settings.master,base+4);
+        volume("Weapons",settings.weapons,base+78);
+        volume("Impacts and explosions",settings.effects,base+152);
+        if(button(settings.muted?"Unmute audio":"Mute audio",{left,base+230,width,34}))settings.muted=!settings.muted;
+        label("Music is not implemented yet.",{left,base+276,width,22},15,LIGHTGRAY);
     }else{
-        Skin::label("Display",{x+20,y+104,w-40,26},23);
-        if(skin.button("Toggle fullscreen (F11)",{x+20,y+146,w-40,42}))ToggleFullscreen();
+        label("Display",{left,base+4,width,26},23);
+        if(button("Toggle fullscreen (F11)",{left,base+38,width,38}))ToggleFullscreen();
     }
-    return skin.button("Save & back",{x+w/2-110,y+h-43,220,32},state.capture<0);
+    EndScissorMode();
+    if(ScrollRegion::maximum(content,body.height)>0){
+        skin.field(track);
+        const auto thumb=scroll.thumb(track,content);
+        DrawRectangleRec({thumb.x+2,thumb.y+1,thumb.width-4,thumb.height-2},scroll.dragging?GOLD:Color{110,155,144,255});
+    }
+    skin.divider({x+16,y+h-49,w-32,2});
+    if(state.tab==0&&skin.button("Reset keybinds",{x+16,y+h-40,142,30},state.capture<0))settings.resetKeys();
+    if(state.capture>=0)Skin::label("Press a key / Esc cancels",{x+166,y+h-40,w-360,30},14,GOLD,true);
+    return skin.button("Save & back",{x+w-176,y+h-40,160,30},state.capture<0);
 }
 PauseAction pauseMenu(const Skin& skin,int sw,int sh,bool playtest) {
     DrawRectangle(0,0,sw,sh,Fade(BLACK,.65f));
