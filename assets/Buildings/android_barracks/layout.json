@@ -1,0 +1,69 @@
+{
+  "canvas": [
+    627,
+    627
+  ],
+  "gate": {
+    "position": [
+      248,
+      424
+    ],
+    "size": [
+      130,
+      74
+    ],
+    "frames": 9,
+    "frame_ms": 85,
+    "closed": 0,
+    "open": 8,
+    "opening_width_px": 130
+  },
+  "fans": {
+    "frames": 12,
+    "frame_ms": 55,
+    "asset": "../shared/fan",
+    "rectangles_xyxy": [
+      [
+        142,
+        188,
+        190,
+        230
+      ],
+      [
+        434,
+        188,
+        483,
+        230
+      ],
+      [
+        134,
+        414,
+        182,
+        452
+      ],
+      [
+        442,
+        414,
+        490,
+        452
+      ]
+    ]
+  },
+  "smoke_emitters_xy": [
+    [
+      268,
+      120
+    ],
+    [
+      356,
+      120
+    ]
+  ],
+  "render_order": [
+    "base",
+    "gate",
+    "fans",
+    "radar",
+    "particles"
+  ]
+}
