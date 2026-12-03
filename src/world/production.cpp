@@ -58,7 +58,7 @@ void World::stepProduction(float dt){
         auto c=map.at(it->x,it->y);if(c.team!=it->team||!makes(c.object,it->type)||c.building.health<=0){it=orders.erase(it);continue;}
         auto idx=std::size_t(it->y*map.width()+it->x);
         if(busy[idx]||c.building.constructionRemaining>0||c.building.stage(c.object)>=2){++it;continue;}busy[idx]=true;
-        it->remaining=std::max(0.f,it->remaining-dt);
+        it->remaining=std::max(0.f,it->remaining-dt*efficiency(c.team));
         if(it->remaining>0||c.building.gate<.99f){++it;continue;}
         const auto p=center(c,it->x,it->y);const float angle=90.f*c.rotation+180.f;auto d=AnnihilationProtocol::forward(angle);
         CombatUnit u{it->type,p,c.team,angle,angle,0,1,unitSpec(it->type).health,true,isTank(it->type)};
@@ -67,75 +67,67 @@ void World::stepProduction(float dt){
         if(blockedUnit(u,u.pos,angle)||registry.all().size()>=2048){++it;continue;}
         addUnit(u);it=orders.erase(it);
     }
-    // Small provisional income from operational infrastructure, once per five seconds.
     incomeTime+=dt;if(incomeTime<5.f)return;incomeTime-=5.f;
     for(int y=0;y<map.height();++y)for(int x=0;x<map.width();++x){const auto& c=map.at(x,y);
-        if(!producer(c.object)||c.building.health<=0||c.building.constructionRemaining>0||c.building.stage(c.object)>=2)continue;
-        auto& stock=teamResources[c.team];stock.add(Economy::ResourceType::Credits,5);
-        stock.add(c.object==Object::VehiclePlant?Economy::ResourceType::Metal:Economy::ResourceType::Electronics,1);
-        if(c.object==Object::VehiclePlant)stock.add(Economy::ResourceType::Fuel,1);
+        if(c.object==Object::ResourceNode&&c.building.nodeOwner>=0){auto& stock=teamResources[c.building.nodeOwner];stock.add(Economy::ResourceType::Credits,10);stock.add(Economy::ResourceType::Metal,4);stock.add(Economy::ResourceType::Electronics,2);stock.add(Economy::ResourceType::Fuel,3);}
+        if(c.object==Object::CommandCenter&&c.building.health>0&&c.building.constructionRemaining<=0){auto& stock=teamResources[c.team];
+            const Economy::ResourceCost income{5,2,1,1};
+            for(std::size_t i=0;i<income.size();++i){auto& carry=incomeRemainder[c.team][i];carry+=income[i]*efficiency(c.team);int amount=int(carry);carry-=amount;stock.add(Economy::ResourceType(i),amount);}}
     }
+}
+float World::efficiency(unsigned team)const{return map.teamEfficiency(team);}
+bool World::siteInRange(PlayerId id,int index)const{
+    if(!players.contains(id)||index<0||index>=map.width()*map.height())return false;
+    const auto& p=players.at(id);const auto& u=active(p);const int x=index%map.width(),y=index/map.width();const auto& c=map.at(x,y);
+    if(p.vehicle||p.awaitingDeployment||!u.alive()||!c.buildSite||!isBuilding(c.object)||c.team!=p.team||c.building.health>0)return false;
+    auto pos=center(c,x,y),h=c.objectHalfExtents();return std::hypot(std::max(0.f,std::abs(u.pos.x-pos.x)-h.x),std::max(0.f,std::abs(u.pos.y-pos.y)-h.y))<=80.f;
+}
+int World::constructionSiteAt(PlayerId id,Vec point)const{
+    for(int y=0;y<map.height();++y)for(int x=0;x<map.width();++x){const auto& c=map.at(x,y);if(!c.buildSite)continue;
+        auto pos=center(c,x,y),h=c.objectHalfExtents();if(std::abs(point.x-pos.x)<=h.x&&std::abs(point.y-pos.y)<=h.y&&siteInRange(id,y*map.width()+x))return y*map.width()+x;
+    }return -1;
 }
 Economy::ResourceCost World::constructionCost(Object type){
     switch(type){
     case Object::VehiclePlant:return {160,50,15,0};
     case Object::AndroidBarracks:return {100,30,10,0};
     case Object::RadarStation:return {120,25,30,0};
+    case Object::CommandCenter:return {150,35,15,0};
+    case Object::PowerPlant:return {75,15,5,0};
+    case Object::Helipad:return {120,30,10,0};
+    case Object::RepairFacility:return {100,20,10,0};
+    case Object::Hospital:return {80,15,10,0};
     default:return {-1,0,0,0};
     }
 }
 const char* World::constructionError(PlayerId id,Object type,int x,int y,int rotation)const{
     if(!players.contains(id)||!isBuilding(type)||rotation<0||rotation>3)return "Invalid construction";
-    const auto& p=players.at(id);const auto& u=active(p);
-    if(p.vehicle||p.awaitingDeployment||!u.alive()||!isEngineer(u.type))return "Engineer on foot required";
     if(x<0||y<0||x>=map.width()||y>=map.height())return "Outside map";
-    Cell c;c.object=type;c.rotation=rotation;c.team=p.team;
-    const auto pos=center(c,x,y),h=c.objectHalfExtents();
-    const float gap=std::hypot(std::max(0.f,std::abs(u.pos.x-pos.x)-h.x),std::max(0.f,std::abs(u.pos.y-pos.y)-h.y));
-    if(gap>80.f)return "Build closer to the Engineer";
-    if(pos.x-h.x<0||pos.y-h.y<0||pos.x+h.x>=map.width()*tile||pos.y+h.y>=map.height()*tile)return "Building outside map";
-    if(map.at(x,y).occupied())return "Cell occupied";
-    // Reserve the entire rectangular footprint, including spawn points and other buildings.
-    for(int yy=std::max(0,y-objectSearchPadding);yy<std::min(map.height(),y+objectSearchPadding+1);++yy)
-        for(int xx=std::max(0,x-objectSearchPadding);xx<std::min(map.width(),x+objectSearchPadding+1);++xx){
-            const auto& other=map.at(xx,yy);if(!other.occupied()||(!other.spawn&&!other.solid&&!isBuilding(other.object)))continue;
-            const auto q=center(other,xx,yy),oh=other.spawn?Vec{32,32}:other.objectHalfExtents();
-            if(std::abs(pos.x-q.x)<h.x+oh.x&&std::abs(pos.y-q.y)<h.y+oh.y)return "Footprint obstructed";
-        }
-    if(unitBlocked(Physics::rectangle(pos,h)))return "Move units out of the footprint";
-    if(!canAfford(p.team,constructionCost(type)))return "Not enough construction resources";
+    const auto& c=map.at(x,y);
+    if(!siteInRange(id,y*map.width()+x)||c.object!=type||c.rotation!=rotation)return "Select a nearby friendly dedicated site";
+    if(unitBlocked(Physics::rectangle(center(c,x,y),c.objectHalfExtents())))return "Move units out of the footprint";
+    if(!canAfford(c.team,constructionCost(type)))return "Not enough construction resources";
     return nullptr;
 }
 const char* World::construct(PlayerId id,Object type,int x,int y,int rotation){
     if(const char* error=constructionError(id,type,x,y,rotation))return error;
-    auto c=map.at(x,y);const auto terrain=c.terrain;c=Cell{};c.terrain=terrain;c.object=type;c.rotation=rotation;c.team=players.at(id).team;
-    c.building.health=Building::maxHealth(type);c.building.constructionRemaining=Building::constructionSeconds;
+    auto c=map.at(x,y);c.building=Building{};c.building.health=1;c.building.constructionRemaining=Building::constructionSeconds;c.solid=true;
     if(!teamResources[c.team].spend(constructionCost(type)))return "Not enough construction resources";
-    map.setCell(x,y,c);const auto h=c.objectHalfExtents();collisionPadding=std::max(collisionPadding,int(std::ceil(std::max(h.x,h.y)/tile))+1);
-    return "Construction started";
+    map.setCell(x,y,c);return "Construction started";
 }
 void World::stepCapture(float dt){
-    // Infantry can take an intact hostile building by holding the perimeter uncontested.
+    // Only resource nodes change ownership. All living infantry can contest them.
     for(int y=0;y<map.height();++y)for(int x=0;x<map.width();++x){
-        auto c=map.at(x,y);if(!isBuilding(c.object)||c.building.health<=0||c.building.constructionRemaining>0)continue;
-        auto p=center(c,x,y),h=c.objectHalfExtents();int team=-1;bool contested=false;
-        auto close=[&](const CombatUnit& u){return std::hypot(std::max(0.f,std::abs(u.pos.x-p.x)-h.x),std::max(0.f,std::abs(u.pos.y-p.y)-h.y))<=45.f;};
-        for(PlayerId id=1;id<=Players::Roster::capacity;++id){
-            if(!players.contains(id))continue;
-            const auto& player=players.at(id);const auto& u=active(player);
-            if(player.vehicle||player.awaitingDeployment||!u.alive()||u.team==c.team||!close(u))continue;
+        auto c=map.at(x,y);if(c.object!=Object::ResourceNode)continue;
+        auto p=center(c,x,y);int team=-1;bool contested=false;
+        grid.visit(p,85.f,[&](EntityId id){const auto& u=registry.at(id);
+            if(!u.present()||!u.alive()||!isPlayableClass(u.type)||std::hypot(u.pos.x-p.x,u.pos.y-p.y)>85.f)return;
             if(team>=0&&team!=u.team)contested=true;
             team=u.team;
-        }
-        if(team>=0&&!contested)grid.visit(p,std::hypot(h.x,h.y)+60.f,[&](EntityId id){
-            const auto& u=registry.at(id);if(u.present()&&u.alive()&&!u.unmanned&&u.team!=team&&close(u))contested=true;
         });
-        if(team<0||contested){if(c.building.capture==0)continue;c.building.capture=0;c.building.capturingTeam=-1;}
-        else{
-            if(c.building.capturingTeam!=team){c.building.capture=0;c.building.capturingTeam=team;}
-            c.building.capture+=dt/8.f;
-            if(c.building.capture>=1.f){c.team=static_cast<std::uint8_t>(team);c.building.capture=0;c.building.capturingTeam=-1;c.building.gate=0;}
-        }
+        if(team<0||contested||team==c.building.nodeOwner){c.building.capture=0;c.building.capturingTeam=-1;}
+        else{if(c.building.capturingTeam!=team){c.building.capture=0;c.building.capturingTeam=team;}
+            c.building.capture+=dt/8.f;if(c.building.capture>=1.f){c.building.nodeOwner=team;c.building.capture=0;c.building.capturingTeam=-1;}}
         map.setCell(x,y,c);
     }
 }

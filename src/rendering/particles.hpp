@@ -80,6 +80,7 @@ public:
         for(int y=0;y<map.height();++y)for(int x=0;x<map.width();++x){
             const auto& c=map.at(x,y);if(!Battlefield::isBuilding(c.object)||c.building.health<=0||c.building.constructionRemaining>0)continue;
             int b=Battlefield::buildingIndex(c.object),stage=c.building.stage(c.object);
+            if(b>=3)continue;
             AnnihilationProtocol::Transform2D t{{float(x*Battlefield::tile+c.offsetX),float(y*Battlefield::tile+c.offsetY)},90.f*c.rotation,c.objectSize().x/627.f};
             for(const auto& p:points[b])add({t.point({p[0]-313.5f,313.5f-p[1]}),{5,-12},0,1.2f,stage?14.f:7.f,ParticleKind::Smoke,0,stage?0u:1u});
         }

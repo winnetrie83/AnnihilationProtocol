@@ -53,19 +53,21 @@ GameAssets::GameAssets() {
                 if (unitWeapons[u][i].id) SetTextureFilter(unitWeapons[u][i],TEXTURE_FILTER_POINT);
             }
         }
-        const char* buildingNames[]={"vehicle_plant","android_barracks","radar_station"};
+        const char* buildingNames[]={"vehicle_plant","android_barracks","radar_station","command_center","power_plant","helipad","repair_facility","hospital"};
         const char* states[]={"base.png","lightly_damaged.png","heavily_damaged.png","destroyed.png"};
         auto frameName=[](int i){return (i<10?std::string("0"):std::string())+std::to_string(i)+".png";};
-        for(int b=0;b<3;++b){
+        for(int b=0;b<8;++b){
             std::string root=std::string("Buildings/")+buildingNames[b]+"/";
             for(int t=0;t<14;++t){
                 std::string variant=t?std::to_string(t)+"/":"";
                 for(int s=0;s<4;++s){auto& texture=buildings[b].states[t][s];texture=loadAsset(root+variant+states[s]);SetTextureFilter(texture,TEXTURE_FILTER_BILINEAR);}
                 if(b==2)for(int f=0;f<8;++f){auto& texture=buildings[b].dish[t][f];texture=loadAsset(root+"dish/"+variant+frameName(f));SetTextureFilter(texture,TEXTURE_FILTER_BILINEAR);}
             }
-            for(int f=0;f<9;++f)buildings[b].gates[f]=loadAsset(root+"gate/"+frameName(f));
+            if(b<3)for(int f=0;f<9;++f)buildings[b].gates[f]=loadAsset(root+"gate/"+frameName(f));
             objects[int(Battlefield::Object::VehiclePlant)+b]=buildings[b].states[0][0];
         }
+        constructionPad=loadAsset("Buildings/construction_pad.png");
+        objects[int(Battlefield::Object::ResourceNode)]=loadAsset("Buildings/resource_node.png");
         for(int f=0;f<12;++f)fans[f]=loadAsset("Buildings/fan/"+frameName(f));
         // Decode original PNG alpha once on the CPU. No GPU readback or per-tick image decoding.
         std::unordered_map<unsigned,std::shared_ptr<const Physics::SpriteMask>> maskCache;
@@ -88,7 +90,7 @@ GameAssets::GameAssets() {
         };
         for(std::size_t i=1;i<std::size_t(Battlefield::Object::LightTank);++i)masks.objects[i]=makeMask(objects[i]);
         // A door animation never changes the collision footprint of a building.
-        for(int b=0;b<3;++b){
+        for(int b=0;b<8;++b){
             const auto id=int(Battlefield::Object::VehiclePlant)+b;
             masks.objects[id]=makeMask(objects[id]);
         }

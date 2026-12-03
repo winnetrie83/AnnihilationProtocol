@@ -32,6 +32,10 @@ public:
     const MapData& mapData() const{return map;}
     void loadMap(const MapData& newMap,int playerNumber=1);
     int playerCapacity() const{return map.playerCapacity();}
+    void loadMatch(const MapData& newMap,int playerNumber=1);
+    float efficiency(unsigned team) const;
+    int constructionSiteAt(PlayerId id,Vec point) const;
+    bool siteInRange(PlayerId id,int index) const;
     void loadTraining(); void resetBattlefield();
     bool blocked(Vec p,float r,EntityId ignore=0,EntityId ignore2=0) const;
     bool blockedUnit(const CombatUnit& unit,Vec p,float angle,EntityId ignore=0) const;
@@ -145,7 +149,9 @@ private:
     // Vereiste 45: 45. useful container class
     // De vector bewaart de wachtrijen in volgorde van bestelling en laat annuleren toe.
     std::vector<ProductionOrder> orders;
+    std::array<std::array<float,Economy::resourceCount>,14> incomeRemainder{};
     float incomeTime=0;
+    float serviceTime=0;
     bool outside(const Physics::Collider& shape) const;
     int blockingObject(Vec p,float r) const;
     int blockingObject(const Physics::Collider& shape) const;

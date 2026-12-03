@@ -48,7 +48,7 @@ inline constexpr std::array<AssetEntry, 40> terrainCatalog{{
     {"Sand T south", "tileSand_roadSplitS"},
     {"Sand T west", "tileSand_roadSplitW"},
 }};
-inline constexpr std::array<AssetEntry, 51> objectCatalog{{
+inline constexpr std::array<AssetEntry, 57> objectCatalog{{
     {"None", ""},
     {"Brown sandbag", "sandbagBrown", 64, 44},
     {"Green tree large", "treeGreen_large", 128, 128},
@@ -100,5 +100,11 @@ inline constexpr std::array<AssetEntry, 51> objectCatalog{{
     {"Vehicle Plant", "vehicle_plant", 534, 534},
     {"Android Barracks", "android_barracks", 440, 440},
     {"Radar Station", "radar_station", 480, 480},
+    {"Command Center", "", 440, 440},
+    {"Power Plant", "", 400, 400},
+    {"Helipad", "", 400, 400},
+    {"Repair Facility", "", 360, 360},
+    {"Hospital", "", 360, 360},
+    {"Resource Node", "", 112, 112},
 }};
 }

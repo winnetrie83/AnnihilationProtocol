@@ -19,7 +19,7 @@ void Editor::sizeControls() {
     x+=130;
     if (skin.button("Fit",{x,y,44,25},enabled)) { editorZoom=1; pan={}; }
     x+=52;
-    DrawText(TextFormat("Slots: %d/4",map.playerCapacity()),int(x),int(y+5),15,RAYWHITE);
+    DrawText(TextFormat("Slots: %d/8",map.playerCapacity()),int(x),int(y+5),15,RAYWHITE);
     x+=90;
     if (!map.hasSpawn(playtestPlayer)) {
         playtestPlayer=1;

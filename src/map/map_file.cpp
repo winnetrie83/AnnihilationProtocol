@@ -15,16 +15,15 @@ std::filesystem::path MapFile::path(const std::string& name) const {
 // Vereiste 47: 47. useful usage of (modern) file-I/O
 // Slaat de twee kaartlagen en spawnpunten op in een JSON-bestand voor later gebruik.
 void MapFile::save(const std::string& name, const MapData& map) const {
-    map.validate();
     const auto file = path(name);
     std::filesystem::create_directories(directory);
     std::ofstream out(file);
     if (!out) throw std::runtime_error("Cannot open map for writing");
-    out << "{\n  \"version\": 7,\n  \"width\": " << map.width() << ",\n  \"height\": " << map.height() << ",\n  \"cells\": [\n";
+    out << "{\n  \"version\": 8,\n  \"width\": " << map.width() << ",\n  \"height\": " << map.height() << ",\n  \"cells\": [\n";
     for (int y = 0; y < map.height(); ++y) {
         for (int x = 0; x < map.width(); ++x) {
             const Cell& cell = map.at(x,y);
-            out << "    [" << int(cell.terrain) << ',' << int(cell.object) << ',' << int(cell.spawn) << ',' << cell.rotation << ',' << int(cell.solid) << ',' << cell.offsetX << ',' << cell.offsetY << ',' << cell.sizePercent << ',' << int(cell.team) << ',' << int(cell.unmanned) << ']'  ;
+            out << "    [" << int(cell.terrain) << ',' << int(cell.object) << ',' << int(cell.spawn) << ',' << cell.rotation << ',' << int(cell.solid) << ',' << cell.offsetX << ',' << cell.offsetY << ',' << cell.sizePercent << ',' << int(cell.team) << ',' << int(cell.unmanned) << ',' << int(cell.buildSite) << ']'  ;
             if (x != map.width()-1 || y != map.height()-1) out << ',';
             out << '\n';
         }
@@ -71,7 +70,7 @@ MapData MapFile::load(const std::string& name) const {
     std::ifstream in(path(name));
     if (!in) throw std::runtime_error("Map file not found");
     expect(in,'{'); key(in,"version");
-    const int version = number(in,7);
+    const int version = number(in,8);
     if (version == 0) throw std::runtime_error("Unsupported map version");
     int width=defaultCols, height=defaultRows, legacyPlayer=0;
     if (version>=3) {
@@ -88,7 +87,7 @@ MapData MapFile::load(const std::string& name) const {
         expect(in,','); int spawn = number(in,version>=3 ? maxPlayers : 1);
         if (version<3 && spawn) {
             spawn=++legacyPlayer;
-            if (spawn>maxPlayers) throw std::runtime_error("Legacy map has more than four spawns");
+            if (spawn>maxPlayers) throw std::runtime_error("Legacy map has more than eight spawns");
         }
         int rotation = 0; bool solid = true;
         if (version >= 2) { expect(in,','); rotation = number(in,3); expect(in,','); solid = number(in,1) != 0; }
@@ -101,6 +100,8 @@ MapData MapFile::load(const std::string& name) const {
         }
         if (version>=5) { expect(in,','); cell.team=static_cast<std::uint8_t>(number(in,13)); }
         if (version>=6) { expect(in,','); cell.unmanned=number(in,1)!=0; }
+        if(version>=8){expect(in,','); cell.buildSite=number(in,1)!=0;}
+        if(cell.buildSite&&!isBuilding(cell.object))throw std::runtime_error("Invalid building site type");
         expect(in,']');
         cells.push_back(cell);
     }
@@ -108,7 +109,6 @@ MapData MapFile::load(const std::string& name) const {
     in >> std::ws;
     if (in.peek() != std::char_traits<char>::eof()) throw std::runtime_error("Extra map data");
     MapData map(width,height,cells);
-    map.validate();
     return map;
 }
 }

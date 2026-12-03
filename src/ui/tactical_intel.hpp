@@ -74,6 +74,7 @@ public:
             exploration.assign(n,0);current.assign(n,0);alpha.assign(n,255);
         }
         for(auto& v:tiles)if(v==Visibility::Visible)v=Visibility::Explored;
+        for(auto& c:memory)if(isBuilding(c.object)&&c.building.health==0)c.building.wreckAge=std::min(30.f,c.building.wreckAge+elapsed);
         previousObservers.swap(observers);
         observers.clear();
         auto reveal=[&](AnnihilationProtocol::Vec p,float range){
@@ -103,14 +104,14 @@ public:
         for(int y=0;y<height;++y)for(int x=0;x<width;++x){
             const auto& c=map.at(x,y);if(!isBuilding(c.object)||c.team!=team||c.building.health<=0||c.building.constructionRemaining>0)continue;
             auto size=c.objectSize();
-            const float range=c.object==Object::RadarStation&&c.building.stage(c.object)<2?600.f:std::hypot(size.x,size.y)*.5f+30.f;
+            const float range=c.object==Object::RadarStation&&c.building.stage(c.object)<2?600.f*map.teamEfficiency(team):std::hypot(size.x,size.y)*.5f+30.f;
             reveal({float(x*tile+c.offsetX),float(y*tile+c.offsetY)},range);
         }
         // A building can be seen at its edge while its anchor cell is still hidden.
         // Refresh only the object memory; the fine fog mask still hides unseen terrain.
         for(int y=0;y<height;++y)for(int x=0;x<width;++x){
             const auto& c=map.at(x,y);
-            if(!isBuilding(c.object))continue;
+            if(!isBuilding(c.object)&&c.object!=Object::ResourceNode)continue;
             const auto h=c.objectHalfExtents();
             const float cx=float(x*tile+c.offsetX),cy=float(y*tile+c.offsetY);
             if(seesFootprint({cx,cy},h))memory[y*width+x]=c;

@@ -1,3 +1,10 @@
+## 0.2.35 - Strategic bases and resource control
+- Replace free Engineer construction with fixed team-owned typed sites, contextual cursor and construction sidebar for infantry. Pay at start; no cancellation or refund on destruction. Construction is vulnerable, grows HP while preserving damage, activates only when finished, and can be rebuilt after destruction. Ruins hold for 25 seconds and fade for 5 seconds.
+- Add Command Center, Power Plant, Helipad, Repair Facility, Hospital and capturable Resource Nodes, new procedural modular sprites, damage states and team variants. Reuse fan animations and add helipad beacon effects; aircraft remain planned.
+- Scale production, radar, income and local repair/healing with Power Plant health. Replace factory income with Command Center base income and uncontested neutral resource-node capture. Remove building capture.
+- Expand roster and maps to eight spawn slots. Add map format v8, active editor team, two-team base template, draft save/load, match validation and validated local Match launch. Preserve older maps and debug playtests. LAN and victory rules remain pending.
+- Core C++17 checks and linked map/construction/capture/destruction/fog regression tests passed. All translation units checked with temporary raylib API declarations; native graphics/runtime not verified. Artwork and gameplay balance provisional.
+
 ## 0.2.34 - Wreck memory and fog testing
 - Retain observed destroyed units under explored fog and on tactical maps; never reveal unseen enemy deaths.
 - Tank wrecks hold for 25 simulation seconds, fade for 5 seconds, then disappear visually; stable entity IDs retained.

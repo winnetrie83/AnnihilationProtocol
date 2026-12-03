@@ -42,12 +42,12 @@ void drawTacticalMap(const Battlefield::World& world,const TacticalIntel& intel,
     // Draw obstacles after all terrain, so wide objects cannot be overwritten by the next tile.
     for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x){
         const auto& c=intel.fullReveal()?map.at(x,y):intel.remembered(x,y);
-        if(intel.at(x,y)==TacticalIntel::Visibility::Unknown&&!isBuilding(c.object))continue;
+        if(intel.at(x,y)==TacticalIntel::Visibility::Unknown&&!isBuilding(c.object)&&c.object!=Object::ResourceNode)continue;
         // Never leak live obstacle changes outside sensor range.
-        if(c.object!=Object::None&&!isCombatUnit(c.object)&&(c.blocks()||isBuilding(c.object))){
+        if(c.object!=Object::None&&!isCombatUnit(c.object)&&(c.blocks()||isBuilding(c.object)||c.object==Object::ResourceNode)){
             const auto center=p.point({float(x*tile+c.offsetX),float(y*tile+c.offsetY)});
             const auto half=c.objectHalfExtents();
-            DrawRectangleRec({center.x-half.x*p.scale,center.y-half.y*p.scale,2*half.x*p.scale,2*half.y*p.scale},isBuilding(c.object)?(c.building.health==0?DARKGRAY:c.team==world.team()?friendly:hostile):Color{42,59,39,255});
+            DrawRectangleRec({center.x-half.x*p.scale,center.y-half.y*p.scale,2*half.x*p.scale,2*half.y*p.scale},isBuilding(c.object)?(c.building.health==0?DARKGRAY:c.team==world.team()?friendly:hostile):c.object==Object::ResourceNode?(c.building.nodeOwner<0?GOLD:c.building.nodeOwner==world.team()?friendly:hostile):Color{42,59,39,255});
         }
     }
     // Wreck markers are part of remembered terrain, not live unit intelligence.

@@ -31,40 +31,22 @@ bool drawProductionMenu(Battlefield::World& world,const Skin& skin,const GameLay
     }else return false;
     return true;
 }
-bool drawConstructionMenu(Battlefield::World& world,const Rendering::GameAssets& assets,const Skin& skin,const GameLayout& layout,Camera2D camera,Battlefield::Object& buildType,int& buildRotation,std::string& notice,float& noticeTime){
-    const auto mouse=GetMousePosition();const bool inside=layout.contains(mouse);
+bool drawConstructionMenu(Battlefield::World& world,const Skin& skin,const GameLayout& layout,int site,std::string& notice,float& noticeTime){
     using namespace Battlefield;
-    const float w=std::min(355.f,layout.field.width-20),h=205.f;
-    Rectangle panel{layout.field.x+10,layout.field.y+10,w,h};
-    // Preview and click-to-place share exactly the same snapped position and validator.
-    if(inside&&!CheckCollisionPointRec(mouse,panel)){
-        const auto point=GetScreenToWorld2D(mouse,camera);
-        const int x=int(std::floor(point.x/tile)),y=int(std::floor(point.y/tile));
-        const char* error=world.constructionError(1,buildType,x,y,buildRotation);
-        Cell ghost;ghost.object=buildType;ghost.team=world.team();ghost.rotation=buildRotation;
-        const float px=x*tile+tile/2.f,py=y*tile+tile/2.f;
-        BeginScissorMode(int(layout.field.x),int(layout.field.y),int(layout.field.width),int(layout.field.height));
-        BeginMode2D(camera);
-        Rendering::drawObject(ghost,assets,px,py,Fade(error?RED:WHITE,.55f));
-        const auto half=ghost.objectHalfExtents();
-        DrawRectangleLinesEx({px-half.x,py-half.y,2*half.x,2*half.y},2,error?RED:LIME);
-        EndMode2D();
-        if(error)UI::Skin::label(error,{layout.field.x+10,layout.field.y+layout.field.height-25,layout.field.width-20,20},14,GOLD,true);
-        EndScissorMode();
-        if(IsMouseButtonPressed(MOUSE_BUTTON_LEFT)){notice=world.construct(1,buildType,x,y,buildRotation);noticeTime=2.5f;}
-    }
-    skin.panel(panel);
-    UI::Skin::label("ENGINEER - CONSTRUCTION",{panel.x+12,panel.y+8,w-90,26},17);
-    if(skin.button("Close",{panel.x+w-72,panel.y+8,60,25})){return false;}
-    float yy=panel.y+40;
-    for(Object type:{Object::VehiclePlant,Object::AndroidBarracks,Object::RadarStation}){
-        const auto cost=World::constructionCost(type);
-        const std::string label=std::string(type==buildType?"> ":"")+objectCatalog[int(type)].name+" | "+Economy::costLabel(cost);
-        if(skin.button(label.c_str(),{panel.x+12,yy,w-24,29}))buildType=type;
-        yy+=32;
-    }
-    if(skin.button(TextFormat("Rotate: %d degrees",buildRotation*90),{panel.x+12,yy,w-24,27}))buildRotation=(buildRotation+1)%4;
-    UI::Skin::label("Click free ground | Build time 12 s",{panel.x+12,yy+31,w-24,19},13);
+    if(!world.siteInRange(1,site))return false;
+    const int x=site%world.mapData().width(),y=site/world.mapData().width();
+    const auto& c=world.at(x,y);const auto cost=World::constructionCost(c.object);
+    const auto panel=layout.side;skin.panel(panel);
+    const float w=panel.width-24, left=panel.x+12, top=panel.y+10;
+    Skin::label("CONSTRUCTION SITE",{left,top,w,24},17);
+    Skin::label(objectCatalog[int(c.object)].name,{left,top+32,w,24},16);
+    const char* names[]={"Credits","Metal","Electronics","Fuel"};
+    for(int i=0;i<4;++i)Skin::label(TextFormat("%s: %d",names[i],cost[i]),{left,top+66+i*25,w,22},15);
+    Skin::label("Build time: 12 s",{left,top+174,w,25},15);
+    const char* error=world.constructionError(1,c.object,x,y,c.rotation);
+    if(skin.button("Construct",{left,top+207,w,32},!error)){notice=world.construct(1,c.object,x,y,c.rotation);noticeTime=2.5f;return false;}
+    if(error)Skin::label(error,{left,top+243,w,24},12,GOLD);
+    if(skin.button("Close",{left,top+275,w,30}))return false;
     return true;
 }
 }

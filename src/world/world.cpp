@@ -28,8 +28,10 @@ void World::loadMap(const MapData& newMap,int playerNumber){
     newMap.spawnPosition(playerNumber); // Validate before changing the current match.
     localSpawnSlot=playerNumber;originalMap=newMap;
     auto old=players.contains(1)?players.at(1):Players::PlayerState{};
+    old.team=newMap.spawnTeam(playerNumber);
     players.clear();players.add(old);resetBattlefield();
 }
+void World::loadMatch(const MapData& newMap,int playerNumber){newMap.validateMatch();loadMap(newMap,playerNumber);setPlayerTeam(newMap.spawnTeam(playerNumber));}
 void World::loadTraining(){loadMap(MapData::training());}
 unsigned World::playerCount() const {
     unsigned n=0;for(PlayerId id=1;id<=Players::Roster::capacity;++id)if(players.contains(id))++n;
@@ -65,7 +67,7 @@ void World::resetBattlefield(){
     grid.reset(map.width()*tile,map.height()*tile);
     for(auto& stock:teamResources)stock.reset();
     pickups.clear();
-    beams.clear();orders.clear();incomeTime=0;
+    beams.clear();orders.clear();incomeTime=0;incomeRemainder={};serviceTime=0;
     shots.clear();
     activeImpacts.clear();
     minesPlaced.clear();
@@ -77,7 +79,7 @@ void World::resetBattlefield(){
     collisionPadding=2;
     for(int y=0;y<map.height();++y)for(int x=0;x<map.width();++x){
         auto c=map.at(x,y); if(isBuilding(c.object)){
-            c.building.health=Building::maxHealth(c.object);map.setCell(x,y,c);
+            c.building.health=c.buildSite&&!c.solid?0:Building::maxHealth(c.object); c.building.wreckAge=30.f; map.setCell(x,y,c);
             auto h=c.objectHalfExtents();collisionPadding=std::max(collisionPadding,int(std::ceil(std::max(h.x,h.y)/tile))+1);
         }
     }
@@ -103,6 +105,7 @@ Physics::Collider World::objectCollider(const Cell& c,int x,int y) const {
         CombatUnit unit{c.object,pos,c.team,90.f*c.rotation,90.f*c.rotation,0,c.sizePercent/100.f};
         return collider(unit);
     }
+    if(isBuilding(c.object)&&c.building.constructionRemaining>0)return Physics::rectangle(pos,c.objectHalfExtents());
     if(spriteMasks){
         const auto& mask=spriteMasks->objects.at(int(c.object));
         if(mask){auto size=c.objectSize();return Physics::spriteCollider(*mask,pos,{size.x/mask->width,size.y/mask->height},90.f*c.rotation);}

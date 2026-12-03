@@ -1,6 +1,8 @@
 #include "map_data.hpp"
 #include <stdexcept>
 #include <algorithm>
+#include <string>
+#include <cmath>
 
 namespace Battlefield {
 namespace {
@@ -88,6 +90,54 @@ void MapData::validate() const {
     }
     if (!playerCapacity()) throw std::runtime_error("Place at least one spawn point");
 }
+float MapData::teamEfficiency(unsigned team) const {
+    // A missing plant on a legacy test map does not slow existing production.
+    float best=0.5f; bool exists=false;
+    for(const auto& c:cells)if(c.object==Object::PowerPlant&&c.team==team){exists=true;
+        if((c.building.health>0||(c.building.health<0&&c.solid))&&c.building.constructionRemaining<=0)best=std::max(best,0.5f+0.5f*(c.building.health<0?Building::maxHealth(c.object):c.building.health)/Building::maxHealth(c.object));}
+    return exists?best:1.f;
+}
+std::uint8_t MapData::spawnTeam(int player) const {
+    for(const auto& c:cells)if(c.spawn==player)return c.team;
+    throw std::runtime_error("Missing spawn");
+}
+void MapData::validateMatch() const {
+    validate();
+    if(playerCapacity()<2)throw std::runtime_error("Match requires 2-8 player slots");
+    bool teams[14]{}; int count=0;
+    bool sites[14][8]{};
+    for(const auto& c:cells){
+        if(c.spawn&&!teams[c.team]){teams[c.team]=true;++count;}
+        if(isBuilding(c.object)&&c.buildSite)sites[c.team][buildingIndex(c.object)]=true;
+    }
+    if(count<2)throw std::runtime_error("Match requires at least two spawn teams");
+    for(int t=0;t<14;++t)if(teams[t])for(int b=0;b<8;++b)if(!sites[t][b])
+        throw std::runtime_error(std::string("Missing site: ")+objectCatalog[int(Object::VehiclePlant)+b].name+" (team "+std::to_string(t)+")");
+    // Dedicated footprints must not overlap any other reserved site or blocking prop.
+    for(int y=0;y<rows;++y)for(int x=0;x<columns;++x){const auto& c=at(x,y);if(!isBuilding(c.object))continue;
+        auto h=c.objectHalfExtents();
+        for(int yy=std::max(0,y-objectSearchPadding);yy<std::min(rows,y+objectSearchPadding+1);++yy)
+            for(int xx=std::max(0,x-objectSearchPadding);xx<std::min(columns,x+objectSearchPadding+1);++xx){
+                if(x==xx&&y==yy)continue;
+                const auto& o=at(xx,yy);if(!o.blocks()&&!isBuilding(o.object)&&o.object!=Object::ResourceNode&&!o.spawn)continue;
+                auto oh=o.spawn?AnnihilationProtocol::Vec{32,32}:o.objectHalfExtents();
+                if(std::abs(x*tile+c.offsetX-xx*tile-o.offsetX)<h.x+oh.x&&std::abs(y*tile+c.offsetY-yy*tile-o.offsetY)<h.y+oh.y)throw std::runtime_error("Overlapping building footprint");
+            }
+    }
+}
+MapData MapData::baseScenario(){
+    MapData result(48,32);
+    for(int t=0;t<2;++t){
+        for(int b=0;b<8;++b){Cell c;c.object=Object(int(Object::VehiclePlant)+b);c.team=t;c.buildSite=true;c.solid=false;
+            // Start with a command center and empty remaining construction sites.
+            if(c.object==Object::CommandCenter)c.solid=true;
+            result.setCell(4+t*26+(b%4)*5,5+(b/4)*6,c);
+        }
+        for(int n=0;n<4;++n){Cell c;c.spawn=1+t*4+n;c.team=t;result.setCell(4+t*26+n*5,17,c);}
+    }
+    for(int i=0;i<4;++i){Cell c;c.object=Object::ResourceNode;c.solid=false;result.setCell(23,5+i*6,c);}
+    return result;
+}
 AnnihilationProtocol::Vec MapData::spawnPosition(int player) const {
     validate();
     if (player<1 || player>maxPlayers) throw std::runtime_error("Invalid player number");
@@ -129,7 +179,7 @@ MapData MapData::training() {
         map.setCell(x,y,parked);
     }
     Cell spawn = map.at(12,10);
-    spawn.spawn = 1;
+    spawn.spawn = 1; spawn.team=0;
     map.setCell(12,10,spawn);
     return map;
 }

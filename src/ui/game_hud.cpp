@@ -76,7 +76,8 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
     Skin::label("Ally",{sx,legendY,sw/3,15},12,{100,190,255,255},true);
     Skin::label("Enemy",{sx+sw/3,legendY,sw/3,15},12,{255,105,95,255},true);
     Skin::label("Empty",{sx+2*sw/3,legendY,sw/3,15},12,{245,211,122,255},true);
-    const float infoY=sy+mapH+46;
+    const float infoY=sy+mapH+64;
+    Skin::label(TextFormat("Base efficiency: %.0f%%",world.efficiency(world.team())*100.f),{sx,legendY+17,sw,16},13,accent);
     const float available=zy-10-infoY;
     // Wide unit portrait on larger sidebars, small portrait next to name on compact windows.
     const float imageH=available>=260?72.f:42.f;
@@ -117,13 +118,13 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
         else if(canLayMine(type)){
             row(TextFormat("%s: mines (%d left)",key(A::Mine).c_str(),world.mineCount()));
             row((key(A::MainTurret)+" Pistol | "+key(A::SecondaryTurret)+" Repair").c_str(),13,muted);
-            row((key(A::Construction)+": construction").c_str(),13,muted);
+            row("Click a friendly build site",13,muted);
         }else if(isStealth(type)){
             row(world.infantry().camouflaged?"Camouflage active":"Stand still for 3 seconds",14,world.infantry().camouflaged?accent:muted);
             row("Silenced weapon",14,muted);
         }else if(canDriveVehicles(type))row((key(A::Interact)+": drive friendly vehicles").c_str());
         else row("Anti-vehicle fire support");
-        row("Class selected at deployment",13,muted);
+        row("Click a friendly build site",13,muted);
     }
     skin.divider({sx,zy-6,sw,3});
     Skin::label(TextFormat("VIEW ZOOM  %d%%",int(zoom*100+.5f)),{sx,zy,sw,19},14,accent);

@@ -4,10 +4,10 @@
 #include <optional>
 #include <stdexcept>
 namespace Players {
-// Fixed four-player roster. The simulation owns player state; the UI or future host supplies input.
+// Fixed eight-player roster. The simulation owns player state; the UI or future host supplies input.
 class Roster {
 public:
-    static constexpr unsigned capacity=4;
+    static constexpr unsigned capacity=8;
     bool contains(Entities::PlayerId id) const { return id>=1 && id<=capacity && slots[id-1].has_value(); }
     bool add(PlayerState player) {
         if(player.id<1 || player.id>capacity || contains(player.id)) return false;

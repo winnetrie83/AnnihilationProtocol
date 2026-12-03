@@ -14,7 +14,7 @@ void Editor::reset() {
     cancelTool();
     editorZoom=1; pan={}; playtestPlayer=1;
     dirty = true;
-    message = "New map: place a spawn point before saving or playing.";
+    message = "New draft: add team spawns and dedicated sites.";
 }
 void Editor::readName(Rectangle field) {
     if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
@@ -49,6 +49,8 @@ Action Editor::draw(const Rendering::GameAssets& assets, World& world) {
     if(skin.button(showUnits?"Units: on":"Units: off",{left+120,82,100,30},layerEnabled)){showUnits=!showUnits;cancelTool();}
     if(skin.button(showSpawns?"Spawns: on":"Spawns: off",{left+228,82,112,30},layerEnabled)){showSpawns=!showSpawns;cancelTool();}
     if(skin.button(TextFormat("Brush %dx%d",brushSize,brushSize),{left+348,82,112,30},layerEnabled))brushSize=brushSize==5?1:brushSize+2;
+    if(skin.button(TextFormat("Team: %s",Vehicles::teamColorNames[activeTeam]),{left+468,82,140,30},layerEnabled)){activeTeam=(activeTeam+1)%14;brush.team=activeTeam;}
+    if(skin.button("Base template",{12,float(sh-82),176,27},layerEnabled)){remember();map=MapData::baseScenario();cancelTool();dirty=true;editorZoom=1;pan={};message="Two-team base template generated";}
     if (skin.button(confirmNew ? "Confirm new" : "New map",{12,float(sh-118),176,30},!contextOpen)) {
         if (!dirty || confirmNew) { reset(); confirmNew = false; }
         else { confirmNew = true; message = "Click Confirm new to discard unsaved changes."; }
@@ -87,12 +89,14 @@ Action Editor::draw(const Rendering::GameAssets& assets, World& world) {
             confirmNew = confirmSave = false;
         }
         if (skin.button("Browse",{x+232,field.y,90,28},!contextOpen)) openBrowser();
+        if (skin.button("Match",{left+614,82,85,30},!contextOpen)) {world.loadMatch(map,playtestPlayer);return Action::Match;}
         if (skin.button("Playtest",{x+328,field.y,90,28},!contextOpen)) {
-            world.loadMap(map,playtestPlayer);
+            world.loadMap(map,playtestPlayer); world.setPlayerTeam(map.spawnTeam(playtestPlayer));
             message = "Editor map preserved during playtest.";
             return Action::Play;
         }
     } catch (const std::exception& e) { message = e.what(); confirmSave = confirmLoad = false; }
+    try{map.validateMatch();DrawText("MATCH VALID",int(left),sh-22,14,GREEN);}catch(const std::exception& e){DrawText(TextFormat("DRAFT: %s",e.what()),int(left),sh-22,14,GOLD);}
     DrawText(message.c_str(),int(left),sh-42,15,LIGHTGRAY);
     if (dirty) DrawText("Unsaved changes",12,sh-82,16,GOLD);
     contextMenu();

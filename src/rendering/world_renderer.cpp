@@ -5,6 +5,10 @@
 #include "render_queue.hpp"
 #include "animation.hpp"
 namespace Rendering {
+static Color teamTint(unsigned team){
+    const Color colors[]={BLUE,RED,GREEN,DARKBLUE,BEIGE,ORANGE,YELLOW,PURPLE,SKYBLUE,PINK,RAYWHITE,LIME,BROWN,DARKGRAY};
+    return colors[team%14];
+}
 static void sprite(Texture2D t,float x,float y,float w,float h,float angle=0,Color tint=WHITE) {
     DrawTexturePro(t,{0,0,float(t.width),float(t.height)},{x,y,w,h},{w*.5f,h*.5f},angle,tint);
 }
@@ -13,6 +17,11 @@ void drawObject(const Battlefield::Cell& cell,const GameAssets& assets,float x,f
     if (Battlefield::isCombatUnit(cell.object)) {
         Battlefield::CombatUnit unit{cell.object,{x,y},cell.team,90.f*cell.rotation,90.f*cell.rotation,0,cell.sizePercent/100.f,Battlefield::unitSpec(cell.object).health,cell.solid,cell.unmanned};
         drawCombatUnit(unit,assets,tint); return;
+    }
+    if(cell.object==Battlefield::Object::ResourceNode){
+        const auto size=cell.objectSize();sprite(assets.objects[int(cell.object)],x,y,size.x,size.y,90.f*cell.rotation,tint);
+        if(cell.building.nodeOwner>=0){const auto color=teamTint(cell.building.nodeOwner);DrawCircleLines(int(x),int(y),size.x*.48f,color);}
+        return;
     }
     if(Battlefield::isBuilding(cell.object)){
         const int b=Battlefield::buildingIndex(cell.object), stage=cell.building.stage(cell.object);
@@ -23,11 +32,35 @@ void drawObject(const Battlefield::Cell& cell,const GameAssets& assets,float x,f
             auto center=transform.point({left+w*.5f-313.5f,313.5f-top-h*.5f});
             sprite(t,center.x,center.y,w*scale,h*scale,angle,tint);
         };
-        if(cell.building.constructionRemaining>0){
-            tint=Fade(tint,.60f);layer(a.states[cell.team][stage],0,0,627,627);return;
-        }
+        const bool site=cell.buildSite && (!cell.solid || cell.building.health==0 || cell.building.constructionRemaining>0);
+        if(site){
+            layer(assets.constructionPad,0,0,627,627);
+            const float r=size.x*.43f;
+            DrawRectangleLinesEx({x-r,y-r,2*r,2*r},3,Fade(teamTint(cell.team),tint.a/255.f));
+            const char* name=Battlefield::objectCatalog[int(cell.object)].name;
+            int fs=std::max(9,std::min(16,int(size.x/12)));
+            DrawText(name,int(x-MeasureText(name,fs)*.5f),int(y-8),fs,Fade(WHITE,tint.a/255.f));
+            if(cell.building.constructionRemaining>0){
+                float progress=1.f-cell.building.constructionRemaining/Battlefield::Building::constructionSeconds;
+                float r=size.x*.35f;
+                DrawRectangleLinesEx({x-r,y-r,2*r,2*r},3,GOLD);
+                DrawRectangleRec({x-r,y+r-2,2*r*progress,4},GOLD);
+                DrawLineEx({x-r,y-r},{x+r,y+r},2,GRAY);
+                DrawLineEx({x+r,y-r},{x-r,y+r},2,GRAY);
+                return;
+            }
+            if(cell.building.health!=0||cell.building.wreckAge>=30.f)return;
+            tint=Fade(tint,std::clamp((30.f-cell.building.wreckAge)/5.f,0.f,1.f));
+            if(cell.building.ruinedConstruction){for(int i=0;i<12;++i){auto pt=transform.point({float((i*83)%370-185),float((i*127)%370-185)});DrawRectangleRec({pt.x-4*scale,pt.y-4*scale,18*scale,12*scale},Fade(DARKGRAY,tint.a/255.f));}return;}
+        }else if(stage==3){if(cell.building.wreckAge>=30.f)return;tint=Fade(tint,std::clamp((30.f-cell.building.wreckAge)/5.f,0.f,1.f));}
         layer(a.states[cell.team][stage],0,0,627,627);
-        if(stage>=2)return; // damaged sockets and rubble must not be hidden by intact machinery
+        if(stage>=2)return;
+        if(b>=3){
+            const int f=int(std::fmod(GetTime()/0.055,12.0));
+            if(b!=5){layer(assets.fans[f],106,106,82,82);layer(assets.fans[(f+6)%12],439,106,82,82);}
+            else {float pulse=.5f+.5f*std::sin(float(GetTime())*5.f);for(int i=0;i<4;++i){auto pt=transform.point({(i%2?1.f:-1.f)*235.f,(i/2?1.f:-1.f)*235.f});DrawCircleV({pt.x,pt.y},4*scale,Fade(GOLD,.3f+.7f*pulse));}}
+            return;
+        } // damaged sockets and rubble must not be hidden by intact machinery
         const int gx[]={238,248,243},gy[]={425,424,425},gw[]={149,130,139},gh[]={121,74,121};
         const int fanRects[3][4][4]={{{130,164,52,54},{444,164,50,54},{111,436,55,50},{458,436,56,50}},{{142,188,48,42},{434,188,49,42},{134,414,48,38},{442,414,48,38}},{{116,238,50,50},{458,238,50,50},{113,438,52,44},{458,438,52,44}}};
         layer(a.gates[std::clamp(int(cell.building.gate*8+.5f),0,8)],gx[b],gy[b],gw[b],gh[b]);
@@ -67,7 +100,7 @@ void drawMap(const Battlefield::MapData& map,const GameAssets& assets,bool grid,
             float px=x*tile+tile/2.f, py=y*tile+tile/2.f;
             if(isCombatUnit(cell.object)?showUnits:showObjects)drawObject(cell,assets,x*tile+cell.offsetX,y*tile+cell.offsetY);
             if (showSpawns && cell.spawn) {
-                DrawCircleLines(int(px),int(py),20,GREEN);
+                DrawCircleLines(int(px),int(py),20,teamTint(cell.team));
                 DrawText(TextFormat("%d",int(cell.spawn)),int(px)-7,int(py)-10,20,WHITE);
             }
             if (grid) DrawRectangleLines(x*tile,y*tile,tile,tile,Fade(BLACK,.3f));
@@ -101,7 +134,7 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
     }
     for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x) {
         const auto& c=cellAt(x,y);
-        if(!known(x,y)&&!isBuilding(c.object))continue;
+        if(!known(x,y)&&!isBuilding(c.object)&&c.object!=Object::ResourceNode)continue;
         if(c.object==Object::None)continue;
         Vec pos{float(x*tile+c.offsetX),float(y*tile+c.offsetY)};
         auto h=c.objectHalfExtents();
@@ -208,12 +241,12 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
         }
     }
     for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x){
-        const auto& c=world.at(x,y);if(!isBuilding(c.object)||(c.building.capture<=0&&c.building.constructionRemaining<=0))continue;
+        const auto& c=world.at(x,y);if((!isBuilding(c.object)&&c.object!=Object::ResourceNode)||(c.building.capture<=0&&c.building.constructionRemaining<=0))continue;
         const auto half=c.objectHalfExtents();
         if(intel&&!intel->seesFootprint({float(x*tile+c.offsetX),float(y*tile+c.offsetY)},half))continue;
         const auto h=c.objectHalfExtents();const float px=x*tile+c.offsetX,py=y*tile+c.offsetY-h.y-12;
         const bool construction=c.building.constructionRemaining>0;
-        const float progress=construction?1.f-c.building.constructionRemaining/Building::constructionSeconds:c.building.capture;
+        const float progress=construction?float(c.building.health)/Building::maxHealth(c.object):c.building.capture;
         queue.add(Layer::Effects,4,[px,py,progress,construction]{
             DrawRectangleRec({px-35,py,70,7},BLACK);DrawRectangleRec({px-34,py+1,68*std::clamp(progress,0.f,1.f),5},construction?SKYBLUE:GOLD);
         });

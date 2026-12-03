@@ -62,8 +62,7 @@ int GameApplication::run() {
     UI::FieldPointer fieldPointer;
     Resources::SpatialAudio audio(assets.root());
     bool cursorHidden=false, productionMenu=false, constructionMenu=false;
-    Battlefield::Object buildType=Battlefield::Object::VehiclePlant;
-    int buildRotation=0;
+    int selectedSite=-1, hoveredSite=-1;
     while (!WindowShouldClose() && !exit) {
         audio.updateSettings(settings);
         float dt=std::min(GetFrameTime(),.1f);
@@ -72,9 +71,10 @@ int GameApplication::run() {
         const auto layout=UI::GameLayout::forWindow(sw,sh);
         const auto mouse=GetMousePosition();
         const bool inside=layout.contains(mouse);
+        hoveredSite=-1;
         if(screen!=Screen::Game||paused||tactical||scoreboard||world.needsDeployment(1)) {fieldPointer.reset();lastSimInside=false;}
         if(productionMenu&&(screen!=Screen::Game||paused||tactical||scoreboard||world.needsDeployment(1)||world.nearbyProducer(1)<0)){productionMenu=false;fieldPointer.reset();}
-        if(constructionMenu&&(screen!=Screen::Game||paused||tactical||scoreboard||world.needsDeployment(1)||world.inTank()||world.playerHealth()<=0||!Battlefield::isEngineer(world.controlled().type))){constructionMenu=false;fieldPointer.reset();}
+        if(constructionMenu&&(screen!=Screen::Game||paused||tactical||scoreboard||world.needsDeployment(1)||world.inTank()||world.playerHealth()<=0||!world.siteInRange(1,selectedSite))){constructionMenu=false;fieldPointer.reset();}
         bool mapTransition=false;
         if(screen==Screen::Game&&!paused&&!scoreboard&&!world.needsDeployment(1)&&settings.pressed(KeyAction::Map)){
             tactical=!tactical;tacticalView.dragging=false;mapTransition=true;fieldPointer.reset();lastSimInside=false;
@@ -100,7 +100,7 @@ int GameApplication::run() {
             if (settings.pressed(KeyAction::IDs)) debug.ids=!debug.ids;
             if (settings.pressed(KeyAction::Sectors)) debug.sectors=!debug.sectors;
             noticeTime=std::max(0.f,noticeTime-dt);
-            if (!paused && !tactical && !scoreboard && !mapTransition && !world.inTank() && world.playerHealth()>0 && settings.pressed(KeyAction::Team)) {
+            if ((training||playtest) && !paused && !tactical && !scoreboard && !mapTransition && !world.inTank() && world.playerHealth()>0 && settings.pressed(KeyAction::Team)) {
                 world.setPlayerTeam(static_cast<std::uint8_t>(Vehicles::nextTeamColor(teamColor)));
                 teamColor=static_cast<Vehicles::TeamColor>(world.team());
             }
@@ -111,8 +111,10 @@ int GameApplication::run() {
             camera.offset=layout.cameraCenter(); camera.zoom=zoom;
             if (!paused && !tactical && !scoreboard && !mapTransition && !world.needsDeployment(1)) {
                 if(settings.pressed(KeyAction::Production)&&world.nearbyProducer(1)>=0){productionMenu=!productionMenu;constructionMenu=false;fieldPointer.reset();}
-                if(settings.pressed(KeyAction::Construction)&&!world.inTank()&&world.playerHealth()>0&&Battlefield::isEngineer(world.controlled().type)){
-                    constructionMenu=!constructionMenu;productionMenu=false;fieldPointer.reset();
+                hoveredSite=-1;
+                if(inside&&!productionMenu){auto point=GetScreenToWorld2D(mouse,camera);hoveredSite=world.constructionSiteAt(1,{point.x,point.y});}
+                if(hoveredSite>=0&&(IsMouseButtonPressed(MOUSE_BUTTON_LEFT)||settings.pressed(KeyAction::Construction))){
+                    selectedSite=hoveredSite;constructionMenu=true;productionMenu=false;fieldPointer.reset();
                 }
                 if (!productionMenu && !constructionMenu && settings.pressed(KeyAction::Interact)) {
                     notice=world.command(world.localPlayer().id,Battlefield::Action::Interact); noticeTime=2.5f;
@@ -194,17 +196,17 @@ int GameApplication::run() {
             const auto renderStats=Rendering::drawWorld(world,assets,camera,layout.field,grid,teamColor,debug,&particles,&intel,&fog);
             renderMs=float((GetTime()-start)*1000.0);
             const auto hud=UI::drawGameHud(world,assets,skin,layout,playtest,noticeTime>0?notice.c_str():"",zoom,paused,intel,camera,settings,&fog);
-            if(hud.tactical){tacticalView.dragging=false;tactical=true;fieldPointer.reset();lastSimInside=false;}
+            if(hud.tactical&&!constructionMenu){tacticalView.dragging=false;tactical=true;fieldPointer.reset();lastSimInside=false;}
             if(hud.pause){paused=true;fieldPointer.reset();lastSimInside=false;}
-            if(hud.resetZoom)zoom=1.f;
-            else if(hud.zoomStep)zoom=std::clamp(zoom+hud.zoomStep*.12f,.55f,1.8f);
+            if(hud.resetZoom&&!constructionMenu)zoom=1.f;
+            else if(hud.zoomStep&&!constructionMenu)zoom=std::clamp(zoom+hud.zoomStep*.12f,.55f,1.8f);
             Rendering::drawDebugOverlay(world,debug,renderStats,assets.textureCount()+skin.textureCount()+fog.textureCount(),paused?0:ticks,paused?0:simMs,renderMs,GetFrameTime()*1000.f,layout.field,settings);
             if(productionMenu&&!paused&&!tactical&&!scoreboard){
                 productionMenu=UI::drawProductionMenu(world,skin,layout,settings,notice,noticeTime);
                 if(!productionMenu)fieldPointer.reset();
             }
             if(constructionMenu&&!paused&&!tactical&&!scoreboard){
-                constructionMenu=UI::drawConstructionMenu(world,assets,skin,layout,camera,buildType,buildRotation,notice,noticeTime);
+                constructionMenu=UI::drawConstructionMenu(world,skin,layout,selectedSite,notice,noticeTime);
                 if(!constructionMenu)fieldPointer.reset();
             }
             if(paused){switch(UI::pauseMenu(skin,sw,sh,playtest)){
@@ -218,6 +220,7 @@ int GameApplication::run() {
         case Screen::Editor:
             switch (editor.draw(assets,world)) {
             case MapEditor::Action::Back: screen=Screen::Menu; break;
+            case MapEditor::Action::Match: world.beginDeployment(1); deployment={}; intel.reset(); tacticalView.reset(); tactical=false; scoreboard=false; playtest=false; training=false; paused=false; fixed.reset(); particles.clear(); noticeTime=0; screen=Screen::Game; break;
             case MapEditor::Action::Play: world.beginDeployment(1); deployment={}; intel.reset(); tacticalView.reset(); tactical=false; scoreboard=false; playtest=true; training=false; paused=false; fixed.reset(); particles.clear(); noticeTime=0; screen=Screen::Game; break;
             default: break;
             }
@@ -233,8 +236,9 @@ int GameApplication::run() {
             break;
         }
         const bool showReticle=screen==Screen::Game&&!paused&&!tactical&&!scoreboard&&!world.needsDeployment(1)&&world.playerHealth()>0&&layout.contains(GetMousePosition());
-        if(showReticle&&!productionMenu&&!constructionMenu){UI::drawCrosshair(world,assets,layout,camera);if(!cursorHidden){HideCursor();cursorHidden=true;}}
-        else if(cursorHidden){ShowCursor();cursorHidden=false;}
+        if(showReticle&&hoveredSite>=0){if(cursorHidden){ShowCursor();cursorHidden=false;}SetMouseCursor(MOUSE_CURSOR_POINTING_HAND);}
+        else if(showReticle&&!productionMenu&&!constructionMenu){SetMouseCursor(MOUSE_CURSOR_DEFAULT);UI::drawCrosshair(world,assets,layout,camera);if(!cursorHidden){HideCursor();cursorHidden=true;}}
+        else {SetMouseCursor(MOUSE_CURSOR_DEFAULT);if(cursorHidden){ShowCursor();cursorHidden=false;}}
         EndDrawing();
         const bool audioActive=screen==Screen::Game&&!paused&&!tactical&&!scoreboard&&!world.needsDeployment(1);
         audio.movement(world.units(),world.playerPosition(),settings,audioActive);
@@ -251,7 +255,7 @@ int GameApplication::run() {
 // Een fout bij het laden van assets wordt gelogd; daarna sluiten audio en venster.
 int GameApplication::execute() {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE|FLAG_VSYNC_HINT);
-    InitWindow(1280,800,"Annihilation Protocol v0.2.31");
+    InitWindow(1280,800,"Annihilation Protocol v0.2.35");
     SetWindowMinSize(800,600);
     SetExitKey(KEY_NULL);
     SetTargetFPS(60);

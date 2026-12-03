@@ -4,7 +4,7 @@
 #include "ui_skin.hpp"
 namespace UI {
 inline bool drawScoreboard(const Battlefield::World& world,const Skin& skin,int sw,int sh,const char* key){
-    const float w=std::min(740.f,float(sw-32)),h=300.f,x=(sw-w)/2,y=(sh-h)/2;
+    const float w=std::min(740.f,float(sw-32)),h=420.f,x=(sw-w)/2,y=(sh-h)/2;
     skin.panel({x,y,w,h});
     Skin::label("MATCH SCOREBOARD",{x+16,y+12,w-32,32},26,RAYWHITE,true);
     Skin::label("Player / team      Kills     Deaths      Damage      Tanks destroyed / captured",{x+16,y+55,w-32,24},17,GOLD);

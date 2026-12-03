@@ -15,6 +15,7 @@ void Editor::beginMove() {
 }
 Cell Editor::placement(int x,int y,Vector2 mouse,Rectangle area,float scale) const {
     Cell result=brush;
+    if(mode!=Mode::Move)result.team=activeTeam;
     result.offsetX=result.offsetY=tile/2;
     if (!snap && !result.spawn) {
         result.offsetX=std::clamp(int((mouse.x-area.x)/scale)-x*tile,0,tile-1);
@@ -35,7 +36,7 @@ bool Editor::footprintClear(int x,int y,const Cell& c) const {
         for(int xx=std::max(0,x-objectSearchPadding);xx<=std::min(map.width()-1,x+objectSearchPadding);++xx){
             if((xx==x&&yy==y)||(mode==Mode::Move&&xx==selectedX&&yy==selectedY))continue;
             const auto& other=map.at(xx,yy);if(!other.occupied()||(!isBuilding(c.object)&&!isBuilding(other.object)))continue;
-            if(!other.spawn&&!other.solid&&!isBuilding(other.object))continue;
+            if(!other.spawn&&!other.solid&&!isBuilding(other.object)&&other.object!=Object::ResourceNode)continue;
             auto h=other.spawn?AnnihilationProtocol::Vec{32,32}:other.objectHalfExtents();
             if(std::abs(cx-(xx*tile+other.offsetX))<half.x+h.x&&std::abs(cy-(yy*tile+other.offsetY))<half.y+h.y)return false;
         }
@@ -103,8 +104,8 @@ void Editor::objectInput(Rectangle area,float scale,Rectangle viewport) {
         placed.terrain=cell.terrain;
         if (mode==Mode::Spawn) {
             int player=map.nextSpawnPlayer();
-            if (!player) { message="Maximum four spawn points"; return; }
-            placed=cell; placed.spawn=static_cast<std::uint8_t>(player);
+            if (!player) { message="Maximum eight spawn points"; return; }
+            placed=cell; placed.team=activeTeam; placed.spawn=static_cast<std::uint8_t>(player);
         }
         remember();
         if (mode==Mode::Move) {

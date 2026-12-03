@@ -7,7 +7,7 @@ void centered(const char* text, int y, int size, Color color) {
 }
 MenuAction mainMenu(const Skin& skin,int sw, int sh) {
     centered("ANNIHILATION PROTOCOL",42,42,RAYWHITE);
-    centered("TACTICAL ARMORED COMBAT  /  v0.2.28",100,18,LIGHTGRAY);
+    centered("TACTICAL ARMORED COMBAT  /  v0.2.35",100,18,LIGHTGRAY);
     float width=std::min(420.f,float(sw-40)), x=(sw-width)/2;
     float h=std::min(48.f,(sh-190)/7.f), y=145;
     skin.panel({x-20,y-16,width+40,6*(h+8)+24});

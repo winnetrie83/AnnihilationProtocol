@@ -9,7 +9,7 @@
 
 namespace Battlefield {
 constexpr int defaultCols = 24, defaultRows = 16, tile = 64;
-constexpr int minMapSize = 8, maxMapSize = 128, maxPlayers = 4;
+constexpr int minMapSize = 8, maxMapSize = 128, maxPlayers = 8;
 // Vereiste 37: 37. 2 useful unsigned chars or other better usage of memory efficient type
 // Terrein en obstakel hebben elk maar een byte nodig per kaartcel.
 enum class Terrain : std::uint8_t { Grass, RoadX, RoadY, Crossing, Sand, Grass2, Sand2, GrassCornerUL, GrassCornerUR,
@@ -19,8 +19,8 @@ enum class Terrain : std::uint8_t { Grass, RoadX, RoadY, Crossing, Sand, Grass2,
 enum class Object : std::uint8_t { None, Sandbag, Tree, BeigeSandbag, OpenSandbag, GreenTreeSmall, BrownTreeLarge,
     BrownTreeSmall, WoodCrate, MetalCrate, RedBarrel, GreenBarrel, BlackBarrel, RustBarrel,
     MetalBarricade, WoodBarricade, RedFence, YellowFence, LargeOilSpill, SmallOilSpill, GreenTwigs, BrownTwigs,
-    BeigeOpenSandbag, CrookedWire, StraightWire, GreenLeaf, BrownLeaf, WoodCrateWreck, MetalCrateWreck, RedBarrelWreck, GreenBarrelWreck, BlackBarrelWreck, RustBarrelWreck, LightTank, MediumTank, HeavyTank, MammothTank, PistolSoldier, ShotgunSoldier, RifleSoldier, BazookaSoldier, PhantomSoldier, HeavyRobot, GatlingTurret, CannonTurret, RocketTurret, SentryGun, CombatRobot, VehiclePlant, AndroidBarracks, RadarStation };
-inline constexpr bool isBuilding(Object o) { return o>=Object::VehiclePlant && o<=Object::RadarStation; }
+    BeigeOpenSandbag, CrookedWire, StraightWire, GreenLeaf, BrownLeaf, WoodCrateWreck, MetalCrateWreck, RedBarrelWreck, GreenBarrelWreck, BlackBarrelWreck, RustBarrelWreck, LightTank, MediumTank, HeavyTank, MammothTank, PistolSoldier, ShotgunSoldier, RifleSoldier, BazookaSoldier, PhantomSoldier, HeavyRobot, GatlingTurret, CannonTurret, RocketTurret, SentryGun, CombatRobot, VehiclePlant, AndroidBarracks, RadarStation, CommandCenter, PowerPlant, Helipad, RepairFacility, Hospital, ResourceNode };
+inline constexpr bool isBuilding(Object o) { return o>=Object::VehiclePlant && o<=Object::Hospital; }
 inline constexpr int buildingIndex(Object o) { return int(o)-int(Object::VehiclePlant); }
 // Runtime state only; map files store the initial, intact building.
 struct Building {
@@ -29,6 +29,9 @@ struct Building {
     float capture=0;
     int capturingTeam=-1;
     float constructionRemaining=0;
+    float wreckAge=30.f;
+    int nodeOwner=-1;
+    bool ruinedConstruction=false;
     static constexpr float constructionSeconds=12.f;
     static constexpr int maxHealth(Object o) { return o==Object::VehiclePlant?1500:o==Object::AndroidBarracks?700:900; }
     int stage(Object o) const { return health<0?0:health==0?3:health*3<=maxHealth(o)?2:health*3<=maxHealth(o)*2?1:0; }
@@ -47,7 +50,7 @@ inline constexpr bool defaultSolid(Object object) {
 struct Cell {
     Terrain terrain = Terrain::Grass;
     Object object = Object::None;
-    std::uint8_t spawn = 0; // 0 = none, 1..4 = player slot
+    std::uint8_t spawn = 0; // 0 = none, 1..8 = player slot
     int rotation = 0; // quarter turns, 0..3
     bool solid = true;
     int offsetX = 32, offsetY = 32; // object centre within its cell
@@ -55,6 +58,7 @@ struct Cell {
     std::uint8_t team = 1; // red by default for local enemy placement (0 = blue)
     bool unmanned = false; // only tanks: no AI, available for friendly drivers
     Building building{};
+    bool buildSite=false; // fixed building type and owner, persisted in map files
     // Native sprite proportions are shared by rendering, selection and collision.
     AnnihilationProtocol::Vec objectSize() const {
         const auto& asset = objectCatalog.at(static_cast<std::size_t>(object));
@@ -94,6 +98,10 @@ public:
     // at leest een cel; setCell wijzigt alleen een geldige cel binnen de kaart.
     void setCell(int x, int y, Cell cell);
     void validate() const;
+    void validateMatch() const;
+    float teamEfficiency(unsigned team) const;
+    std::uint8_t spawnTeam(int player) const;
+    static MapData baseScenario();
     AnnihilationProtocol::Vec spawnPosition(int player = 1) const;
     static MapData training();
 private:

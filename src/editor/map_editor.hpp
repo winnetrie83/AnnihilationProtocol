@@ -8,7 +8,7 @@
 #include "ui_skin.hpp"
 
 namespace MapEditor {
-enum class Action { None, Back, Play };
+enum class Action { None, Back, Play, Match };
 class Editor {
 public:
     explicit Editor(const UI::Skin& skin);
@@ -20,6 +20,7 @@ private:
     bool snap = true;
     bool painting = false;
     int brushSize=1;
+    std::uint8_t activeTeam=0;
     bool showObjects=true,showUnits=true,showSpawns=true;
     bool layerVisible(const Battlefield::Cell& cell) const {
         return cell.spawn?showSpawns:Battlefield::isCombatUnit(cell.object)?showUnits:showObjects;

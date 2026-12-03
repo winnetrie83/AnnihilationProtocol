@@ -24,18 +24,20 @@ void Editor::contextMenu() {
                 }
             cell.spawn=static_cast<std::uint8_t>(next); changed=true;
         }
-        DrawText("Cycle 1-4 (swap if used)",int(x+8),int(y+68),13,LIGHTGRAY);
+        DrawText("Cycle 1-8 (swap if used)",int(x+8),int(y+68),13,LIGHTGRAY);
     } else if (skin.button(TextFormat("Rotate: %d",cell.rotation*90),{x+6,y+30,176,27})) { remember(); cell.rotation=(cell.rotation+1)%4; changed=true; }
-    if (isCombatUnit(cell.object)||isBuilding(cell.object)) {
+    if (cell.occupied()) {
         if (skin.button(TextFormat("Team: %s",Vehicles::teamColorNames[cell.team]),{x+6,y+60,176,27})) {
             remember(); cell.team=(cell.team+1)%Vehicles::teamColorNames.size(); changed=true;
         }
-    } else if (!cell.spawn && skin.button(cell.solid?"Collision: on":"Collision: off",{x+6,y+60,176,27},!cell.spawn)) { remember(); cell.solid=!cell.solid; changed=true; }
+    }
+    if(!cell.spawn&&!isBuilding(cell.object)&&cell.object!=Object::ResourceNode&&!isTank(cell.object)&&skin.button(cell.solid?"Collision: on":"Collision: off",{x+6,y+120,176,27})){remember();cell.solid=!cell.solid;changed=true;}
     if (!cell.spawn) {
         DrawText(TextFormat("Size: %d%%",cell.sizePercent),int(x+54),int(y+96),15,RAYWHITE);
         if (skin.button("-",{x+6,y+90,40,27},cell.sizePercent>50)) { remember(); cell.sizePercent=std::max(50,cell.sizePercent-25); changed=true; }
         if (skin.button("+",{x+142,y+90,40,27},cell.sizePercent<200)) { remember(); cell.sizePercent=std::min(200,cell.sizePercent+25); changed=true; }
     }
+    if(isBuilding(cell.object)&&skin.button(cell.solid?"Starts built":"Starts empty",{x+6,y+120,176,27})){remember();cell.buildSite=true;cell.solid=!cell.solid;changed=true;}
     if (isTank(cell.object) && skin.button(cell.unmanned?"Control: unmanned":"Control: AI",{x+6,y+120,176,27})) {
         remember(); cell.unmanned=!cell.unmanned; changed=true;
     }

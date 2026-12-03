@@ -7,5 +7,5 @@
 #include <string>
 namespace UI {
 bool drawProductionMenu(Battlefield::World& world,const Skin& skin,const GameLayout& layout,const Settings::GameSettings& settings,std::string& notice,float& noticeTime);
-bool drawConstructionMenu(Battlefield::World& world,const Rendering::GameAssets& assets,const Skin& skin,const GameLayout& layout,Camera2D camera,Battlefield::Object& buildType,int& buildRotation,std::string& notice,float& noticeTime);
+bool drawConstructionMenu(Battlefield::World& world,const Skin& skin,const GameLayout& layout,int site,std::string& notice,float& noticeTime);
 }

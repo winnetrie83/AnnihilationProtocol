@@ -24,8 +24,9 @@ public:
         std::array<Texture2D,9> gates{};
         std::array<std::array<Texture2D,8>,14> dish{};
     };
-    std::array<BuildingTextures,3> buildings{};
+    std::array<BuildingTextures,8> buildings{};
     std::array<Texture2D,12> fans{};
+    Texture2D constructionPad{};
     std::array<Texture2D,Vehicles::teamColorNames.size()> tankTurretBases{}, mammothSecondaryBarrels{};
     std::array<std::array<Texture2D,Vehicles::teamColorNames.size()>,Battlefield::unitSpecs.size()> unitBodies{}, unitWeapons{};
     std::array<Texture2D,static_cast<std::size_t>(Weapons::ProjectileType::Count)> projectileTextures{};
