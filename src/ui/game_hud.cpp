@@ -11,8 +11,8 @@ const char* weaponName(const Battlefield::World& world) {
     if (world.inMammoth()) return world.secondarySelected()?"MAG":"Twin cannon";
     if (world.inTank()) return "Cannon";
     switch (world.infantry().type) {
-    case Battlefield::Object::PistolSoldier:return "Sidearm";
-    case Battlefield::Object::ShotgunSoldier:return "Shotgun";
+    case Battlefield::Object::PistolSoldier:return "Shotgun";
+    case Battlefield::Object::ShotgunSoldier:return "Pistol";
     case Battlefield::Object::RifleSoldier:return "Machine rifle";
     case Battlefield::Object::BazookaSoldier:return "Rocket launcher";
     case Battlefield::Object::PhantomSoldier:return "Silenced pistol";
@@ -100,8 +100,8 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
     };
     if(world.inMammoth()){
         row(world.hasPassenger()?"Crew: 2 / 2":"Crew: 1 / 2");
-        const auto& main=world.mainTankAmmo();const auto& mag=world.passengerAmmo();
-        row(TextFormat("%s Main: %d / %d",key(A::MainTurret).c_str(),main.loaded(),main.remaining()));
+        const auto& tank=world.controlled();const auto& mag=world.passengerAmmo();
+        row(TextFormat("L: %d%%  R: %d%%  Next: %s",tank.ammo.reloading()?int(tank.ammo.reloadProgress()*100):tank.ammo.loaded()*100,tank.rightBarrel.reloading()?int(tank.rightBarrel.reloadProgress()*100):tank.rightBarrel.loaded()*100,tank.nextBarrel==0?"L":"R"),13);
         row(TextFormat("%s MAG: %d / %d",key(A::SecondaryTurret).c_str(),mag.loaded(),mag.remaining()));
         row(world.hasPassenger()?"MAG: passenger control":(key(A::Passenger)+": test passenger").c_str(),13,muted);
         row(world.secondarySelected()?"Selected: MAG":"Selected: twin cannon",13,muted);
@@ -116,7 +116,7 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
         if(canDeploySentry(type))row(world.hasSentry()?(key(A::Sentry)+": deploy sentry").c_str():"Sentry used");
         else if(canLayMine(type)){
             row(TextFormat("%s: mines (%d left)",key(A::Mine).c_str(),world.mineCount()));
-            row((key(A::MainTurret)+" Shotgun | "+key(A::SecondaryTurret)+" Repair").c_str(),13,muted);
+            row((key(A::MainTurret)+" Pistol | "+key(A::SecondaryTurret)+" Repair").c_str(),13,muted);
             row((key(A::Construction)+": construction").c_str(),13,muted);
         }else if(isStealth(type)){
             row(world.infantry().camouflaged?"Camouflage active":"Stand still for 3 seconds",14,world.infantry().camouflaged?accent:muted);
@@ -142,10 +142,18 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
     const float ax=bx+cw+8;
     const Rectangle ammoArea{ax,by,cw-10,15};
     Skin::icon(world.repairSelected()?assets.abilityIcon:assets.projectileTextures[std::size_t(projectile)],{ax,by,15,15});
-    Skin::label(world.repairSelected()?"REPAIR TOOL":"AMMUNITION  /  RESERVE",{ax+20,by,cw-30,15},13,accent);
+    const bool twinMain=world.inMammoth()&&!world.secondarySelected();
+    Skin::label(world.repairSelected()?"REPAIR TOOL":twinMain?"NEXT BARREL / RESERVE":"AMMUNITION  /  RESERVE",{ax+20,by,cw-30,15},13,accent);
     Skin::label(world.repairSelected()?"30 HP/s":TextFormat("%d / %d",ammo.loaded(),ammo.remaining()),{ax,by+16,cw-10,25},22,world.repairSelected()?(world.resources(world.team(),Economy::ResourceType::Metal)>0?LIME:RED):ammo.empty()?RED:RAYWHITE);
     if(world.repairSelected())Skin::label("1 metal / 5 HP",{ax,by+45,cw-12,15},13,muted);
-    else skin.bar({ax,by+45,cw-12,13},ammo.reloading()?ammo.reloadProgress():float(ammo.loaded())/std::max(1,ammo.capacity()),ammo.empty(),ammo.reloading());
+    else if(twinMain){
+        const auto& tank=world.controlled();
+        const float width=(cw-18)*.5f;
+        auto barrelBar=[&](const Weapons::Ammunition& a,float x){
+            skin.bar({x,by+45,width,13},a.reloading()?a.reloadProgress():float(a.loaded()),a.empty(),a.reloading());
+        };
+        barrelBar(tank.ammo,ax);barrelBar(tank.rightBarrel,ax+width+6);
+    }else skin.bar({ax,by+45,cw-12,13},ammo.reloading()?ammo.reloadProgress():float(ammo.loaded())/std::max(1,ammo.capacity()),ammo.empty(),ammo.reloading());
     const float ix=ax+cw+8;
     const Rectangle statusArea{ix,by,cw-6,15};
     const bool ready=alive&&(world.repairSelected()?world.resources(world.team(),Economy::ResourceType::Metal)>0:!ammo.reloading()&&!ammo.empty());
@@ -163,7 +171,7 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
         Skin::tooltip(world.inTank()?weaponName(world):Battlefield::roleAbilitySummary(world.infantry().type),unitInfo);
         Skin::tooltip(weaponName(world),weaponArea);
         Skin::tooltip("Current unit hit points",healthArea);
-        Skin::tooltip(world.repairSelected()?"Hold fire to repair allies; consumes team metal":"Loaded rounds and reserve ammunition",ammoArea);
+        Skin::tooltip(world.repairSelected()?"Hold fire to repair allies; consumes team metal":twinMain?"Next barrel ammunition; left and right reload bars":"Loaded rounds and reserve ammunition",ammoArea);
         Skin::tooltip(ready?"Operational":world.repairSelected()?"Need metal":ammo.reloading()?"Reloading":"Unavailable",statusArea);
         for(std::size_t i=0;i<Economy::resourceCount;++i)
             Skin::tooltip(TextFormat("%s: %d (team stockpile)",Economy::names[i],world.resources(world.team(),Economy::ResourceType(i))),resourceAreas[i]);

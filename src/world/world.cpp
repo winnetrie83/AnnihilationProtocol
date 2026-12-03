@@ -331,6 +331,7 @@ void World::stepPlayers(const std::vector<PlayerInput>& inputs,float dt,Passenge
     beams.clear();
     for(auto& u:registry.all()){
         u.recoil=std::max(0.f,u.recoil-dt);
+        u.rightRecoil=std::max(0.f,u.rightRecoil-dt);
         u.secondary.recoil=std::max(0.f,u.secondary.recoil-dt);
         u.moving=false;
         u.mainRotating=u.secondaryRotating=false;

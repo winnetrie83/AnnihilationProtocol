@@ -1,3 +1,10 @@
+## 0.2.32 - Combat tuning and independent Mammoth barrels
+- Swap Crewman/Engineer weapon sprites, projectile profiles, audio and HUD labels without changing class IDs or abilities. Crewman: six-shell shotgun, 0.32 s spacing; Engineer: pistol and repair tool.
+- Animate the repair beam with pulsing layered light, traveling packets, a moving filament and repair-contact sparks. No repair balance changes.
+- Alternate Mammoth main barrels left/right per successful shot, independent one-round magazines, 1.15 s reloads, 0.16 s minimum spacing, separate recoil and individual shot events. Preserve the next barrel on trigger release and use the single heavy cannon fire sample; retain MAG behavior.
+- Speed up tank reloads and firing for player and AI: Light 0.35 s, Medium 0.55 s, Heavy 0.85 s. Add separate Mammoth barrel HUD progress.
+- Core C++17 warning-as-error compilation and linked combat integration checks passed. Native graphical/audio and Windows runtime not verified. No changed assets or maps.
+
 ## 0.2.31 - Production, Engineering & Base Warfare
 - Extend the existing Engineer with a selectable continuous repair beam, first-contact collision, friendly-only healing and Metal consumption. Add dedicated HUD state and reticle.
 - Add validated four-entry production queues, typed team resource purchases/refunds, sequential timed orders, blocked-exit waiting and safe external spawning. Preserve closed building collision, team gate animation and damage thresholds.

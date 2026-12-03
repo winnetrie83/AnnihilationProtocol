@@ -73,7 +73,13 @@ const char* World::reloadWeapon(Players::PlayerState& player) {
     if(!active(player).alive())return "Destroyed - reset training";
     auto& u=active(player);
     if(!player.vehicle&&isEngineer(u.type)&&player.repairSelected)return "Repair beam needs no ammunition";
-    auto& ammo=secondarySelected(player)?u.secondary.ammo:u.ammo;
+    if(u.type==Object::MammothTank&&!secondarySelected(player)){
+        const bool left=u.ammo.startReload(),right=u.rightBarrel.startReload();
+        if(left)emit(Engine::EventType::WeaponReloaded,u.pos,u.id,player.id,Weapons::ProjectileType::CannonShell);
+        if(right)emit(Engine::EventType::WeaponReloaded,u.pos,u.id,player.id,Weapons::ProjectileType::CannonShell);
+        return left||right?"Reloading barrels":"No barrel needs reload";
+    }
+    auto& ammo=secondarySelected(player)?u.secondary.ammo:u.nextMainAmmo();
     if(ammo.reloading())return "Already reloading";
     if(ammo.loaded()==ammo.capacity())return "Magazine full";
     if(!ammo.remaining())return "No reserve ammunition";

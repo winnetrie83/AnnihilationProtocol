@@ -17,10 +17,10 @@ void drawTurret(const Battlefield::CombatUnit& unit,const GameAssets& assets,Veh
     const auto barrel=slot==TurretSlot::Main?assets.unitWeapons[Battlefield::unitIndex(unit.type)][unit.team]
                                            :assets.mammothSecondaryBarrels[unit.team];
     drawPart(assets.tankTurretBases[unit.team],center,layout.baseScale*unit.size,aim,.5f,tint);
-    const float recoil=slot==TurretSlot::Main?unit.recoil/.16f:unit.secondary.recoil/.08f;
     const auto dir=AnnihilationProtocol::forward(aim);
-    const float offset=std::clamp(recoil,0.f,1.f)*unit.size*(slot==TurretSlot::Secondary?2.f:type==TankType::Mammoth?7.f:4.f);
     for(int i=0;i<layout.barrels;++i){
+        const float recoil=slot==TurretSlot::Main?(i==0?unit.recoil:unit.rightRecoil)/.16f:unit.secondary.recoil/.08f;
+        const float offset=std::clamp(recoil,0.f,1.f)*unit.size*(slot==TurretSlot::Secondary?2.f:type==TankType::Mammoth?7.f:4.f);
         auto pos=barrelPosition(center,aim,unit.size,layout,i);
         pos.x-=dir.x*offset;pos.y-=dir.y*offset;
         drawPart(barrel,pos,layout.barrelScale*unit.size,aim+specialBarrelRotation,specialBarrelMount,tint,i==1);

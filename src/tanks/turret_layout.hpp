@@ -37,8 +37,13 @@ inline Vec muzzlePosition(Vec barrel,float aim,float size,const TurretLayout& la
     return AnnihilationProtocol::Transform2D{barrel,aim,size}.point({0,offset});
 }
 inline Weapons::Ammunition mainAmmo(TankType type) {
-    return type==TankType::Mammoth ? Weapons::Ammunition(Weapons::AmmoSpec{2,48,1.6f})
-                                  : Weapons::Ammunition(Weapons::ProjectileType::CannonShell);
+    switch(type) {
+    case TankType::Light: return Weapons::Ammunition(Weapons::AmmoSpec{1,24,.35f});
+    case TankType::Medium: return Weapons::Ammunition(Weapons::AmmoSpec{1,24,.55f});
+    case TankType::Heavy: return Weapons::Ammunition(Weapons::AmmoSpec{1,24,.85f});
+    case TankType::Mammoth: return Weapons::Ammunition(Weapons::AmmoSpec{1,24,1.15f});
+    }
+    return Weapons::Ammunition(Weapons::ProjectileType::CannonShell);
 }
 inline constexpr auto magAmmo=Weapons::ammoSpec(Weapons::ProjectileType::Mag);
 inline constexpr float magInterval=.14f, magRange=260.f, magSpeed=650.f;

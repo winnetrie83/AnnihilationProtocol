@@ -18,12 +18,12 @@ struct UnitSpec {
     Vehicles::TankStats driver{}; // Explicit driver-specific balance; all other values are shared.
 };
 inline constexpr std::array<UnitSpec,15> unitSpecs{{
-    {"medium_{color}_outline","specialBarrel3_outline", 125,260,.38f,530,18,25, 70,12,1, .48f,.40f,.80f, Weapons::ProjectileType::CannonShell,.5f,{245,185,.38f,954.f,"Light tank"}},
-    {"tankBody_darkLarge_outline","specialBarrel6_outline", 95,300,.65f,520,23,33, 110,22,1, 52.f/76.f,.50f,.80f, Weapons::ProjectileType::CannonShell,.5f,{200,150,.25f,936.f,"Medium tank"}},
-    {"heavy_{color}_outline","specialBarrel5_outline", 65,340,.9f,460,32,36, 170,35,1, 52.f/76.f,.56f,.80f, Weapons::ProjectileType::CannonShell,.5f,{135,95,.55f,828.f,"Heavy tank"}},
-    {"tankBody_huge_outline","specialBarrel4_outline", 45,380,1.1f,440,36,39, 250,48,1, .62f,.70f,.80f, Weapons::ProjectileType::CannonShell,.5f,{95,75,1.1f,792.f,"Mammoth tank"}},
-    {"soldier1_gun","", 104,180,.36f,580,11,15, 45,8,1, .5f,0,0, Weapons::ProjectileType::Pistol},
-    {"soldier1_shotgun","", 92,115,.88f,500,11,16, 55,8,5, .5f,0,0, Weapons::ProjectileType::ShotgunPellet},
+    {"medium_{color}_outline","specialBarrel3_outline", 125,260,.35f,530,18,25, 70,12,1, .48f,.40f,.80f, Weapons::ProjectileType::CannonShell,.5f,{245,185,.35f,954.f,"Light tank"}},
+    {"tankBody_darkLarge_outline","specialBarrel6_outline", 95,300,.55f,520,23,33, 110,22,1, 52.f/76.f,.50f,.80f, Weapons::ProjectileType::CannonShell,.5f,{200,150,.55f,936.f,"Medium tank"}},
+    {"heavy_{color}_outline","specialBarrel5_outline", 65,340,.85f,460,32,36, 170,35,1, 52.f/76.f,.56f,.80f, Weapons::ProjectileType::CannonShell,.5f,{135,95,.85f,828.f,"Heavy tank"}},
+    {"tankBody_huge_outline","specialBarrel4_outline", 45,380,.16f,440,36,39, 250,48,1, .62f,.70f,.80f, Weapons::ProjectileType::CannonShell,.5f,{95,75,.16f,792.f,"Mammoth tank"}},
+    {"soldier1_shotgun","", 104,115,.32f,500,11,16, 45,8,5, .5f,0,0, Weapons::ProjectileType::ShotgunPellet},
+    {"soldier1_gun","", 92,180,.36f,580,11,15, 55,8,1, .5f,0,0, Weapons::ProjectileType::Pistol},
     {"soldier1_machine","", 96,240,.17f,650,11,16, 60,9,1, .5f,0,0, Weapons::ProjectileType::Rifle},
     {"soldier1_rpg","", 78,320,1.45f,340,12,17, 50,42,1, .5f,0,0, Weapons::ProjectileType::BazookaRocket},
     {"soldier1_silencer","", 100,220,.24f,620,11,15, 42,7,1, .5f,0,0, Weapons::ProjectileType::Pistol},
@@ -74,6 +74,12 @@ struct CombatUnit {
     Vehicles::MammothCrew crew{};
     // Mechanical motion relative to the body, measured in the simulation.
     bool mainRotating=false, secondaryRotating=false;
+    Weapons::Ammunition rightBarrel{Vehicles::mainAmmo(Vehicles::TankType::Mammoth)};
+    int nextBarrel=0; // 0 = left, 1 = right; only advances after a successful shot.
+    float rightRecoil=0.f;
+    Weapons::Ammunition& nextMainAmmo() { return type==Object::MammothTank&&nextBarrel==1?rightBarrel:ammo; }
+    const Weapons::Ammunition& nextMainAmmo() const { return type==Object::MammothTank&&nextBarrel==1?rightBarrel:ammo; }
+    void updateMainAmmo(float dt) { ammo.update(dt); if(type==Object::MammothTank)rightBarrel.update(dt); }
     bool alive() const { return health>0; }
     bool present() const { return aboard==0; }
     float radius() const { return unitSpec(type).radius*size; }

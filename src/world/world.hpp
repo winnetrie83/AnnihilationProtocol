@@ -86,8 +86,8 @@ public:
     void reloadPassenger();
     Vec playerAimOrigin() const;
     const Weapons::Ammunition& passengerAmmo() const{return controlled().secondary.ammo;}
-    const Weapons::Ammunition& mainTankAmmo() const{return controlled().ammo;}
-    const Weapons::Ammunition& playerAmmo() const{return secondarySelected()?passengerAmmo():controlled().ammo;}
+    const Weapons::Ammunition& mainTankAmmo() const{return controlled().nextMainAmmo();}
+    const Weapons::Ammunition& playerAmmo() const{return secondarySelected()?passengerAmmo():controlled().nextMainAmmo();}
     const char* reloadWeapon();
     bool hasSentry() const{return localPlayer().sentry;}
     int mineCount() const{return localPlayer().mines;}

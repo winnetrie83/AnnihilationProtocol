@@ -1,5 +1,20 @@
-# Annihilation Protocol v0.2.31 — Production, Engineering & Base Warfare
+# Annihilation Protocol v0.2.32 — Combat tuning and independent Mammoth barrels
 
+
+## v0.2.32 — Combat tuning and independent Mammoth barrels
+
+Extract over v0.2.31, preserving assets, maps and `.git`. No texture or audio files changed; existing class IDs remain stable. The Crewman now uses the existing shotgun sprite and sound, with six shells, 24 reserve shells, 0.32 s between shots and 2 s reload. The Engineer uses the existing pistol sprite and sound (12 rounds, 48 reserve, 0.36 s interval, 1.1 s reload). Class abilities, health and movement are unchanged. Weapon 2 still selects the repair beam; repair rate, range and costs are unchanged. The animated beam uses layered pulsing light, a moving filament and impact sparks, without new assets.
+
+| Tank | Minimum shot spacing | Reload per barrel |
+|---|---:|---:|
+| Light | 0.35 s | 0.35 s |
+| Medium | 0.55 s | 0.55 s |
+| Heavy | 0.85 s | 0.85 s |
+| Mammoth | 0.16 s | 1.15 s |
+
+The Mammoth starts with its left barrel and alternates only on successful fire; releasing fire does not reset the order or queue a second shot. Both barrels hold one round plus 24 reserve rounds each and reload independently. The next barrel must be ready before firing, even if the other is ready. Recoil, muzzle flashes, sound events and ammo expenditure are per shot. The HUD shows the next barrel and individual reload progress. Manual reload requests both barrels without interrupting existing reloads. The main cannon uses the existing heavy cannon single-shot sound instead of the old double-report sample; MAG is unchanged. AI uses the same firing logic. Balance is provisional.
+
+Verification: linked C++17 simulation test covers class mappings, single click, release/repress, alternating muzzle positions, independent reload and recoil, six-shot magazine and differentiated reload times. Core compilation uses warnings as errors. Native raylib graphics/audio and Windows runtime not verified.
 
 ## v0.2.31 — Production, Engineering & Base Warfare
 

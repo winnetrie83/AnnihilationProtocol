@@ -212,8 +212,35 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
     for(const auto& beam:world.repairBeams())if(seen(beam.from))queue.add(Layer::Effects,3,[&beam]{
         const Vector2 a{beam.from.x,beam.from.y},b{beam.to.x,beam.to.y};
         const Color color=beam.repairing?LIME:Color{110,200,210,255};
-        DrawLineEx(a,b,7.f,Fade(color,.25f));DrawLineEx(a,b,2.f,color);
-        DrawCircleV(b,3.f,color);
+        const float time=float(GetTime());
+        const float dx=b.x-a.x,dy=b.y-a.y,len=std::hypot(dx,dy);
+        const float pulse=.5f+.5f*std::sin(time*23.f);
+        DrawLineEx(a,b,9.f+3.f*pulse,Fade(color,.13f));
+        DrawLineEx(a,b,4.f+2.f*pulse,Fade(color,.5f));
+        DrawLineEx(a,b,1.8f,Fade(WHITE,.85f));
+        if(len>1.f){
+            // Traveling light packets and a narrow oscillating filament; endpoints stay fixed.
+            Vector2 previous=a;
+            for(int i=1;i<=16;++i){
+                const float t=i/16.f;
+                const float wave=std::sin(t*25.f-time*28.f)*std::sin(t*AnnihilationProtocol::pi)*2.5f;
+                Vector2 next{a.x+dx*t-dy/len*wave,a.y+dy*t+dx/len*wave};
+                DrawLineEx(previous,next,1.4f,Fade(color,.9f));previous=next;
+            }
+            for(int i=0;i<8;++i){
+                const float t=std::fmod(time*2.7f+i/8.f,1.f);
+                Vector2 point{a.x+dx*t,a.y+dy*t};
+                DrawCircleV(point,2.4f,Fade(color,.8f));DrawCircleV(point,1.f,WHITE);
+            }
+        }
+        DrawCircleV(a,4.f+pulse,Fade(color,.4f));
+        DrawCircleV(b,5.f+2.f*pulse,Fade(color,.28f));
+        DrawCircleV(b,2.5f,WHITE);
+        if(beam.repairing)for(int i=0;i<7;++i){
+            const float t=std::fmod(time*3.f+i/7.f,1.f),angle=i*2.39996f+time*.8f;
+            Vector2 spark{b.x+std::cos(angle)*t*12.f,b.y+std::sin(angle)*t*12.f};
+            DrawCircleV(spark,1.5f*(1.f-t),Fade(color,1.f-t));
+        }
     });
     queue.flush();
     if(grid)for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x)DrawRectangleLines(x*tile,y*tile,tile,tile,Fade(BLACK,.3f));

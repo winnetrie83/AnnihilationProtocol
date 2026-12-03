@@ -11,7 +11,7 @@ const char* World::selectTurret(TurretSlot slot){return selectTurret(local(),slo
 const char* World::selectTurret(Players::PlayerState& player,TurretSlot slot){
     if(!player.vehicle&&active(player).alive()&&isEngineer(active(player).type)){
         player.repairSelected=slot==TurretSlot::Secondary;player.repairCredit=0;
-        return player.repairSelected?"Repair beam selected":"Shotgun selected";
+        return player.repairSelected?"Repair beam selected":"Pistol selected";
     }
     if(!player.vehicle||active(player).type!=Object::MammothTank||!active(player).alive())return "Mammoth only";
     if(player.passenger)return "Passenger controls MAG";
@@ -42,29 +42,32 @@ Vec World::playerAimOrigin() const {
 }
 bool World::fireTankWeapon(CombatUnit& u,TurretSlot slot,float interval,float speed,float range,int damage) {
     const auto type=tankTypeFor(u.type);const auto layout=turretLayout(type,slot);
-    auto& ammo=slot==TurretSlot::Main?u.ammo:u.secondary.ammo;
+    auto& ammo=slot==TurretSlot::Main?u.nextMainAmmo():u.secondary.ammo;
     auto& cooldown=slot==TurretSlot::Main?u.cooldown:u.secondary.cooldown;
-    float aim=slot==TurretSlot::Main?u.aim:u.secondary.aim;
-    if(cooldown>0||!ammo.canFire(layout.barrels))return false;
-    auto center=turretPosition(u.pos,u.heading,u.size,type,slot);Vec muzzles[2]{};
-    for(int i=0;i<layout.barrels;++i) {
-        muzzles[i]=muzzlePosition(barrelPosition(center,aim,u.size,layout,i),aim,u.size,layout);
-
-    }
-    ammo.consume(layout.barrels);
+    const float aim=slot==TurretSlot::Main?u.aim:u.secondary.aim;
+    if(cooldown>0||!ammo.canFire())return false;
+    const bool twin=slot==TurretSlot::Main&&type==TankType::Mammoth;
+    const int barrel=twin?u.nextBarrel:0;
+    const auto center=turretPosition(u.pos,u.heading,u.size,type,slot);
+    const auto origin=barrelPosition(center,aim,u.size,layout,barrel);
+    const auto muzzle=muzzlePosition(origin,aim,u.size,layout);
+    ammo.consume();
     cooldown=interval;
-    (slot==TurretSlot::Main?u.recoil:u.secondary.recoil)=slot==TurretSlot::Main?.16f:.08f;
-    auto projectile=slot==TurretSlot::Secondary?Weapons::ProjectileType::Mag:Weapons::ProjectileType::CannonShell;
-    for(int i=0;i<layout.barrels;++i)launchShot({muzzles[i],aim+Weapons::nextSpread(u.spreadSeed,Weapons::spreadDegrees(projectile,u.moving)),range/speed,speed,u.team,damage,u.controller!=0,projectile,u.id,slot==TurretSlot::Secondary&&u.crew.passenger()?u.crew.passenger():u.controller},barrelPosition(center,aim,u.size,layout,i));
-    if(u.controller)fired+=layout.barrels;
-    emit(Engine::EventType::WeaponFired,muzzles[0],u.id,slot==TurretSlot::Secondary&&u.crew.passenger()?u.crew.passenger():u.controller,projectile,aim);
-    if(layout.barrels==2)emit(Engine::EventType::MuzzleFlash,muzzles[1],u.id,u.controller,projectile,aim);
-    if(ammo.reloading())emit(Engine::EventType::WeaponReloaded,center,u.id,slot==TurretSlot::Secondary&&u.crew.passenger()?u.crew.passenger():u.controller,projectile);
+    if(slot==TurretSlot::Secondary)u.secondary.recoil=.08f;
+    else if(barrel==1)u.rightRecoil=.16f;
+    else u.recoil=.16f;
+    if(twin)u.nextBarrel=1-u.nextBarrel;
+    const auto projectile=slot==TurretSlot::Secondary?Weapons::ProjectileType::Mag:Weapons::ProjectileType::CannonShell;
+    const auto shooter=slot==TurretSlot::Secondary&&u.crew.passenger()?u.crew.passenger():u.controller;
+    launchShot({muzzle,aim+Weapons::nextSpread(u.spreadSeed,Weapons::spreadDegrees(projectile,u.moving)),range/speed,speed,u.team,damage,u.controller!=0,projectile,u.id,shooter},origin);
+    if(u.controller)++fired;
+    emit(Engine::EventType::WeaponFired,muzzle,u.id,shooter,projectile,aim);
+    if(ammo.reloading())emit(Engine::EventType::WeaponReloaded,origin,u.id,shooter,projectile);
     return true;
 }
 void World::stepMounted(Players::PlayerState& player,Input input,PassengerInput passenger,float dt) {
     auto& u=active(player);
-    u.ammo.update(dt);
+    u.updateMainAmmo(dt);
     u.secondary.ammo.update(dt);
     u.secondary.cooldown=std::max(0.f,u.secondary.cooldown-dt);
     const auto type=tankTypeFor(u.type);

@@ -61,7 +61,8 @@ public:
         Sound sound{};float gain=settings.effects;float pitch=1.f;
         switch(e.type){
         case EventType::WeaponFired:{
-            const auto i=std::size_t(weaponAudio(source,e.projectile));
+            // The old Mammoth sample contains two reports; reuse the single heavy cannon sound.
+            const auto i=std::size_t(source==Battlefield::Object::MammothTank&&e.projectile==Weapons::ProjectileType::CannonShell?WeaponAudio::Heavy:weaponAudio(source,e.projectile));
             sound=choose(shots[i]);
             if(!sound.frameCount)sound=fallback.at(std::size_t(e.projectile));
             gain=settings.weapons;

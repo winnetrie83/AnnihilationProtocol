@@ -38,7 +38,7 @@ bool World::fireInfantry(CombatUnit& u){
 void World::stepUnits(float dt){
     for(auto& u:registry.all()){
         if(!u.alive()||!u.present()||u.controller)continue;
-        const auto& spec=unitSpec(u.type);u.cooldown=std::max(0.f,u.cooldown-dt);u.ammo.update(dt);
+        const auto& spec=unitSpec(u.type);u.cooldown=std::max(0.f,u.cooldown-dt);u.updateMainAmmo(dt);
         if(u.type==Object::MammothTank) {
             u.secondary.ammo.update(dt);
             u.secondary.cooldown=std::max(0.f,u.secondary.cooldown-dt);

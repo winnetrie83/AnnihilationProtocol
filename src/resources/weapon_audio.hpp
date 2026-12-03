@@ -12,9 +12,9 @@ inline constexpr WeaponAudio weaponAudio(Battlefield::Object source,Weapons::Pro
     using Battlefield::Object;
     if(projectile==Weapons::ProjectileType::Mag)return WeaponAudio::Mag;
     switch(source){
-    case Object::PistolSoldier:return WeaponAudio::Pistol;
+    case Object::PistolSoldier:return WeaponAudio::Shotgun;
     case Object::PhantomSoldier:return WeaponAudio::Silenced;
-    case Object::ShotgunSoldier:return WeaponAudio::Shotgun;
+    case Object::ShotgunSoldier:return WeaponAudio::Pistol;
     case Object::RifleSoldier:case Object::CombatRobot:return WeaponAudio::Rifle;
     case Object::BazookaSoldier:return WeaponAudio::Bazooka;
     case Object::SentryGun:return WeaponAudio::Sentry;
