@@ -2,12 +2,14 @@
 #include "audio_cache.hpp"
 #include "game_events.hpp"
 #include "weapon_audio.hpp"
+#include "world.hpp"
 #include "game_settings.hpp"
 #include <algorithm>
 #include <array>
 #include <filesystem>
 #include <cmath>
 #include <random>
+#include <iterator>
 #include <vector>
 namespace Resources {
 inline constexpr float enginePitch(Battlefield::Object type,bool moving){
@@ -43,9 +45,16 @@ public:
                 turrets[i].loop.clear();
             }
         }
+        const auto repairDir=root/"Repair";
+        repairStart=custom(repairDir/"repair_start.wav");
+        repairStop=custom(repairDir/"repair_stop.wav");
+        repairLoop=streamPath(repairDir/"repair_loop.wav");
+        repairContact=streamPath(repairDir/"repair_contact.wav");
         voices.reserve(maxVoices); rotating.reserve(maxTurrets);
+        repairing.reserve(Players::Roster::capacity);
     }
     ~SpatialAudio(){
+        for(auto& channel:repairing)releaseRepair(channel);
         for(auto& channel:rotating)release(channel);
         for(auto voice:voices){StopSound(voice.sound);UnloadSoundAlias(voice.sound);}
         if(engine.frameCount)StopSound(engine);
@@ -97,6 +106,48 @@ public:
             voices.clear();
         }
     }
+    // A beam is authoritative simulation output, not a new audio event every tick.
+    // Vereiste 29: 29. useful member function — start/stop en ruimtelijke loops per actieve Engineer.
+    void updateRepairAudio(const std::vector<Battlefield::RepairBeam>& beams,
+                           const std::vector<Battlefield::CombatUnit>& units,
+                           AnnihilationProtocol::Vec listener,const Settings::GameSettings& settings,
+                           bool active,float dt){
+        if(!enabled)return;
+        auto valid=[&](const Battlefield::RepairBeam& beam){
+            return active&&beam.source&&std::any_of(units.begin(),units.end(),[&](const auto& u){
+                return u.id==beam.source&&u.alive()&&u.present()&&Battlefield::isEngineer(u.type);
+            });
+        };
+        for(auto& channel:repairing){
+            auto found=std::find_if(beams.begin(),beams.end(),[&](const auto& b){return b.source==channel.id&&valid(b);});
+            channel.retained=found!=beams.end();
+            if(!channel.retained){
+                // No tail on pause, leaving the match, or reset/deployment.
+                if(active)play(repairStop,channel.pos,listener,settings.effects*.60f,repairRange);
+                releaseRepair(channel);
+            }
+        }
+        repairing.erase(std::remove_if(repairing.begin(),repairing.end(),[](const RepairChannel& c){return !c.retained;}),repairing.end());
+        if(!active)return;
+        for(const auto& beam:beams){
+            if(!valid(beam))continue;
+            auto found=std::find_if(repairing.begin(),repairing.end(),[&](const auto& c){return c.id==beam.source;});
+            if(found==repairing.end()){
+                if(repairing.size()>=Players::Roster::capacity)continue;
+                RepairChannel c{};c.id=beam.source;c.pos=beam.from;c.retained=true;
+                c.loop=openRepairLoop(repairLoop);c.contact=openRepairLoop(repairContact);
+                repairing.push_back(c);found=std::prev(repairing.end());
+                play(repairStart,beam.from,listener,settings.effects*.60f,repairRange);
+            }
+            auto& c=*found;c.pos=beam.from;
+            // Fade the contact layer in/out without restarting it at every collision.
+            const float target=beam.repairing?1.f:0.f;
+            c.contactGain+=(target-c.contactGain)*std::clamp(dt*20.f,0.f,1.f);
+            c.loopGain=std::min(1.f,c.loopGain+std::max(0.f,dt)*12.f);
+            updateRepairLoop(c.loop,beam.from,listener,settings.effects*.70f*c.loopGain);
+            updateRepairLoop(c.contact,beam.to,listener,settings.effects*.65f*c.contactGain);
+        }
+    }
 private:
     using Vec=AnnihilationProtocol::Vec;
     struct Voice {Sound sound;Entities::EntityId reloadEntity=0;bool secondary=false;};
@@ -105,6 +156,34 @@ private:
         Entities::EntityId id;bool secondary;TurretAudio type;Music loop;
         Vec pos;bool retained=false;
     };
+    struct RepairChannel {
+        Entities::EntityId id=0;
+        Music loop{},contact{};
+        Vec pos{};
+        float contactGain=0,loopGain=0;
+        bool retained=false;
+    };
+    static constexpr float repairRange=480.f;
+    static std::string streamPath(const std::filesystem::path& path){
+        if(std::filesystem::is_regular_file(path))return path.string();
+        TraceLog(LOG_WARNING,"Missing repair stream: %s",path.string().c_str());return {};
+    }
+    static Music openRepairLoop(const std::string& path){
+        if(path.empty())return {};
+        auto music=LoadMusicStream(path.c_str());
+        if(!IsMusicValid(music)){TraceLog(LOG_WARNING,"Could not load repair loop: %s",path.c_str());return {};}
+        music.looping=true;SetMusicVolume(music,0.f);PlayMusicStream(music);return music;
+    }
+    static void updateRepairLoop(Music music,Vec pos,Vec listener,float gain){
+        if(!IsMusicValid(music))return;
+        SetMusicVolume(music,gain*attenuation(pos,listener,repairRange));
+        SetMusicPan(music,pan(pos,listener,repairRange));UpdateMusicStream(music);
+    }
+    static void releaseRepair(RepairChannel& c){
+        for(auto* music:{&c.loop,&c.contact})if(IsMusicValid(*music)){
+            StopMusicStream(*music);UnloadMusicStream(*music);*music={};
+        }
+    }
     struct Candidate {Entities::EntityId id;bool secondary;TurretAudio type;Vec pos;float distance;};
     static constexpr std::size_t maxVoices=64,maxTurrets=12;
     static constexpr float turretRange=420.f;
@@ -222,5 +301,8 @@ private:
     Sound impact{},explosion{},heavyExplosion{},enter{},leave{},reloadFallback{},engine{};
     std::vector<Voice> voices;
     std::vector<TurretChannel> rotating;
+    Sound repairStart{},repairStop{};
+    std::string repairLoop,repairContact;
+    std::vector<RepairChannel> repairing;
 };
 }

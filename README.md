@@ -1,5 +1,25 @@
-# Annihilation Protocol v0.2.32 — Combat tuning and independent Mammoth barrels
+# Annihilation Protocol v0.2.34 — Wreck memory and fog testing
 
+
+## v0.2.34 — Wreck memory and fog testing
+
+Extract over v0.2.33. Full source only; keep all existing assets and maps.
+
+- Local controlled unit visibility radius increased from 160 to 240 world pixels (+50%); ordinary allied halos and building/radar ranges are unchanged.
+- Remember destroyed units only after they are actually observed. Last known wrecks are rendered under explored fog and on the tactical map/minimap. Living enemies are still hidden outside sensor range. Debug visibility does not reveal information into the persistent memory.
+- Tank wrecks remain for 25 simulation seconds, then fade linearly over 5 seconds and disappear from world and maps. Entity records remain to preserve player/entity IDs; dead units are already excluded from combat and collision. Other destroyed units remain remembered until reset. Paused simulation does not advance the fade.
+- F12 (configurable in Settings, Fog of War (test)) cycles normal fog, explored shading everywhere (unknown terrain visible, unobserved objects and enemies still hidden), and no fog (all objects/units visible). Training and editor playtest only. Reset restores normal fog. Configuration version 4 accepts existing v1–v3 bindings; if F12 was assigned previously, the new action uses an available letter key.
+
+Verification: C++17 core sources compile with warnings as errors; linked combat and repair source/release regression tests pass. Tactical intel tests cover observed/hidden wrecks, fade and expiry, fog modes, no debug memory leakage, team/reset behavior. Native graphical and Windows builds not tested.
+
+## v0.2.33 — Repair audio and radar alignment
+
+Extract over v0.2.32, preserving existing assets, maps and `.git`. This archive includes the full source tree and only the four new repair sounds and the 112 changed radar dish PNGs with updated radar layout metadata. Map format, building collision, radar range, damage states, weapon balance and repair costs are unchanged.
+
+- Repair audio: original mono 48 kHz PCM WAV start, looping energy hum, looping contact sparks and stop sounds under `assets/Annihilation Protocol Sounds/Repair/`. The loop is maintained per active Engineer using simulation beam source IDs, not restarted every frame. Contact volume fades according to whether the beam can repair; spatial volume and pan follow the source and target. Effects/master settings apply. Release, weapon switch and invalid source terminate the loop; pausing or leaving gameplay releases streams without a stop cue. Missing audio files are logged and do not prevent play.
+- Radar: register all eight directional dish frames using the mounting ring (horizontal corrections up to 10 texture pixels). Add 12 pixels of horizontal padding on either side, keep the same world-scale artwork, and position the widened 198 × 248 frame at (214,40). The lower mounting ring is pixel-identical for every frame of a given team color. Retain the eight original directional poses and 150 ms frame interval; minor differences in the original dish shapes can still be visible. The building footprint and collision masks are unchanged.
+
+Verification: linked core C++17 combat regression and repair source/release tests pass with warnings as errors. Mock-raylib audio lifecycle tests cover continuous playback, contact fade, release, pause, death, multiple sources and cleanup. All 112 radar frames have identical dimensions and verified fixed lower mounting rings per team. WAV samples checked for valid format and clipping. Native graphics/audio playback and Windows build not verified.
 
 ## v0.2.32 — Combat tuning and independent Mammoth barrels
 

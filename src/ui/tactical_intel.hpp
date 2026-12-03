@@ -4,12 +4,13 @@
 #include <cmath>
 #include <vector>
 #include <cstdint>
+#include <unordered_map>
 namespace UI {
 // Presentation-only reconnaissance. Never changes simulation or AI behavior.
 class TacticalIntel {
 public:
     // Shared by every player on the same team, independent of controller.
-    static constexpr float unitRange=160.f;
+    static constexpr float unitRange=240.f;
     static constexpr float allyPadding=12.f;
     static constexpr bool isStructure(Battlefield::Object type) {
         using Battlefield::Object;
@@ -52,11 +53,20 @@ public:
         return t*t*(3.f-2.f*t);
     }
     enum class Visibility : unsigned char { Unknown, Explored, Visible };
-    void reset(){width=height=0;team=255;tiles.clear();memory.clear();observers.clear();previousObservers.clear();exploration.clear();current.clear();alpha.clear();++revision;}
-    void update(const Battlefield::MapData& map,const std::vector<Battlefield::CombatUnit>& units,unsigned localTeam,Entities::EntityId localControlled){
+    enum class FogMode { Normal, ExploredOnly, Disabled };
+    FogMode fogMode() const { return mode; }
+    bool fullReveal() const { return mode==FogMode::Disabled; }
+    void cycleFog() {
+        mode=mode==FogMode::Normal?FogMode::ExploredOnly:mode==FogMode::ExploredOnly?FogMode::Disabled:FogMode::Normal;
+        if(width&&height)refreshFog();
+    }
+    const std::unordered_map<Entities::EntityId,Battlefield::CombatUnit>& rememberedWrecks() const { return wrecks; }
+    void reset(){mode=FogMode::Normal;wrecks.clear();width=height=0;team=255;tiles.clear();memory.clear();observers.clear();previousObservers.clear();exploration.clear();current.clear();alpha.clear();++revision;}
+    void update(const Battlefield::MapData& map,const std::vector<Battlefield::CombatUnit>& units,unsigned localTeam,Entities::EntityId localControlled,float elapsed=0.f){
         using namespace Battlefield;
         const bool fresh=width!=map.width()||height!=map.height()||team!=localTeam;
         if(fresh){
+            wrecks.clear();
             width=map.width();height=map.height();team=localTeam;
             tiles.assign(static_cast<std::size_t>(width*height),Visibility::Unknown);
             memory.assign(tiles.size(),Cell{});
@@ -105,6 +115,16 @@ public:
             const float cx=float(x*tile+c.offsetX),cy=float(y*tile+c.offsetY);
             if(seesFootprint({cx,cy},h))memory[y*width+x]=c;
         }
+        // Preserve only actually observed wrecks. Debug visibility never writes intel.
+        for(auto& entry:wrecks)entry.second.ageWreck(elapsed);
+        for(const auto& unit:units) {
+            if(!unit.present()||unit.alive()||!actuallySees(unit.pos))continue;
+            if(unit.wreckOpacity()>0.f)wrecks.insert_or_assign(unit.id,unit);
+            else wrecks.erase(unit.id);
+        }
+        for(auto it=wrecks.begin();it!=wrecks.end();){
+            if(it->second.wreckOpacity()<=0.f)it=wrecks.erase(it);else ++it;
+        }
         // Static observers do not require a new GPU texture upload.
         const bool moved=fresh||observers.size()!=previousObservers.size()||
             !std::equal(observers.begin(),observers.end(),previousObservers.begin(),previousObservers.end(),
@@ -113,10 +133,13 @@ public:
     }
     Visibility at(int x,int y) const {
         if(x<0||y<0||x>=width||y>=height)return Visibility::Unknown;
-        return tiles[y*width+x];
+        return fullReveal()?Visibility::Visible:tiles[y*width+x];
     }
     const Battlefield::Cell& remembered(int x,int y) const { return memory.at(y*width+x); }
     bool sees(AnnihilationProtocol::Vec pos,float maxRange=10000.f) const {
+        return fullReveal()||actuallySees(pos,maxRange);
+    }
+    bool actuallySees(AnnihilationProtocol::Vec pos,float maxRange=10000.f) const {
         for(const auto& observer:observers){
             const float range=std::min(observer.range,maxRange);
             const float dx=observer.pos.x-pos.x,dy=observer.pos.y-pos.y;
@@ -138,6 +161,8 @@ public:
     }
 private:
     struct Observer { AnnihilationProtocol::Vec pos; float range,fade; };
+    FogMode mode=FogMode::Normal;
+    std::unordered_map<Entities::EntityId,Battlefield::CombatUnit> wrecks;
     int width=0,height=0;
     unsigned team=255;
     std::vector<Visibility> tiles;
@@ -166,8 +191,8 @@ private:
         for(std::size_t i=0;i<alpha.size();++i){
             exploration[i]=std::max(exploration[i],current[i]);
             // Unknown = opaque; remembered = 160 alpha; fully visible = transparent.
-            const unsigned remembered=255u-(95u*exploration[i]+127u)/255u;
-            alpha[i]=static_cast<std::uint8_t>((remembered*(255u-current[i])+127u)/255u);
+            const unsigned remembered=mode==FogMode::ExploredOnly?160u:255u-(95u*exploration[i]+127u)/255u;
+            alpha[i]=mode==FogMode::Disabled?0:static_cast<std::uint8_t>((remembered*(255u-current[i])+127u)/255u);
         }
         ++revision;
     }

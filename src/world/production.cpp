@@ -157,7 +157,7 @@ void World::repair(Players::PlayerState& player,float dt){
     valid=valid&&teamResources[player.team].amount(Economy::ResourceType::Metal)>0;
     const float muzzle=std::min(unitSpec(s.type).muzzle*s.size,160.f*best);
     Vec beamStart{from.x+d.x*muzzle,from.y+d.y*muzzle};
-    beams.push_back({beamStart,{from.x+(to.x-from.x)*best,from.y+(to.y-from.y)*best},valid});
+    beams.push_back({beamStart,{from.x+(to.x-from.x)*best,from.y+(to.y-from.y)*best},valid,s.id});
     if(player.repairTarget!=target||player.repairCell!=cell){player.repairCredit=0;player.repairTarget=target;player.repairCell=cell;}
     if(!valid){player.repairCredit=0;return;}
     player.repairCredit+=dt*30.f;

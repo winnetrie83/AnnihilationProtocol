@@ -4,6 +4,7 @@
 #include "ammunition.hpp"
 #include "turret_layout.hpp"
 #include <array>
+#include <algorithm>
 #include "infantry_classes.hpp"
 #include "entity_id.hpp"
 namespace Battlefield {
@@ -80,6 +81,13 @@ struct CombatUnit {
     Weapons::Ammunition& nextMainAmmo() { return type==Object::MammothTank&&nextBarrel==1?rightBarrel:ammo; }
     const Weapons::Ammunition& nextMainAmmo() const { return type==Object::MammothTank&&nextBarrel==1?rightBarrel:ammo; }
     void updateMainAmmo(float dt) { ammo.update(dt); if(type==Object::MammothTank)rightBarrel.update(dt); }
+    // Wreck lifetime is simulation time; keep entity IDs stable for player references.
+    static constexpr float wreckHold=25.f, wreckFade=5.f;
+    float wreckAge=0.f;
+    void ageWreck(float dt) { if(!alive()&&isTank(type))wreckAge=std::min(wreckHold+wreckFade,wreckAge+dt); }
+    float wreckOpacity() const {
+        return !alive()&&isTank(type)?std::clamp((wreckHold+wreckFade-wreckAge)/wreckFade,0.f,1.f):1.f;
+    }
     bool alive() const { return health>0; }
     bool present() const { return aboard==0; }
     float radius() const { return unitSpec(type).radius*size; }

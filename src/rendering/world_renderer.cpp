@@ -33,7 +33,7 @@ void drawObject(const Battlefield::Cell& cell,const GameAssets& assets,float x,f
         layer(a.gates[std::clamp(int(cell.building.gate*8+.5f),0,8)],gx[b],gy[b],gw[b],gh[b]);
         const int frame=int(std::fmod(GetTime()/0.055,12.0));
         for(int i=0;i<4;++i){const auto& r=fanRects[b][i];layer(assets.fans[(frame+i*3)%12],r[0],r[1],r[2],r[3]);}
-        if(b==2)layer(a.dish[cell.team][int(std::fmod(GetTime()/0.15,8.0))],226,40,174,248);
+        if(b==2)layer(a.dish[cell.team][int(std::fmod(GetTime()/0.15,8.0))],214,40,198,248); // fixed mounting pivot, padded registered frames
         return;
     }
     const auto texture = assets.objects.at(int(cell.object));
@@ -91,7 +91,7 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
     int y0=std::clamp(int(a.y/tile)-objectSearchPadding,0,world.mapData().height()),y1=std::clamp(int(b.y/tile)+objectSearchPadding+1,y0,world.mapData().height());
     using Visibility=UI::TacticalIntel::Visibility;
     auto known=[&](int x,int y){return !intel||intel->at(x,y)!=Visibility::Unknown;};
-    auto cellAt=[&](int x,int y)->const Cell&{return intel?intel->remembered(x,y):world.at(x,y);};
+    auto cellAt=[&](int x,int y)->const Cell&{return intel&&!intel->fullReveal()?intel->remembered(x,y):world.at(x,y);};
     auto seen=[&](Vec p){return !intel||intel->sees(p);};
     // Terrain already arrives in layer order; avoid per-tile heap allocations.
     for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x) {
@@ -127,7 +127,8 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
         DrawCircleV({mine.pos.x,mine.pos.y},3,mine.armTime>0?ORANGE:RED);
     });
     for(const auto& unit:world.units()){
-        if(!unit.present())continue;
+        if(!unit.present()||unit.wreckOpacity()<=0.f)continue;
+        if(!unit.alive()&&intel&&!intel->fullReveal())continue;
         ++stats.total;if(!visible(unit.pos,160.f*unit.size))continue;
         if(intel && !intel->friendly(unit) && !seen(unit.pos))continue;
         ++stats.visible;
@@ -142,6 +143,7 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
                 return;
             }
             Color tint=u.camouflaged?Fade(WHITE,.45f):WHITE;
+            if(!u.alive())tint.a=static_cast<unsigned char>(255.f*u.wreckOpacity());
             drawCombatUnit(u,assets,tint,u.id!=world.controlled().id);
         });
         if(debug.colliders&&unit.alive()&&!enemyHidden)queue.add(Layer::Debug,0,[&world,&unit] {
@@ -149,6 +151,13 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
         });
         if(debug.ids&&!enemyHidden)queue.add(Layer::Debug,1,[&unit] {
             DrawText(TextFormat("#%u P%u",unit.id,unit.controller),int(unit.pos.x),int(unit.pos.y-unit.radius()-25),12,GOLD);
+        });
+    }
+    if(intel&&!intel->fullReveal())for(const auto& entry:intel->rememberedWrecks()){
+        const auto& wreck=entry.second;
+        if(!visible(wreck.pos,160.f*wreck.size))continue;
+        queue.add(Layer::Decals,0,[&assets,ptr=&wreck]{
+            drawCombatUnit(*ptr,assets,Fade(WHITE,ptr->wreckOpacity()),false);
         });
     }
     if(const auto* near=world.nearbyTank();near&&seen(near->pos))queue.add(Layer::Debug,0,[&world,near] {

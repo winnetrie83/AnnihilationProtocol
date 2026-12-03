@@ -15,7 +15,7 @@ using Entities::EntityId; using Entities::PlayerId;
 struct PassengerInput { float aim=0; bool aimChanged=false, fire=false; };
 struct PlayerInput { PlayerId player=0; Input input; };
 struct Salvage { Vec pos; int amount; Economy::ResourceType type=Economy::ResourceType::Credits; };
-struct RepairBeam { Vec from,to; bool repairing=false; };
+struct RepairBeam { Vec from,to; bool repairing=false; EntityId source=0; };
 struct ProductionOrder { int x,y; Object type; std::uint8_t team; float remaining; };
 struct Impact { Vec position; float age=0.f; };
 enum class Action { Interact, Reload, Sentry, Mine, CycleClass, MainTurret, SecondaryTurret, Passenger, PassengerReload };

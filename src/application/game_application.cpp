@@ -33,7 +33,7 @@ int GameApplication::run() {
     Battlefield::World world(assets.masks);
     UI::Skin skin(assets.root());
     MapEditor::Editor editor(skin);
-    bool playtest = false;
+    bool playtest = false, training = false;
     // Local preview only; future multiplayer host assigns team colors.
     auto teamColor=Vehicles::TeamColor::Blue;
     enum class Screen { Menu, Game, Settings, Planned, Editor };
@@ -89,6 +89,11 @@ int GameApplication::run() {
             else if (screen!=Screen::Editor&&screen!=Screen::Settings) screen=Screen::Menu;
         }
         if (screen==Screen::Game) {
+            if((training||playtest)&&settings.pressed(KeyAction::FogTest)){
+                intel.cycleFog();
+                notice=intel.fullReveal()?"Fog: disabled (test)":intel.fogMode()==UI::TacticalIntel::FogMode::ExploredOnly?"Fog: explored only (test)":"Fog: normal";
+                noticeTime=2.5f;
+            }
             if (settings.pressed(KeyAction::Grid)) grid=!grid;
             if (settings.pressed(KeyAction::Debug)) debug.overlay=!debug.overlay;
             if (settings.pressed(KeyAction::Colliders)) debug.colliders=!debug.colliders;
@@ -140,7 +145,7 @@ int GameApplication::run() {
                 particles.update(ticks*Engine::FixedStep::interval);
                 particles.observe(world.units(),ticks*Engine::FixedStep::interval);
                 particles.observeBuildings(world.mapData(),ticks*Engine::FixedStep::interval);
-                intel.update(world.mapData(),world.units(),world.team(),world.controlled().id);
+                intel.update(world.mapData(),world.units(),world.team(),world.controlled().id,ticks*Engine::FixedStep::interval);
                 for(const auto& event:world.events()){
                     particles.onEvent(event);
                     const auto source=(event.type==Engine::EventType::WeaponFired||event.type==Engine::EventType::WeaponReloaded)
@@ -151,7 +156,8 @@ int GameApplication::run() {
                 camera.target=toVector2(world.playerPosition());
             }
             if(world.needsDeployment(1)&&world.playerHealth()<=0){
-                fixed.advance(dt,[&](float step){world.step({},step);});
+                const auto deathTicks=fixed.advance(dt,[&](float step){world.step({},step);});
+                intel.update(world.mapData(),world.units(),world.team(),world.controlled().id,deathTicks*Engine::FixedStep::interval);
                 world.clearEvents();
             }
             if(paused||tactical||scoreboard||mapTransition||world.needsDeployment(1))intel.update(world.mapData(),world.units(),world.team(),world.controlled().id);
@@ -162,7 +168,7 @@ int GameApplication::run() {
         switch (screen) {
         case Screen::Menu:
             switch (UI::mainMenu(skin,sw,sh)) {
-            case UI::MenuAction::Training: world.loadTraining(); world.beginDeployment(1); deployment={}; intel.reset(); tacticalView.reset(); tactical=false; scoreboard=false; playtest=false; paused=false; fixed.reset(); particles.clear(); noticeTime=0; screen=Screen::Game; break;
+            case UI::MenuAction::Training: world.loadTraining(); world.beginDeployment(1); deployment={}; intel.reset(); tacticalView.reset(); tactical=false; scoreboard=false; playtest=false; training=true; paused=false; fixed.reset(); particles.clear(); noticeTime=0; screen=Screen::Game; break;
             case UI::MenuAction::Host: planned="LAN hosting - planned for v0.4"; screen=Screen::Planned; break;
             case UI::MenuAction::Join: planned="LAN joining - planned for v0.4"; screen=Screen::Planned; break;
             case UI::MenuAction::Editor: screen=Screen::Editor; break;
@@ -212,7 +218,7 @@ int GameApplication::run() {
         case Screen::Editor:
             switch (editor.draw(assets,world)) {
             case MapEditor::Action::Back: screen=Screen::Menu; break;
-            case MapEditor::Action::Play: world.beginDeployment(1); deployment={}; intel.reset(); tacticalView.reset(); tactical=false; scoreboard=false; playtest=true; paused=false; fixed.reset(); particles.clear(); noticeTime=0; screen=Screen::Game; break;
+            case MapEditor::Action::Play: world.beginDeployment(1); deployment={}; intel.reset(); tacticalView.reset(); tactical=false; scoreboard=false; playtest=true; training=false; paused=false; fixed.reset(); particles.clear(); noticeTime=0; screen=Screen::Game; break;
             default: break;
             }
             break;
@@ -230,7 +236,10 @@ int GameApplication::run() {
         if(showReticle&&!productionMenu&&!constructionMenu){UI::drawCrosshair(world,assets,layout,camera);if(!cursorHidden){HideCursor();cursorHidden=true;}}
         else if(cursorHidden){ShowCursor();cursorHidden=false;}
         EndDrawing();
-        audio.movement(world.units(),world.playerPosition(),settings,screen==Screen::Game&&!paused&&!tactical&&!scoreboard&&!world.needsDeployment(1));
+        const bool audioActive=screen==Screen::Game&&!paused&&!tactical&&!scoreboard&&!world.needsDeployment(1);
+        audio.movement(world.units(),world.playerPosition(),settings,audioActive);
+        audio.updateRepairAudio(world.repairBeams(),world.units(),world.playerPosition(),settings,
+                                audioActive&&!productionMenu&&!constructionMenu&&!mapTransition,dt);
     }
     if(cursorHidden)ShowCursor();
     if(!settings.save(configPath))TraceLog(LOG_WARNING,"Could not save settings");

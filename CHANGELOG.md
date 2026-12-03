@@ -1,3 +1,15 @@
+## 0.2.34 - Wreck memory and fog testing
+- Retain observed destroyed units under explored fog and on tactical maps; never reveal unseen enemy deaths.
+- Tank wrecks hold for 25 simulation seconds, fade for 5 seconds, then disappear visually; stable entity IDs retained.
+- Increase local player sensor radius from 160 to 240; allied halos and radar unchanged.
+- Configurable F12 test-only fog cycle: normal, explored-only shading, fully disabled. Debug visibility does not alter reconnaissance memory. Settings v4 migrates v1–v3.
+- Core C++17 compilation, linked combat/repair regression and tactical intel tests passed; native graphics and Windows runtime not verified. No changed assets or maps.
+
+## 0.2.33 - Repair audio and radar alignment
+- Add four original repair WAV sounds: start, seamless energy loop, separate contact loop and stop. Maintain spatial streams per active Engineer, fade contact gain and clean up streams when the beam or match ends. Preserve repair rules and existing audio settings.
+- Register all 112 radar dish frames to the fixed mounting ring, preserve the original artwork scale with padded frames, and synchronize rendering coordinates and layout metadata. Keep the eight directional poses and existing radar behavior.
+- Linked C++17 combat and beam regression tests, mock-raylib audio lifecycle tests, radar mounting-ring equality and WAV validation passed. Native graphics/audio and Windows runtime not verified. No changed maps or other assets.
+
 ## 0.2.32 - Combat tuning and independent Mammoth barrels
 - Swap Crewman/Engineer weapon sprites, projectile profiles, audio and HUD labels without changing class IDs or abilities. Crewman: six-shell shotgun, 0.32 s spacing; Engineer: pistol and repair tool.
 - Animate the repair beam with pulsing layered light, traveling packets, a moving filament and repair-contact sparks. No repair balance changes.

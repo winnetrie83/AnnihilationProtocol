@@ -41,7 +41,7 @@ void drawTacticalMap(const Battlefield::World& world,const TacticalIntel& intel,
     }
     // Draw obstacles after all terrain, so wide objects cannot be overwritten by the next tile.
     for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x){
-        const auto& c=intel.remembered(x,y);
+        const auto& c=intel.fullReveal()?map.at(x,y):intel.remembered(x,y);
         if(intel.at(x,y)==TacticalIntel::Visibility::Unknown&&!isBuilding(c.object))continue;
         // Never leak live obstacle changes outside sensor range.
         if(c.object!=Object::None&&!isCombatUnit(c.object)&&(c.blocks()||isBuilding(c.object))){
@@ -50,6 +50,16 @@ void drawTacticalMap(const Battlefield::World& world,const TacticalIntel& intel,
             DrawRectangleRec({center.x-half.x*p.scale,center.y-half.y*p.scale,2*half.x*p.scale,2*half.y*p.scale},isBuilding(c.object)?(c.building.health==0?DARKGRAY:c.team==world.team()?friendly:hostile):Color{42,59,39,255});
         }
     }
+    // Wreck markers are part of remembered terrain, not live unit intelligence.
+    auto drawWreck=[&](const CombatUnit& u){
+        if(u.wreckOpacity()<=0.f)return;
+        const auto pos=p.point(u.pos);
+        const float radius=large?3.f:2.f;
+        DrawRectangleRec({pos.x-radius,pos.y-radius,2*radius,2*radius},Fade(GRAY,u.wreckOpacity()));
+    };
+    if(intel.fullReveal()){
+        for(const auto& u:world.units())if(u.present()&&!u.alive())drawWreck(u);
+    }else for(const auto& entry:intel.rememberedWrecks())drawWreck(entry.second);
     if(fog)fog->draw(r);
     const auto a=GetScreenToWorld2D({field.x,field.y},camera);
     const auto b=GetScreenToWorld2D({field.x+field.width,field.y+field.height},camera);
