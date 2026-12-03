@@ -72,6 +72,8 @@ struct CombatUnit {
     Entities::PlayerId controller=0;
     Entities::EntityId aboard=0;
     Vehicles::MammothCrew crew{};
+    // Mechanical motion relative to the body, measured in the simulation.
+    bool mainRotating=false, secondaryRotating=false;
     bool alive() const { return health>0; }
     bool present() const { return aboard==0; }
     float radius() const { return unitSpec(type).radius*size; }

@@ -27,7 +27,10 @@ const char* World::toggleLocalPassenger(){
     return enterPassenger(2)?"P2 joined: MAG | driver: main":"Seat unavailable";
 }
 void World::reloadPassenger() {
-    if(hasPassenger()&&playerHealth()>0&&!players.contains(controlled().crew.passenger()))active(local()).secondary.ammo.startReload();
+    if(hasPassenger()&&playerHealth()>0&&!players.contains(controlled().crew.passenger())){
+        auto& u=active(local());
+        if(u.secondary.ammo.startReload())emit(Engine::EventType::WeaponReloaded,u.pos,u.id,u.crew.passenger(),Weapons::ProjectileType::Mag);
+    }
 }
 Vec World::playerAimOrigin() const {
     const auto& u=controlled();
@@ -52,6 +55,7 @@ bool World::fireTankWeapon(CombatUnit& u,TurretSlot slot,float interval,float sp
     if(u.controller)fired+=layout.barrels;
     emit(Engine::EventType::WeaponFired,muzzles[0],u.id,slot==TurretSlot::Secondary&&u.crew.passenger()?u.crew.passenger():u.controller,projectile,aim);
     if(layout.barrels==2)emit(Engine::EventType::MuzzleFlash,muzzles[1],u.id,u.controller,projectile,aim);
+    if(ammo.reloading())emit(Engine::EventType::WeaponReloaded,center,u.id,slot==TurretSlot::Secondary&&u.crew.passenger()?u.crew.passenger():u.controller,projectile);
     return true;
 }
 void World::stepMounted(Players::PlayerState& player,Input input,PassengerInput passenger,float dt) {
@@ -63,6 +67,7 @@ void World::stepMounted(Players::PlayerState& player,Input input,PassengerInput 
     const auto& tank=model(type);
     const auto& stats=tank.stats();
     const auto& spec=unitSpec(u.type);
+    const float oldMain=u.aim-u.heading, oldSecondary=u.secondary.aim-u.heading;
     float old=u.heading;
     tank.step(*this,u,input,dt);
     float delta=std::remainder(u.heading-old,360.f);
@@ -80,6 +85,8 @@ void World::stepMounted(Players::PlayerState& player,Input input,PassengerInput 
     }
     if(!secondarySelected(player))u.aim=Weapons::turnToward(u.aim,input.aim,turretSpeed(type)*dt);
     else u.aim=std::remainder(u.aim+delta,360.f);
+    u.mainRotating=std::abs(std::remainder(u.aim-u.heading-oldMain,360.f))>.01f;
+    u.secondaryRotating=u.type==Object::MammothTank&&std::abs(std::remainder(u.secondary.aim-u.heading-oldSecondary,360.f))>.01f;
     if(!secondarySelected(player)&&input.fire)fireTankWeapon(u,TurretSlot::Main,stats.fireInterval,spec.shotSpeed,stats.range,spec.damage/(type==TankType::Mammoth?2:1));
     if(u.type==Object::MammothTank&&((secondarySelected(player)&&input.fire)||(u.crew.passenger()&&passenger.fire)))fireTankWeapon(u,TurretSlot::Secondary,magInterval,magSpeed,magRange,magDamage);
 }

@@ -324,6 +324,7 @@ void World::stepPlayers(const std::vector<PlayerInput>& inputs,float dt,Passenge
         u.recoil=std::max(0.f,u.recoil-dt);
         u.secondary.recoil=std::max(0.f,u.secondary.recoil-dt);
         u.moving=false;
+        u.mainRotating=u.secondaryRotating=false;
     }
     for(PlayerId id=1;id<=Players::Roster::capacity;++id){
         if(!players.contains(id))continue;

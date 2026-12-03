@@ -63,7 +63,6 @@ int GameApplication::run() {
     bool cursorHidden=false;
     while (!WindowShouldClose() && !exit) {
         audio.updateSettings(settings);
-        audio.movement(world.units(),world.playerPosition(),settings,screen==Screen::Game&&!paused&&!tactical&&!scoreboard&&!world.needsDeployment(1));
         float dt=std::min(GetFrameTime(),.1f);
         if (IsKeyPressed(KEY_F11)) ToggleFullscreen();
         int sw=GetScreenWidth(), sh=GetScreenHeight();
@@ -132,7 +131,9 @@ int GameApplication::run() {
                 intel.update(world.mapData(),world.units(),world.team(),world.controlled().id);
                 for(const auto& event:world.events()){
                     particles.onEvent(event);
-                    audio.event(event,world.playerPosition(),settings);
+                    const auto source=(event.type==Engine::EventType::WeaponFired||event.type==Engine::EventType::WeaponReloaded)
+                        ?world.entity(event.entity).type:Battlefield::Object::None;
+                    audio.event(event,world.playerPosition(),settings,source);
                 }
                 world.clearEvents();
                 camera.target=toVector2(world.playerPosition());
@@ -209,6 +210,7 @@ int GameApplication::run() {
         if(showReticle){UI::drawCrosshair(world,assets,layout,camera);if(!cursorHidden){HideCursor();cursorHidden=true;}}
         else if(cursorHidden){ShowCursor();cursorHidden=false;}
         EndDrawing();
+        audio.movement(world.units(),world.playerPosition(),settings,screen==Screen::Game&&!paused&&!tactical&&!scoreboard&&!world.needsDeployment(1));
     }
     if(cursorHidden)ShowCursor();
     if(!settings.save(configPath))TraceLog(LOG_WARNING,"Could not save settings");
@@ -220,7 +222,7 @@ int GameApplication::run() {
 // Een fout bij het laden van assets wordt gelogd; daarna sluiten audio en venster.
 int GameApplication::execute() {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE|FLAG_VSYNC_HINT);
-    InitWindow(1280,800,"Annihilation Protocol v0.2.27");
+    InitWindow(1280,800,"Annihilation Protocol v0.2.28");
     SetWindowMinSize(800,600);
     SetExitKey(KEY_NULL);
     SetTargetFPS(60);

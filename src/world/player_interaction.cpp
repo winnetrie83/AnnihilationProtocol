@@ -77,7 +77,7 @@ const char* World::reloadWeapon(Players::PlayerState& player) {
     if(ammo.loaded()==ammo.capacity())return "Magazine full";
     if(!ammo.remaining())return "No reserve ammunition";
     ammo.startReload();
-    emit(Engine::EventType::WeaponReloaded,u.pos,u.id,player.id);
+    emit(Engine::EventType::WeaponReloaded,u.pos,u.id,player.id,secondarySelected(player)?Weapons::ProjectileType::Mag:unitSpec(u.type).projectile);
     return "Reloading";
 }
 void World::stepInfantry(Players::PlayerState& player,Input input,float dt){

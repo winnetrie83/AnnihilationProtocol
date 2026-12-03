@@ -1,3 +1,10 @@
+## 0.2.28 - Custom weapon and turret audio
+- Integrate CustomSounds v1: exact weapon-based selection, five randomized shot variants and two reload variants, including individual tank cannons and Phantom silencer.
+- Emit reload-start events for manual and automatic reloads; distinguish the Mammoth MAG and main cannon; one audio trigger per twin-barrel shot.
+- Add independently spatialized start/loop/stop turret sounds based on actual hull-relative rotation. Bounded overlapping playback voices; keep engine pitch and existing volume settings.
+- Preserve fallback sounds, stop active audio outside gameplay and release playback resources before the cache and audio device.
+- Linked simulation tests and mock-raylib audio tests pass; native graphics/audio and Windows runtime not verified. No WAV files duplicated, no changed maps or other assets.
+
 ## 0.2.27 - Multi-resource economy and Sci-Fi presentation
 - Introduce typed team stockpiles and atomic multi-resource class costs; preserve two free classes and typed salvage pickups.
 - Integrate original Kenney Generic Items, UI Pack - Sci-fi, Game Icons, Crosshair Pack, Particle Pack and Smoke Particles assets; resource/tooltips and consistent shared UI skin.

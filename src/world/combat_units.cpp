@@ -30,7 +30,9 @@ bool World::fireInfantry(CombatUnit& u){
         launchShot({pos,u.aim+spread,spec.range/spec.shotSpeed,spec.shotSpeed,u.team,spec.damage,u.controller!=0,spec.projectile,u.id,u.controller?u.controller:u.creditOwner},u.pos);
     }
     if(u.controller)++fired;
-    emit(Engine::EventType::WeaponFired,pos,u.id,u.controller,spec.projectile,u.aim);return true;
+    emit(Engine::EventType::WeaponFired,pos,u.id,u.controller,spec.projectile,u.aim);
+    if(u.ammo.reloading())emit(Engine::EventType::WeaponReloaded,u.pos,u.id,u.controller,spec.projectile);
+    return true;
 }
 // Same local AI policy as before, but spatial candidate lookup and shared collision / firing.
 void World::stepUnits(float dt){
@@ -64,6 +66,7 @@ void World::stepUnits(float dt){
             continue;
         }
         u.camouflaged=false;u.stillness=0;
+        const float oldMain=u.aim-u.heading, oldSecondary=u.secondary.aim-u.heading;
         float aim=bearing(u.pos,target);
         if(!isTank(u.type)&&(spec.speed==0||!blockedUnit(u,u.pos,aim)))u.aim=aim;
         if(spec.speed>0&&closest>spec.range*.72f) {
@@ -85,15 +88,18 @@ void World::stepUnits(float dt){
             auto main=turretPosition(u.pos,u.heading,u.size,type,TurretSlot::Main);
             const float desired=bearing(main,target);
             u.aim=Weapons::turnToward(u.aim,desired,turretSpeed(type)*dt);
+            u.mainRotating=std::abs(std::remainder(u.aim-u.heading-oldMain,360.f))>.01f;
             if(distance(main,target)<=spec.range&&std::abs(std::remainder(desired-u.aim,360.f))<5.f)fireTankWeapon(u,TurretSlot::Main,spec.interval,spec.shotSpeed,spec.range,spec.damage/(type==TankType::Mammoth?2:1));
             if(type==TankType::Mammoth) {
                 auto front=turretPosition(u.pos,u.heading,u.size,type,TurretSlot::Secondary);
                 const float magAim=bearing(front,target);
                 u.secondary.aim=Weapons::turnToward(u.secondary.aim,magAim,420.f*dt);
+                u.secondaryRotating=std::abs(std::remainder(u.secondary.aim-u.heading-oldSecondary,360.f))>.01f;
                 if(distance(front,target)<=magRange&&std::abs(std::remainder(magAim-u.secondary.aim,360.f))<5.f)fireTankWeapon(u,TurretSlot::Secondary,magInterval,magSpeed,magRange,magDamage);
             }
             continue;
         }
+        if(spec.speed==0)u.mainRotating=std::abs(std::remainder(u.aim-u.heading-oldMain,360.f))>.01f;
         if(closest<=spec.range)fireInfantry(u);
     }
 }

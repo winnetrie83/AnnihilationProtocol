@@ -1,4 +1,15 @@
-# Annihilation Protocol v0.2.27 — Multi-resource economy and Sci-Fi presentation
+# Annihilation Protocol v0.2.28 — Custom weapon and turret audio
+
+## v0.2.28 — Custom weapon and turret audio
+
+Extract over v0.2.27, preserving `assets/`, `maps/` and `.git`. Based on the v0.2.27 ZIP; the modified source and documentation blob hashes match repository commit `93269ffcebe2668e8e478ba307ff39eb52297773`. Requires the separately delivered CustomSounds v1 pack in `assets/Annihilation Protocol Sounds/` (Weapons, Reload and Turrets). The WAV files are not included again. One C++17 target, raylib 5.5 and map v7 unchanged.
+
+- `Resources::weaponAudio` selects the exact source weapon rather than only the projectile category. Five fire samples and two reload samples for each of the 14 profiles, selected randomly; Androids reuse rifle/gatling profiles. Fire pitch variation is +/-3%. The Mammoth twin shot uses one already-double sound and two visual flashes.
+- Reload events now identify the actual weapon and fire on successful manual or automatic reload, including the test passenger and AI automatic reloads. No repeated event for an already active reload. Reload sounds stop when their underlying reload is interrupted, the unit is destroyed/embarked or gameplay is paused. Resuming a paused reload does not replay the full clip.
+- Relative turret rotation is recorded in the simulation. Separate start/loop/stop sounds for the six mechanical profiles; both Mammoth turrets use independent streaming channels. The loop runs only while the turret rotates relative to its hull. Position and gain/pan are refreshed per frame; up to 12 nearest audible rotating turrets. Start/stop cues accompany loop transitions.
+- Bounded independent playback voices (64 aliases sharing cached sample data) support overlapping fire without restarting other shots. Existing master/weapon/effect/engine settings retained; reload and turret cues use the effects slider. Turret volume is intentionally lower (32% of effects before distance attenuation). Existing engine and impact sounds remain Kenney. If custom fire/reload files are missing, log a warning and fall back to the original sounds; unavailable rotation loops are omitted.
+- Verification: warning-as-error compilation of the world/tank/map core and linked tests for manual/automatic reload, duplicate prevention, Mammoth twin-trigger and hull-relative rotation. Mock raylib audio tests verify all 14 fire/reload mappings, overlapping playback and independent start/loop/stop, pause and resource cleanup. The actual graphical/audio playback and native Windows/MinGW build were not tested. No assets, maps, collision or gameplay balance changed.
+
 
 ## v0.2.27 — Multi-resource economy and Sci-Fi presentation
 
