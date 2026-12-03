@@ -36,7 +36,7 @@ const char* World::deployPlayer(PlayerId id,Object type){
     old=replacement;
     teamResources[p.team].spend(cost);
     p.vehicle=0;p.passenger=false;p.awaitingDeployment=false;p.respawnRemaining=0;
-    p.sentry=true;p.mines=3;
+    p.sentry=true;p.mines=3;p.repairSelected=false;p.repairCredit=0;
     for(int i=0;i<5;++i)p.ammo[i]=Weapons::Ammunition(unitSpec(Object(int(Object::PistolSoldier)+i)).projectile);
     return nullptr;
 }

@@ -9,6 +9,10 @@ bool World::secondarySelected(const Players::PlayerState& player) const {
 }
 const char* World::selectTurret(TurretSlot slot){return selectTurret(local(),slot);}
 const char* World::selectTurret(Players::PlayerState& player,TurretSlot slot){
+    if(!player.vehicle&&active(player).alive()&&isEngineer(active(player).type)){
+        player.repairSelected=slot==TurretSlot::Secondary;player.repairCredit=0;
+        return player.repairSelected?"Repair beam selected":"Shotgun selected";
+    }
     if(!player.vehicle||active(player).type!=Object::MammothTank||!active(player).alive())return "Mammoth only";
     if(player.passenger)return "Passenger controls MAG";
     if(!active(player).crew.select(slot))return "MAG controlled by passenger";

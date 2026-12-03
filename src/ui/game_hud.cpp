@@ -7,6 +7,7 @@ namespace {
 constexpr Color muted{171,191,191,255};
 constexpr Color accent{123,200,225,255};
 const char* weaponName(const Battlefield::World& world) {
+    if(world.repairSelected())return "Repair beam";
     if (world.inMammoth()) return world.secondarySelected()?"MAG":"Twin cannon";
     if (world.inTank()) return "Cannon";
     switch (world.infantry().type) {
@@ -22,6 +23,7 @@ std::string contextHint(const Battlefield::World& world,const Settings::GameSett
     using A=Settings::Action;
     if(world.playerHealth()<=0)return "Destroyed - respawn";
     if(world.inTank())return keys.label(A::Interact)+": leave vehicle";
+    if(world.nearbyProducer(1)>=0)return keys.label(A::Production)+": production menu";
     if(world.nearbyTank())return keys.label(A::Interact)+": enter highlighted vehicle";
     if(Battlefield::canDriveVehicles(world.infantry().type))return "Find an empty vehicle";
     return "On-foot combat";
@@ -88,7 +90,7 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
     const Rectangle unitInfo{textX+textW-18,nameY+2,16,16};
     Skin::icon(assets.infoIcon,unitInfo);
     const auto projectile=selectedProjectile(world);
-    const auto weaponTexture=assets.crosshairs.at(static_cast<std::size_t>(projectile));
+    const auto weaponTexture=world.repairSelected()?assets.abilityIcon:assets.crosshairs.at(static_cast<std::size_t>(projectile));
     const Rectangle weaponArea{textX,nameY+21,textW,18};
     Skin::icon(weaponTexture,{textX,nameY+22,16,16},accent);
     Skin::label(weaponName(world),{textX+20,nameY+21,textW-20,18},14,muted);
@@ -114,7 +116,8 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
         if(canDeploySentry(type))row(world.hasSentry()?(key(A::Sentry)+": deploy sentry").c_str():"Sentry used");
         else if(canLayMine(type)){
             row(TextFormat("%s: mines (%d left)",key(A::Mine).c_str(),world.mineCount()));
-            row((key(A::Interact)+": capture empty vehicle").c_str(),14,muted);
+            row((key(A::MainTurret)+" Shotgun | "+key(A::SecondaryTurret)+" Repair").c_str(),13,muted);
+            row((key(A::Construction)+": construction").c_str(),13,muted);
         }else if(isStealth(type)){
             row(world.infantry().camouflaged?"Camouflage active":"Stand still for 3 seconds",14,world.infantry().camouflaged?accent:muted);
             row("Silenced weapon",14,muted);
@@ -138,17 +141,18 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
     skin.bar({bx,by+45,cw-12,13},hp,hp<=.35f);
     const float ax=bx+cw+8;
     const Rectangle ammoArea{ax,by,cw-10,15};
-    Skin::icon(assets.projectileTextures[std::size_t(projectile)],{ax,by,15,15});
-    Skin::label("AMMUNITION  /  RESERVE",{ax+20,by,cw-30,15},13,accent);
-    Skin::label(TextFormat("%d / %d",ammo.loaded(),ammo.remaining()),{ax,by+16,cw-10,25},22,ammo.empty()?RED:RAYWHITE);
-    skin.bar({ax,by+45,cw-12,13},ammo.reloading()?ammo.reloadProgress():float(ammo.loaded())/std::max(1,ammo.capacity()),ammo.empty(),ammo.reloading());
+    Skin::icon(world.repairSelected()?assets.abilityIcon:assets.projectileTextures[std::size_t(projectile)],{ax,by,15,15});
+    Skin::label(world.repairSelected()?"REPAIR TOOL":"AMMUNITION  /  RESERVE",{ax+20,by,cw-30,15},13,accent);
+    Skin::label(world.repairSelected()?"30 HP/s":TextFormat("%d / %d",ammo.loaded(),ammo.remaining()),{ax,by+16,cw-10,25},22,world.repairSelected()?(world.resources(world.team(),Economy::ResourceType::Metal)>0?LIME:RED):ammo.empty()?RED:RAYWHITE);
+    if(world.repairSelected())Skin::label("1 metal / 5 HP",{ax,by+45,cw-12,15},13,muted);
+    else skin.bar({ax,by+45,cw-12,13},ammo.reloading()?ammo.reloadProgress():float(ammo.loaded())/std::max(1,ammo.capacity()),ammo.empty(),ammo.reloading());
     const float ix=ax+cw+8;
     const Rectangle statusArea{ix,by,cw-6,15};
-    const bool ready=alive&&!ammo.reloading()&&!ammo.empty();
+    const bool ready=alive&&(world.repairSelected()?world.resources(world.team(),Economy::ResourceType::Metal)>0:!ammo.reloading()&&!ammo.empty());
     Skin::icon(ready?assets.readyIcon:assets.warningIcon,{ix,by,15,15},ready?LIME:GOLD);
-    Skin::label(!alive?"DISABLED":ammo.reloading()?"RELOADING":ammo.empty()?"OUT OF AMMO":"STATUS",{ix+20,by,cw-26,15},13,accent);
+    Skin::label(!alive?"DISABLED":world.repairSelected()?"REPAIR MODE":ammo.reloading()?"RELOADING":ammo.empty()?"OUT OF AMMO":"STATUS",{ix+20,by,cw-26,15},13,accent);
     Skin::label(contextHint(world,keys).c_str(),{ix,by+17,cw-6,20},16,alive?RAYWHITE:RED);
-    Skin::label(*message?message:(key(A::Reload)+": reload").c_str(),{ix,by+39,cw-6,20},14,*message?GOLD:muted);
+    Skin::label(*message?message:world.repairSelected()?"Hold fire to repair":(key(A::Reload)+": reload").c_str(),{ix,by+39,cw-6,20},14,*message?GOLD:muted);
     skin.divider({bx,by+65,bottom.width-24,2});
     const std::string movement=key(A::Forward)+"/"+key(A::Backward)+(world.inTank()?" Drive":" Forward/back")+" | "+key(A::Left)+"/"+key(A::Right)+(world.inTank()?" Turn":" Strafe")+" | Mouse Aim/Fire | "+key(A::Interact)+" Interact | "+key(A::Reload)+" Reload";
     Skin::label(movement.c_str(),{bx,by+68,bottom.width-24,16},14);
@@ -159,8 +163,8 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
         Skin::tooltip(world.inTank()?weaponName(world):Battlefield::roleAbilitySummary(world.infantry().type),unitInfo);
         Skin::tooltip(weaponName(world),weaponArea);
         Skin::tooltip("Current unit hit points",healthArea);
-        Skin::tooltip("Loaded rounds and reserve ammunition",ammoArea);
-        Skin::tooltip(ready?"Operational":ammo.reloading()?"Reloading":"Unavailable",statusArea);
+        Skin::tooltip(world.repairSelected()?"Hold fire to repair allies; consumes team metal":"Loaded rounds and reserve ammunition",ammoArea);
+        Skin::tooltip(ready?"Operational":world.repairSelected()?"Need metal":ammo.reloading()?"Reloading":"Unavailable",statusArea);
         for(std::size_t i=0;i<Economy::resourceCount;++i)
             Skin::tooltip(TextFormat("%s: %d (team stockpile)",Economy::names[i],world.resources(world.team(),Economy::ResourceType(i))),resourceAreas[i]);
     }

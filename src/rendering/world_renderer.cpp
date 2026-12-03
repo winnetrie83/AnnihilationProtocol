@@ -23,6 +23,9 @@ void drawObject(const Battlefield::Cell& cell,const GameAssets& assets,float x,f
             auto center=transform.point({left+w*.5f-313.5f,313.5f-top-h*.5f});
             sprite(t,center.x,center.y,w*scale,h*scale,angle,tint);
         };
+        if(cell.building.constructionRemaining>0){
+            tint=Fade(tint,.60f);layer(a.states[cell.team][stage],0,0,627,627);return;
+        }
         layer(a.states[cell.team][stage],0,0,627,627);
         if(stage>=2)return; // damaged sockets and rubble must not be hidden by intact machinery
         const int gx[]={238,248,243},gy[]={425,424,425},gw[]={149,130,139},gh[]={121,74,121};
@@ -195,6 +198,23 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
             });
         }
     }
+    for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x){
+        const auto& c=world.at(x,y);if(!isBuilding(c.object)||(c.building.capture<=0&&c.building.constructionRemaining<=0))continue;
+        const auto half=c.objectHalfExtents();
+        if(intel&&!intel->seesFootprint({float(x*tile+c.offsetX),float(y*tile+c.offsetY)},half))continue;
+        const auto h=c.objectHalfExtents();const float px=x*tile+c.offsetX,py=y*tile+c.offsetY-h.y-12;
+        const bool construction=c.building.constructionRemaining>0;
+        const float progress=construction?1.f-c.building.constructionRemaining/Building::constructionSeconds:c.building.capture;
+        queue.add(Layer::Effects,4,[px,py,progress,construction]{
+            DrawRectangleRec({px-35,py,70,7},BLACK);DrawRectangleRec({px-34,py+1,68*std::clamp(progress,0.f,1.f),5},construction?SKYBLUE:GOLD);
+        });
+    }
+    for(const auto& beam:world.repairBeams())if(seen(beam.from))queue.add(Layer::Effects,3,[&beam]{
+        const Vector2 a{beam.from.x,beam.from.y},b{beam.to.x,beam.to.y};
+        const Color color=beam.repairing?LIME:Color{110,200,210,255};
+        DrawLineEx(a,b,7.f,Fade(color,.25f));DrawLineEx(a,b,2.f,color);
+        DrawCircleV(b,3.f,color);
+    });
     queue.flush();
     if(grid)for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x)DrawRectangleLines(x*tile,y*tile,tile,tile,Fade(BLACK,.3f));
     if(debug.sectors) {

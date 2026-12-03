@@ -58,6 +58,18 @@ void World::stepUnits(float dt){
                 bestId=id;
             }
         });
+        if(!found){
+            // Buildings are fallback strategic targets; aim at the nearest footprint edge.
+            const int pad=int(std::ceil(closest/tile))+collisionPadding;
+            for(int y=std::max(0,int(u.pos.y/tile)-pad);y<std::min(map.height(),int(u.pos.y/tile)+pad+1);++y)
+                for(int x=std::max(0,int(u.pos.x/tile)-pad);x<std::min(map.width(),int(u.pos.x/tile)+pad+1);++x){
+                    const auto& c=map.at(x,y);if(!isBuilding(c.object)||c.team==u.team||c.building.health<=0)continue;
+                    Vec p{float(x*tile+c.offsetX),float(y*tile+c.offsetY)};auto h=c.objectHalfExtents();
+                    Vec edge{std::clamp(u.pos.x,p.x-h.x,p.x+h.x),std::clamp(u.pos.y,p.y-h.y,p.y+h.y)};
+                    float gap=distance(u.pos,edge);if(gap>=closest)continue;
+                    closest=gap;target=p;found=true;
+                }
+        }
         if(!found) {
             if(isStealth(u.type)) {
                 u.stillness=std::min(3.2f,u.stillness+dt);
@@ -73,6 +85,13 @@ void World::stepUnits(float dt){
             float angle=bearing(u.pos,target);
             auto dir=AnnihilationProtocol::forward(angle);
             Vec next{u.pos.x+dir.x*spec.speed*dt,u.pos.y+dir.y*spec.speed*dt};
+            if(blockedUnit(u,next,angle)){
+                for(float offset:{45.f,-45.f,90.f,-90.f}){
+                    const float alternative=angle+offset;const auto side=AnnihilationProtocol::forward(alternative);
+                    Vec candidate{u.pos.x+side.x*spec.speed*dt,u.pos.y+side.y*spec.speed*dt};
+                    if(!blockedUnit(u,candidate,alternative)){next=candidate;angle=alternative;break;}
+                }
+            }
             if(!blockedUnit(u,next,angle)) {
                 auto old=u.pos;const float oldHeading=u.heading;
                 u.pos=next;u.moving=true;
@@ -89,13 +108,13 @@ void World::stepUnits(float dt){
             const float desired=bearing(main,target);
             u.aim=Weapons::turnToward(u.aim,desired,turretSpeed(type)*dt);
             u.mainRotating=std::abs(std::remainder(u.aim-u.heading-oldMain,360.f))>.01f;
-            if(distance(main,target)<=spec.range&&std::abs(std::remainder(desired-u.aim,360.f))<5.f)fireTankWeapon(u,TurretSlot::Main,spec.interval,spec.shotSpeed,spec.range,spec.damage/(type==TankType::Mammoth?2:1));
+            if((bestId?distance(main,target):closest)<=spec.range&&std::abs(std::remainder(desired-u.aim,360.f))<5.f)fireTankWeapon(u,TurretSlot::Main,spec.interval,spec.shotSpeed,spec.range,spec.damage/(type==TankType::Mammoth?2:1));
             if(type==TankType::Mammoth) {
                 auto front=turretPosition(u.pos,u.heading,u.size,type,TurretSlot::Secondary);
                 const float magAim=bearing(front,target);
                 u.secondary.aim=Weapons::turnToward(u.secondary.aim,magAim,420.f*dt);
                 u.secondaryRotating=std::abs(std::remainder(u.secondary.aim-u.heading-oldSecondary,360.f))>.01f;
-                if(distance(front,target)<=magRange&&std::abs(std::remainder(magAim-u.secondary.aim,360.f))<5.f)fireTankWeapon(u,TurretSlot::Secondary,magInterval,magSpeed,magRange,magDamage);
+                if((bestId?distance(front,target):closest)<=magRange&&std::abs(std::remainder(magAim-u.secondary.aim,360.f))<5.f)fireTankWeapon(u,TurretSlot::Secondary,magInterval,magSpeed,magRange,magDamage);
             }
             continue;
         }

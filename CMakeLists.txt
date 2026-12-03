@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(AnnihilationProtocol VERSION 0.2.30 LANGUAGES C CXX)
+project(AnnihilationProtocol VERSION 0.2.31 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -25,6 +25,9 @@ add_executable(AnnihilationProtocol
     src/players/deployment.hpp
     src/ui/deployment_menu.hpp
     src/world/deployment.cpp
+    src/world/production.cpp
+    src/ui/building_menu.hpp
+    src/ui/building_menu.cpp
     src/players/player_state.hpp
     src/players/player_roster.hpp
     src/engine/game_events.hpp

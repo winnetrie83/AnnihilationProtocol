@@ -1,3 +1,12 @@
+## 0.2.31 - Production, Engineering & Base Warfare
+- Extend the existing Engineer with a selectable continuous repair beam, first-contact collision, friendly-only healing and Metal consumption. Add dedicated HUD state and reticle.
+- Add validated four-entry production queues, typed team resource purchases/refunds, sequential timed orders, blocked-exit waiting and safe external spawning. Preserve closed building collision, team gate animation and damage thresholds.
+- Add Engineer construction menu, rotated grid preview, footprint/spawn validation, twelve-second construction and progress rendering. Newly constructed buildings activate radar, income and machinery only after completion.
+- Add provisional passive production-building income, timed uncontested infantry capture and ownership transfer; cancel orders on capture/destruction.
+- Add AI fallback targeting of hostile buildings and simple local obstacle avoidance. No full pathfinding, strategic AI, new building artwork, aircraft or LAN replication.
+- Add rebindable F5/F9 menus and migrate settings v1/v2 to v3. Preserve map v7, all original assets and a single C++17 target.
+- Linked simulation, original PNG mask and settings tests passed; all translation units passed mock-raylib syntax validation with warnings as errors. Native graphics/audio and Windows runtime not verified.
+
 ## 0.2.30 - Building visibility, layering and scale fixes
 - Reduce factory default canvas from 800 to 267 world pixels; allow standard 50–200% editor scaling.
 - Reveal building footprint edges rather than requiring the anchor to enter sensor range. Keep fog masking and last-known memory.

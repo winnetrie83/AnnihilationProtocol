@@ -1,4 +1,18 @@
-# Annihilation Protocol v0.2.30 — Building fixes
+# Annihilation Protocol v0.2.31 — Production, Engineering & Base Warfare
+
+
+## v0.2.31 — Production, Engineering & Base Warfare
+
+Extract over v0.2.30, keeping all existing assets, maps and `.git`. This archive includes the complete source tree and updated build/documentation files, with no changed or new assets. One C++17 CMake target and map format v7 remain unchanged. Runtime orders, capture progress and constructed buildings are reset with the battlefield, not saved to the original map.
+
+- Engineer: select primary shotgun (1) or secondary repair beam (2) using the existing weapon/turret bindings. Hold fire to emit a 160-world-pixel beam, with up to 30 HP/s at 1 team Metal per 5 HP. Repairs friendly vehicles, androids, turrets and intact damaged buildings; the first physical obstacle blocks the beam. No ammunition or new audio sample is used. Repair does not resurrect wrecks.
+- F5 (rebindable): open the nearby friendly production building menu on foot. Vehicle Plant produces the four tanks; Android Barracks produces Combat/Heavy Androids. At most four queued orders per building, one active order at a time. Full refund on manual cancellation; orders lost on destruction/capture are not refunded. Heavy damage pauses production. When ready, gates animate and units spawn outside the closed collision footprint; blocked exits wait. Tanks are unmanned and androids are AI-controlled.
+- F9 (rebindable): Engineer construction menu for the three existing building types. Select, rotate and preview on the tile grid; click a valid site within 80 world pixels of the Engineer measured from the footprint. Validate map bounds, existing objects, spawn points, unit collisions and team resource costs. The site reserves its footprint and is vulnerable immediately; it takes 12 seconds to become operational. The tinted base and progress bar are temporary construction visuals, not new construction-site art.
+- Provisional team income every five seconds: operational Vehicle Plant adds 5 Credits, 1 Metal and 1 Fuel; Android Barracks adds 5 Credits and 1 Electronics. Heavy damage, destruction or unfinished construction disables income. Production and construction cost four existing resources; repair consumes Metal. Balance is provisional.
+- Uncontested hostile buildings are captured after eight seconds within 45 world pixels of their footprint by deployed on-foot players. Contested capture resets progress. Owner, team textures and radar coverage change; captured orders are discarded. Parked unmanned units do not contest capture.
+- AI falls back to hostile building targets and tries nearby alternate movement directions if blocked. Full strategic AI, pathfinding, AI production/collection, resource nodes, power grid, dedicated construction-site artwork, new building types and aircraft remain pending, as does LAN replication.
+- Settings v3 adds the two menu bindings and reads v1/v2 configurations. Existing key conflict handling remains in force.
+- Verification: linked headless tests passed for costs/refunds, sequential production, blocked/safe exits, capture, real projectile damage and continuous repair, construction and radar activation, income, AI targeting and reset. Actual original PNG masks were tested for factory spawning, damage and repair. Settings migration and key rebinding passed. All translation units passed warning-as-error syntax checks with temporary raylib declarations; native raylib/Windows graphical and audio runtime still require local testing.
 
 ## v0.2.30 — Building fixes
 

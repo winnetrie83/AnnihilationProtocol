@@ -16,6 +16,13 @@ inline float crosshairSpread(const Battlefield::CombatUnit& unit,Weapons::Projec
 inline void drawCrosshair(const Battlefield::World& world,const Rendering::GameAssets& assets,const GameLayout& layout,Camera2D camera){
     const auto mouse=GetMousePosition();
     if(!layout.contains(mouse)||world.playerHealth()<=0)return;
+    if(world.repairSelected()){
+        BeginScissorMode(int(layout.field.x),int(layout.field.y),int(layout.field.width),int(layout.field.height));
+        DrawCircleLines(int(mouse.x),int(mouse.y),12,LIME);
+        DrawLine(int(mouse.x)-7,int(mouse.y),int(mouse.x)+7,int(mouse.y),LIME);
+        DrawLine(int(mouse.x),int(mouse.y)-7,int(mouse.x),int(mouse.y)+7,LIME);
+        EndScissorMode();return;
+    }
     const auto& u=world.controlled();const auto projectile=selectedProjectile(world);
     const auto texture=assets.crosshairs.at(static_cast<std::size_t>(projectile));
     const auto aimOrigin=world.playerAimOrigin();

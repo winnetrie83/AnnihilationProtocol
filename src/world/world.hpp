@@ -15,6 +15,8 @@ using Entities::EntityId; using Entities::PlayerId;
 struct PassengerInput { float aim=0; bool aimChanged=false, fire=false; };
 struct PlayerInput { PlayerId player=0; Input input; };
 struct Salvage { Vec pos; int amount; Economy::ResourceType type=Economy::ResourceType::Credits; };
+struct RepairBeam { Vec from,to; bool repairing=false; };
+struct ProductionOrder { int x,y; Object type; std::uint8_t team; float remaining; };
 struct Impact { Vec position; float age=0.f; };
 enum class Action { Interact, Reload, Sentry, Mine, CycleClass, MainTurret, SecondaryTurret, Passenger, PassengerReload };
 // Vereiste 3: 3. useful and correct encapsulation (explain why)
@@ -49,6 +51,16 @@ public:
     const char* deployPlayer(PlayerId id,Object type);
     int resources(std::uint8_t team,Economy::ResourceType type=Economy::ResourceType::Credits) const {return team<teamResources.size()?teamResources[team].amount(type):0;}
     bool canAfford(std::uint8_t team,const Economy::ResourceCost& cost) const {return team<teamResources.size()&&teamResources[team].canAfford(cost); }
+    bool repairSelected() const { return !inTank() && isEngineer(controlled().type) && localPlayer().repairSelected; }
+    const std::vector<RepairBeam>& repairBeams() const {return beams;}
+    const std::vector<ProductionOrder>& production() const {return orders;}
+    int nearbyProducer(PlayerId id) const;
+    const char* orderUnit(PlayerId id,Object type);
+    const char* cancelOrder(PlayerId id);
+    static Economy::ResourceCost productionCost(Object type);
+    static Economy::ResourceCost constructionCost(Object type);
+    const char* constructionError(PlayerId id,Object type,int x,int y,int rotation) const;
+    const char* construct(PlayerId id,Object type,int x,int y,int rotation);
     const std::vector<Salvage>& salvage() const {return pickups;}
 
     const char* command(PlayerId player,Action action,float aim=0);
@@ -126,6 +138,14 @@ private:
     void damageUnit(CombatUnit& unit,int damage,PlayerId attacker=0);
     void damageObject(int index,int damage,unsigned attackerTeam);
     void stepBuildings(float dt);
+    void repair(Players::PlayerState& player,float dt);
+    void stepProduction(float dt);
+    void stepCapture(float dt);
+    std::vector<RepairBeam> beams;
+    // Vereiste 45: 45. useful container class
+    // De vector bewaart de wachtrijen in volgorde van bestelling en laat annuleren toe.
+    std::vector<ProductionOrder> orders;
+    float incomeTime=0;
     bool outside(const Physics::Collider& shape) const;
     int blockingObject(Vec p,float r) const;
     int blockingObject(const Physics::Collider& shape) const;

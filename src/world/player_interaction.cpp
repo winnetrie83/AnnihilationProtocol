@@ -72,6 +72,7 @@ const char* World::reloadWeapon(){return reloadWeapon(local());}
 const char* World::reloadWeapon(Players::PlayerState& player) {
     if(!active(player).alive())return "Destroyed - reset training";
     auto& u=active(player);
+    if(!player.vehicle&&isEngineer(u.type)&&player.repairSelected)return "Repair beam needs no ammunition";
     auto& ammo=secondarySelected(player)?u.secondary.ammo:u.ammo;
     if(ammo.reloading())return "Already reloading";
     if(ammo.loaded()==ammo.capacity())return "Magazine full";
@@ -107,7 +108,8 @@ void World::stepInfantry(Players::PlayerState& player,Input input,float dt){
         s.camouflaged=false;
     }
     s.moving=distance(old,s.pos)>.01f;
-    s.cooldown=std::max(0.f,s.cooldown-dt);s.ammo.update(dt);if(input.fire)fireInfantry(s);
+    s.cooldown=std::max(0.f,s.cooldown-dt);s.ammo.update(dt);if(input.fire){if(isEngineer(s.type)&&player.repairSelected)repair(player,dt);else fireInfantry(s);}
+    else player.repairCredit=0;
 }
 const char* World::deploySentry(float aim){return deploySentry(local(),aim);}
 const char* World::deploySentry(Players::PlayerState& player,float aim){

@@ -65,6 +65,7 @@ void World::resetBattlefield(){
     grid.reset(map.width()*tile,map.height()*tile);
     for(auto& stock:teamResources)stock.reset();
     pickups.clear();
+    beams.clear();orders.clear();incomeTime=0;
     shots.clear();
     activeImpacts.clear();
     minesPlaced.clear();
@@ -327,6 +328,7 @@ void World::stepPlayers(const std::vector<PlayerInput>& inputs,float dt,Passenge
         }
         return input;
     };
+    beams.clear();
     for(auto& u:registry.all()){
         u.recoil=std::max(0.f,u.recoil-dt);
         u.secondary.recoil=std::max(0.f,u.secondary.recoil-dt);
@@ -349,7 +351,7 @@ void World::stepPlayers(const std::vector<PlayerInput>& inputs,float dt,Passenge
         advanceTracks(u,old,oldHeading);
         grid.move(u.id,old,u.pos);
     }
-    stepBuildings(dt);stepUnits(dt);stepMines(dt);stepShots(dt);stepResources(dt);
+    stepCapture(dt);stepBuildings(dt);stepProduction(dt);stepUnits(dt);stepMines(dt);stepShots(dt);stepResources(dt);
     for(auto& impact:activeImpacts)impact.age+=dt;
     activeImpacts.erase(std::remove_if(activeImpacts.begin(),activeImpacts.end(),[](const Impact& i) {
         return i.age>=.35f;

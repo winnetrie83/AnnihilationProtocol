@@ -26,6 +26,10 @@ inline constexpr int buildingIndex(Object o) { return int(o)-int(Object::Vehicle
 struct Building {
     int health=-1;
     float gate=0;
+    float capture=0;
+    int capturingTeam=-1;
+    float constructionRemaining=0;
+    static constexpr float constructionSeconds=12.f;
     static constexpr int maxHealth(Object o) { return o==Object::VehiclePlant?1500:o==Object::AndroidBarracks?700:900; }
     int stage(Object o) const { return health<0?0:health==0?3:health*3<=maxHealth(o)?2:health*3<=maxHealth(o)*2?1:0; }
 };

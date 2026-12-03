@@ -91,7 +91,7 @@ public:
         };
         for(const auto& unit:units)if(friendly(unit))reveal(unit.pos,sensorRange(unit,localControlled));
         for(int y=0;y<height;++y)for(int x=0;x<width;++x){
-            const auto& c=map.at(x,y);if(!isBuilding(c.object)||c.team!=team||c.building.health<=0)continue;
+            const auto& c=map.at(x,y);if(!isBuilding(c.object)||c.team!=team||c.building.health<=0||c.building.constructionRemaining>0)continue;
             auto size=c.objectSize();
             const float range=c.object==Object::RadarStation&&c.building.stage(c.object)<2?600.f:std::hypot(size.x,size.y)*.5f+30.f;
             reveal({float(x*tile+c.offsetX),float(y*tile+c.offsetY)},range);
@@ -103,14 +103,7 @@ public:
             if(!isBuilding(c.object))continue;
             const auto h=c.objectHalfExtents();
             const float cx=float(x*tile+c.offsetX),cy=float(y*tile+c.offsetY);
-            for(const auto& observer:observers){
-                const float dx=std::max(0.f,std::abs(observer.pos.x-cx)-h.x);
-                const float dy=std::max(0.f,std::abs(observer.pos.y-cy)-h.y);
-                if(dx*dx+dy*dy<=observer.range*observer.range){
-                    memory[y*width+x]=c;
-                    break;
-                }
-            }
+            if(seesFootprint({cx,cy},h))memory[y*width+x]=c;
         }
         // Static observers do not require a new GPU texture upload.
         const bool moved=fresh||observers.size()!=previousObservers.size()||
@@ -130,6 +123,13 @@ public:
             if(dx*dx+dy*dy<=range*range)return true;
         }
         return false;
+    }
+    bool seesFootprint(AnnihilationProtocol::Vec pos,AnnihilationProtocol::Vec half)const{
+        for(const auto& observer:observers){
+            const float dx=std::max(0.f,std::abs(observer.pos.x-pos.x)-half.x);
+            const float dy=std::max(0.f,std::abs(observer.pos.y-pos.y)-half.y);
+            if(dx*dx+dy*dy<=observer.range*observer.range)return true;
+        }return false;
     }
     bool detects(const Battlefield::CombatUnit& unit) const {
         if(!unit.present()||!unit.alive())return false;
