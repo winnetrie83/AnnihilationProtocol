@@ -5,18 +5,19 @@
 namespace MapEditor {
 using namespace Battlefield;
 void Editor::palette(const Rendering::GameAssets& assets, int height) {
-    if (skin.button("Terrain",{12,58,56,30},!contextOpen)) { paletteTab=0; page=0; }
-    if (skin.button("Objects",{76,58,58,30},!contextOpen)) { paletteTab=1; page=0; }
-    if (skin.button("Units",{142,58,46,30},!contextOpen)) { paletteTab=2; page=0; }
-    const Rectangle tabs[]={{12,58,56,30},{76,58,58,30},{142,58,46,30}};
+    if (skin.button("Tiles",{12,58,42,30},!contextOpen)) { paletteTab=0; page=0; }
+    if (skin.button("Props",{56,58,44,30},!contextOpen)) { paletteTab=1; page=0; }
+    if (skin.button("Units",{102,58,34,30},!contextOpen)) { paletteTab=2; page=0; }
+    if (skin.button("Bldgs",{138,58,50,30},!contextOpen)) { paletteTab=3; page=0; }
+    const Rectangle tabs[]={{12,58,42,30},{56,58,44,30},{102,58,34,30},{138,58,50,30}};
     DrawRectangleLinesEx(tabs[paletteTab],2,GOLD);
     const bool terrainTab=paletteTab==0;
-    const int count = terrainTab ? int(terrainCatalog.size()) : paletteTab==1 ? int(Object::LightTank)-1 : int(unitSpecs.size());
+    const int count = terrainTab ? int(terrainCatalog.size()) : paletteTab==1 ? int(Object::LightTank)-1 : paletteTab==2?int(unitSpecs.size()):3;
     const int perPage = std::max(1,(height-326)/34);
     const int lastPage = (count-1)/perPage;
     page=std::clamp(page,0,lastPage);
     for (int row=0; row<perPage && page*perPage+row<count; ++row) {
-        int id=page*perPage+row+(terrainTab?0:paletteTab==1?1:int(Object::LightTank));
+        int id=page*perPage+row+(terrainTab?0:paletteTab==1?1:paletteTab==2?int(Object::LightTank):int(Object::VehiclePlant));
         Rectangle r{12,96.f+row*34,176,30};
         bool hover=CheckCollisionPointRec(GetMousePosition(),r);
         skin.field(r,hover);

@@ -128,6 +128,7 @@ int GameApplication::run() {
                 simMs=float((GetTime()-start)*1000.0);
                 particles.update(ticks*Engine::FixedStep::interval);
                 particles.observe(world.units(),ticks*Engine::FixedStep::interval);
+                particles.observeBuildings(world.mapData(),ticks*Engine::FixedStep::interval);
                 intel.update(world.mapData(),world.units(),world.team(),world.controlled().id);
                 for(const auto& event:world.events()){
                     particles.onEvent(event);
@@ -222,7 +223,7 @@ int GameApplication::run() {
 // Een fout bij het laden van assets wordt gelogd; daarna sluiten audio en venster.
 int GameApplication::execute() {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE|FLAG_VSYNC_HINT);
-    InitWindow(1280,800,"Annihilation Protocol v0.2.28");
+    InitWindow(1280,800,"Annihilation Protocol v0.2.30");
     SetWindowMinSize(800,600);
     SetExitKey(KEY_NULL);
     SetTargetFPS(60);

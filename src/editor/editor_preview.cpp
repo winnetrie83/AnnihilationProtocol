@@ -23,6 +23,7 @@ void Editor::drawSelection(Rectangle area,float scale,const Rendering::GameAsset
     if (mode==Mode::Spawn) valid=valid && map.playerCapacity()<maxPlayers;
     if (mode==Mode::Object || (mode==Mode::Move && !brush.spawn)) {
         Cell preview=placement(x,y,mouse,area,scale);
+        valid=valid&&footprintClear(x,y,preview);
         Camera2D camera{}; camera.offset={area.x,area.y}; camera.zoom=scale;
         BeginMode2D(camera);
         Rendering::drawObject(preview,assets,x*tile+preview.offsetX,y*tile+preview.offsetY,Fade(valid?WHITE:RED,.55f));
@@ -39,6 +40,7 @@ void Editor::drawSelection(Rectangle area,float scale,const Rendering::GameAsset
             DrawTexturePro(t,{0,0,float(t.width),float(t.height)},{area.x+xx*size,area.y+yy*size,size,size},{0,0},0,Fade(WHITE,.55f));
         box={area.x+x0*size,area.y+y0*size,(x1-x0+1)*size,(y1-y0+1)*size};
     } else {
+        valid=valid&&footprintClear(x,y,placement(x,y,mouse,area,scale));
         DrawCircle(int(box.x+size/2),int(box.y+size/2),size*.3f,Fade(valid?GREEN:RED,.55f));
         DrawText(TextFormat("%d",mode==Mode::Move?int(brush.spawn):map.nextSpawnPlayer()),int(box.x+size*.35f),int(box.y+size*.25f),std::max(8,int(size*.5f)),WHITE);
     }

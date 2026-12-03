@@ -33,21 +33,21 @@ void drawTacticalMap(const Battlefield::World& world,const TacticalIntel& intel,
     BeginScissorMode(int(inner.x),int(inner.y),int(inner.width),int(inner.height));
     DrawRectangleRec(r,{11,17,20,255});
     const float t=tile*p.scale;
-    const int x0=std::clamp(int(std::floor((inner.x-r.x)/t))-2,0,map.width()),x1=std::clamp(int(std::ceil((inner.x+inner.width-r.x)/t))+2,x0,map.width());
-    const int y0=std::clamp(int(std::floor((inner.y-r.y)/t))-2,0,map.height()),y1=std::clamp(int(std::ceil((inner.y+inner.height-r.y)/t))+2,y0,map.height());
+    const int x0=std::clamp(int(std::floor((inner.x-r.x)/t))-objectSearchPadding,0,map.width()),x1=std::clamp(int(std::ceil((inner.x+inner.width-r.x)/t))+objectSearchPadding,x0,map.width());
+    const int y0=std::clamp(int(std::floor((inner.y-r.y)/t))-objectSearchPadding,0,map.height()),y1=std::clamp(int(std::ceil((inner.y+inner.height-r.y)/t))+objectSearchPadding,y0,map.height());
     for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x){
         const auto color=terrainColor(map.at(x,y).terrain);
         DrawRectangleRec({r.x+x*t,r.y+y*t,t,t},color);
     }
     // Draw obstacles after all terrain, so wide objects cannot be overwritten by the next tile.
     for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x){
-        if(intel.at(x,y)==TacticalIntel::Visibility::Unknown)continue;
         const auto& c=intel.remembered(x,y);
+        if(intel.at(x,y)==TacticalIntel::Visibility::Unknown&&!isBuilding(c.object))continue;
         // Never leak live obstacle changes outside sensor range.
-        if(c.object!=Object::None&&!isCombatUnit(c.object)&&c.blocks()){
+        if(c.object!=Object::None&&!isCombatUnit(c.object)&&(c.blocks()||isBuilding(c.object))){
             const auto center=p.point({float(x*tile+c.offsetX),float(y*tile+c.offsetY)});
             const auto half=c.objectHalfExtents();
-            DrawRectangleRec({center.x-half.x*p.scale,center.y-half.y*p.scale,2*half.x*p.scale,2*half.y*p.scale},Color{42,59,39,255});
+            DrawRectangleRec({center.x-half.x*p.scale,center.y-half.y*p.scale,2*half.x*p.scale,2*half.y*p.scale},isBuilding(c.object)?(c.building.health==0?DARKGRAY:c.team==world.team()?friendly:hostile):Color{42,59,39,255});
         }
     }
     if(fog)fog->draw(r);

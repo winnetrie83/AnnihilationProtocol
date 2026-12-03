@@ -97,6 +97,7 @@ private:
     MapData map,originalMap; int localSpawnSlot=1;
     Entities::Registry registry; Physics::SpatialGrid grid; Players::Roster players;
     std::vector<unsigned char> objectHits;
+    int collisionPadding=2;
     std::vector<Impact> activeImpacts;
     std::array<Economy::ResourceStockpile,14> teamResources{};
     std::vector<Salvage> pickups;
@@ -123,7 +124,8 @@ private:
     EntityId addUnit(CombatUnit unit);
     void emit(Engine::EventType type,Vec p,EntityId id=0,PlayerId player=0,Weapons::ProjectileType projectile=Weapons::ProjectileType::Pistol,float heading=0.f);
     void damageUnit(CombatUnit& unit,int damage,PlayerId attacker=0);
-    void damageObject(int index);
+    void damageObject(int index,int damage,unsigned attackerTeam);
+    void stepBuildings(float dt);
     bool outside(const Physics::Collider& shape) const;
     int blockingObject(Vec p,float r) const;
     int blockingObject(const Physics::Collider& shape) const;

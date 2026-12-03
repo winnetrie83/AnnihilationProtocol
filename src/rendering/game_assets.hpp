@@ -19,6 +19,13 @@ public:
     GameAssets& operator=(const GameAssets&) = delete;
     std::array<Texture2D,Battlefield::terrainCatalog.size()> terrain{};
     std::array<Texture2D,Battlefield::objectCatalog.size()> objects{};
+    struct BuildingTextures {
+        std::array<std::array<Texture2D,4>,14> states{};
+        std::array<Texture2D,9> gates{};
+        std::array<std::array<Texture2D,8>,14> dish{};
+    };
+    std::array<BuildingTextures,3> buildings{};
+    std::array<Texture2D,12> fans{};
     std::array<Texture2D,Vehicles::teamColorNames.size()> tankTurretBases{}, mammothSecondaryBarrels{};
     std::array<std::array<Texture2D,Vehicles::teamColorNames.size()>,Battlefield::unitSpecs.size()> unitBodies{}, unitWeapons{};
     std::array<Texture2D,static_cast<std::size_t>(Weapons::ProjectileType::Count)> projectileTextures{};
@@ -27,7 +34,7 @@ public:
     std::array<Texture2D,3> trackTextures{}; // small, large, double; paired ground marks
     std::array<Texture2D,8> crosshairs{}; // projectile order
     Texture2D muzzleSmall{},muzzleHeavy{},spark{},flame{},dust{},casing{},burst{};
-    std::array<Texture2D,5> smokeFrames{};
+    std::array<Texture2D,5> smokeFrames{},steamFrames{};
     Texture2D abilityIcon{},infoIcon{},healthIcon{},readyIcon{},warningIcon{},targetIcon{},stealthIcon{},driveIcon{};
     Physics::MaskCatalog masks;
     unsigned textureCount() const { return cache.size(); }

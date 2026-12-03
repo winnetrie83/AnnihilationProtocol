@@ -36,6 +36,7 @@ private:
     void loadChosen(const std::string& chosen);
     void beginMove();
     Battlefield::Cell placement(int x, int y, Vector2 mouse, Rectangle area, float scale) const;
+    bool footprintClear(int x,int y,const Battlefield::Cell& candidate) const;
     bool canPlace(int x, int y) const;
     void pick(float wx, float wy);
     int paletteTab = 1; // 0 terrain, 1 objects, 2 combat units

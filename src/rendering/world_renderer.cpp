@@ -14,6 +14,25 @@ void drawObject(const Battlefield::Cell& cell,const GameAssets& assets,float x,f
         Battlefield::CombatUnit unit{cell.object,{x,y},cell.team,90.f*cell.rotation,90.f*cell.rotation,0,cell.sizePercent/100.f,Battlefield::unitSpec(cell.object).health,cell.solid,cell.unmanned};
         drawCombatUnit(unit,assets,tint); return;
     }
+    if(Battlefield::isBuilding(cell.object)){
+        const int b=Battlefield::buildingIndex(cell.object), stage=cell.building.stage(cell.object);
+        const auto& a=assets.buildings[b];const auto size=cell.objectSize();
+        const float angle=90.f*cell.rotation, scale=size.x/627.f;
+        const AnnihilationProtocol::Transform2D transform{{x,y},angle,scale};
+        auto layer=[&](Texture2D t,float left,float top,float w,float h){
+            auto center=transform.point({left+w*.5f-313.5f,313.5f-top-h*.5f});
+            sprite(t,center.x,center.y,w*scale,h*scale,angle,tint);
+        };
+        layer(a.states[cell.team][stage],0,0,627,627);
+        if(stage>=2)return; // damaged sockets and rubble must not be hidden by intact machinery
+        const int gx[]={238,248,243},gy[]={425,424,425},gw[]={149,130,139},gh[]={121,74,121};
+        const int fanRects[3][4][4]={{{130,164,52,54},{444,164,50,54},{111,436,55,50},{458,436,56,50}},{{142,188,48,42},{434,188,49,42},{134,414,48,38},{442,414,48,38}},{{116,238,50,50},{458,238,50,50},{113,438,52,44},{458,438,52,44}}};
+        layer(a.gates[std::clamp(int(cell.building.gate*8+.5f),0,8)],gx[b],gy[b],gw[b],gh[b]);
+        const int frame=int(std::fmod(GetTime()/0.055,12.0));
+        for(int i=0;i<4;++i){const auto& r=fanRects[b][i];layer(assets.fans[(frame+i*3)%12],r[0],r[1],r[2],r[3]);}
+        if(b==2)layer(a.dish[cell.team][int(std::fmod(GetTime()/0.15,8.0))],226,40,174,248);
+        return;
+    }
     const auto texture = assets.objects.at(int(cell.object));
     const auto size = cell.objectSize();
     const float w = size.x, h = size.y;
@@ -27,10 +46,10 @@ void drawMap(const Battlefield::MapData& map,const GameAssets& assets,bool grid,
         const Rectangle view=viewport?*viewport:Rectangle{0,0,float(GetScreenWidth()),float(GetScreenHeight())};
         Vector2 a=GetScreenToWorld2D({view.x,view.y},*camera);
         Vector2 b=GetScreenToWorld2D({view.x+view.width,view.y+view.height},*camera);
-        firstX=std::clamp(int(a.x/tile)-2,0,lastX);
-        firstY=std::clamp(int(a.y/tile)-2,0,lastY);
-        lastX=std::clamp(int(b.x/tile)+3,firstX,lastX);
-        lastY=std::clamp(int(b.y/tile)+3,firstY,lastY);
+        firstX=std::clamp(int(a.x/tile)-objectSearchPadding,0,lastX);
+        firstY=std::clamp(int(a.y/tile)-objectSearchPadding,0,lastY);
+        lastX=std::clamp(int(b.x/tile)+objectSearchPadding+1,firstX,lastX);
+        lastY=std::clamp(int(b.y/tile)+objectSearchPadding+1,firstY,lastY);
     }
     for (int y=firstY; y<lastY; ++y) {
         for (int x=firstX; x<lastX; ++x) {
@@ -65,8 +84,8 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
     Vector2 a=GetScreenToWorld2D({viewport.x,viewport.y},camera),
             b=GetScreenToWorld2D({viewport.x+viewport.width,viewport.y+viewport.height},camera);
     auto visible=[&](Vec p,float r){return p.x+r>=a.x&&p.x-r<=b.x&&p.y+r>=a.y&&p.y-r<=b.y;};
-    int x0=std::clamp(int(a.x/tile)-3,0,world.mapData().width()),x1=std::clamp(int(b.x/tile)+4,x0,world.mapData().width());
-    int y0=std::clamp(int(a.y/tile)-3,0,world.mapData().height()),y1=std::clamp(int(b.y/tile)+4,y0,world.mapData().height());
+    int x0=std::clamp(int(a.x/tile)-objectSearchPadding,0,world.mapData().width()),x1=std::clamp(int(b.x/tile)+objectSearchPadding+1,x0,world.mapData().width());
+    int y0=std::clamp(int(a.y/tile)-objectSearchPadding,0,world.mapData().height()),y1=std::clamp(int(b.y/tile)+objectSearchPadding+1,y0,world.mapData().height());
     using Visibility=UI::TacticalIntel::Visibility;
     auto known=[&](int x,int y){return !intel||intel->at(x,y)!=Visibility::Unknown;};
     auto cellAt=[&](int x,int y)->const Cell&{return intel?intel->remembered(x,y):world.at(x,y);};
@@ -78,14 +97,14 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
         sprite(assets.terrain[int(cell.terrain)],x*tile+tile/2.f,y*tile+tile/2.f,tile,tile);
     }
     for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x) {
-        if(!known(x,y))continue;
         const auto& c=cellAt(x,y);
+        if(!known(x,y)&&!isBuilding(c.object))continue;
         if(c.object==Object::None)continue;
         Vec pos{float(x*tile+c.offsetX),float(y*tile+c.offsetY)};
         auto h=c.objectHalfExtents();
         if(!visible(pos,std::hypot(h.x,h.y)))continue;
         bool tree=c.object==Object::Tree||c.object==Object::GreenTreeSmall||c.object==Object::BrownTreeLarge||c.object==Object::BrownTreeSmall;
-        Layer layer=tree?Layer::Canopy:c.solid?Layer::Obstacles:Layer::Decals;
+        Layer layer=isBuilding(c.object)?Layer::Buildings:tree?Layer::Canopy:c.solid?Layer::Obstacles:Layer::Decals;
         queue.add(layer,0,[&,pos,x,y]{drawObject(cellAt(x,y),assets,pos.x,pos.y);});
         if(debug.colliders&&c.solid&&(!intel||intel->at(x,y)==Visibility::Visible))queue.add(Layer::Debug,0,[&,x,y] {
             drawCollider(world.objectCollider(world.at(x,y),x,y),ORANGE);
@@ -162,7 +181,7 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
                 case ParticleKind::Dust:texture=assets.dust;tint=Fade({165,137,100,255},fade*.55f);radius*=1.f+fraction;break;
                 case ParticleKind::Smoke:{
                     const auto frame=std::min(assets.smokeFrames.size()-1,std::size_t(fraction*assets.smokeFrames.size()));
-                    texture=assets.smokeFrames[frame];tint=Fade(WHITE,fade*.8f);radius*=1.f+fraction;angle+=fraction*30.f;break;
+                    texture=particle.variant==1?assets.steamFrames[frame]:assets.smokeFrames[frame];tint=Fade(WHITE,fade*(particle.variant==1?.3f:.8f));radius*=1.f+fraction;angle+=fraction*30.f;break;
                 }
                 }
                 if(texture.id){

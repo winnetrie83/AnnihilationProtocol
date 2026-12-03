@@ -26,11 +26,26 @@ bool Editor::canPlace(int x,int y) const {
     if (mode==Mode::Move && x==selectedX && y==selectedY) return true;
     return !map.at(x,y).occupied();
 }
+bool Editor::footprintClear(int x,int y,const Cell& c) const {
+    if(c.object==Object::None&&!c.spawn&&mode!=Mode::Spawn)return true;
+    auto half=c.spawn||mode==Mode::Spawn?AnnihilationProtocol::Vec{32,32}:c.objectHalfExtents();
+    const float cx=x*tile+c.offsetX,cy=y*tile+c.offsetY;
+    if(isBuilding(c.object)&&(cx-half.x<0||cy-half.y<0||cx+half.x>map.width()*tile||cy+half.y>map.height()*tile))return false;
+    for(int yy=std::max(0,y-objectSearchPadding);yy<=std::min(map.height()-1,y+objectSearchPadding);++yy)
+        for(int xx=std::max(0,x-objectSearchPadding);xx<=std::min(map.width()-1,x+objectSearchPadding);++xx){
+            if((xx==x&&yy==y)||(mode==Mode::Move&&xx==selectedX&&yy==selectedY))continue;
+            const auto& other=map.at(xx,yy);if(!other.occupied()||(!isBuilding(c.object)&&!isBuilding(other.object)))continue;
+            if(!other.spawn&&!other.solid&&!isBuilding(other.object))continue;
+            auto h=other.spawn?AnnihilationProtocol::Vec{32,32}:other.objectHalfExtents();
+            if(std::abs(cx-(xx*tile+other.offsetX))<half.x+h.x&&std::abs(cy-(yy*tile+other.offsetY))<half.y+h.y)return false;
+        }
+    return true;
+}
 void Editor::pick(float wx,float wy) {
     selectedX=selectedY=-1;
     // Reverse drawing order: select the uppermost object under the cursor.
-    for (int y=std::min(map.height()-1,int(wy/tile)+2);y>=std::max(0,int(wy/tile)-2);--y)
-        for (int x=std::min(map.width()-1,int(wx/tile)+2);x>=std::max(0,int(wx/tile)-2);--x) {
+    for (int y=std::min(map.height()-1,int(wy/tile)+objectSearchPadding);y>=std::max(0,int(wy/tile)-objectSearchPadding);--y)
+        for (int x=std::min(map.width()-1,int(wx/tile)+objectSearchPadding);x>=std::max(0,int(wx/tile)-objectSearchPadding);--x) {
             const Cell& cell=map.at(x,y);
             if (!cell.occupied()||!layerVisible(cell)) continue;
             const auto half=cell.spawn?AnnihilationProtocol::Vec{22.f,22.f}:cell.objectHalfExtents();
@@ -83,6 +98,7 @@ void Editor::objectInput(Rectangle area,float scale,Rectangle viewport) {
         if (mode==Mode::Select) { pick(wx,wy); return; }
         if (!canPlace(x,y)) { message="Cell occupied"; return; }
         Cell placed=placement(x,y,mouse,area,scale);
+        if(!footprintClear(x,y,placed)){message="Building footprint overlaps an object or map boundary";return;}
         if(!layerVisible(placed)){message="Layer hidden - show it before editing";return;}
         placed.terrain=cell.terrain;
         if (mode==Mode::Spawn) {

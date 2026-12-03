@@ -73,6 +73,13 @@ void World::resetBattlefield(){
     lastMetrics={};
     fired=destroyed=0;
     objectHits.assign(std::size_t(map.width()*map.height()),0);
+    collisionPadding=2;
+    for(int y=0;y<map.height();++y)for(int x=0;x<map.width();++x){
+        auto c=map.at(x,y); if(isBuilding(c.object)){
+            c.building.health=Building::maxHealth(c.object);map.setCell(x,y,c);
+            auto h=c.objectHalfExtents();collisionPadding=std::max(collisionPadding,int(std::ceil(std::max(h.x,h.y)/tile))+1);
+        }
+    }
     if(!addPlayer(1,localSpawnSlot,team))throw std::runtime_error("Local spawn is blocked");
     spawnUnits();
     for(const auto& player:previous)if(player.id!=1)addPlayer(player.id,player.spawnSlot,player.team);
@@ -133,8 +140,8 @@ bool World::outside(const Physics::Collider& shape) const{
 int World::blockingObject(Vec p,float r) const{return blockingObject(Physics::circle(p,r));}
 int World::blockingObject(const Physics::Collider& shape) const{
     auto p=shape.center;float r=Physics::extent(shape);
-    for(int y=std::max(0,int((p.y-r)/tile)-2);y<=std::min(map.height()-1,int((p.y+r)/tile)+2);++y)
-        for(int x=std::max(0,int((p.x-r)/tile)-2);x<=std::min(map.width()-1,int((p.x+r)/tile)+2);++x) {
+    for(int y=std::max(0,int((p.y-r)/tile)-collisionPadding);y<=std::min(map.height()-1,int((p.y+r)/tile)+collisionPadding);++y)
+        for(int x=std::max(0,int((p.x-r)/tile)-collisionPadding);x<=std::min(map.width()-1,int((p.x+r)/tile)+collisionPadding);++x) {
             const auto& c=at(x,y);
             if(!c.blocks())continue;
             ++counters.collisionChecks;
@@ -226,8 +233,8 @@ bool World::advanceShot(Shot& shot,Vec from,Vec to){
     float best=std::numeric_limits<float>::infinity();
     int object=-1;
     EntityId target=0;
-    for(int y=std::max(0,int((std::min(from.y,to.y)-3)/tile)-2);y<=std::min(map.height()-1,int((std::max(from.y,to.y)+3)/tile)+2);++y)
-        for(int x=std::max(0,int((std::min(from.x,to.x)-3)/tile)-2);x<=std::min(map.width()-1,int((std::max(from.x,to.x)+3)/tile)+2);++x) {
+    for(int y=std::max(0,int((std::min(from.y,to.y)-3)/tile)-collisionPadding);y<=std::min(map.height()-1,int((std::max(from.y,to.y)+3)/tile)+collisionPadding);++y)
+        for(int x=std::max(0,int((std::min(from.x,to.x)-3)/tile)-collisionPadding);x<=std::min(map.width()-1,int((std::max(from.x,to.x)+3)/tile)+collisionPadding);++x) {
             const auto& c=at(x,y);
             if(!c.blocks())continue;
             ++counters.collisionChecks;
@@ -253,7 +260,7 @@ bool World::advanceShot(Shot& shot,Vec from,Vec to){
         shot.pos={from.x+(to.x-from.x)*best,from.y+(to.y-from.y)*best};
         shot.life=0;
         emit(Engine::EventType::ProjectileImpact,shot.pos,target,0,shot.type);
-        if(object>=0)damageObject(object);
+        if(object>=0)damageObject(object,shot.damage,shot.team);
         else if(target) {
             auto& u=registry.at(target);
             damageUnit(u,damageAgainst(shot.type,u.type,shot.damage),shot.owner);
@@ -342,7 +349,7 @@ void World::stepPlayers(const std::vector<PlayerInput>& inputs,float dt,Passenge
         advanceTracks(u,old,oldHeading);
         grid.move(u.id,old,u.pos);
     }
-    stepUnits(dt);stepMines(dt);stepShots(dt);stepResources(dt);
+    stepBuildings(dt);stepUnits(dt);stepMines(dt);stepShots(dt);stepResources(dt);
     for(auto& impact:activeImpacts)impact.age+=dt;
     activeImpacts.erase(std::remove_if(activeImpacts.begin(),activeImpacts.end(),[](const Impact& i) {
         return i.age>=.35f;

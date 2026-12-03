@@ -26,7 +26,7 @@ void Editor::contextMenu() {
         }
         DrawText("Cycle 1-4 (swap if used)",int(x+8),int(y+68),13,LIGHTGRAY);
     } else if (skin.button(TextFormat("Rotate: %d",cell.rotation*90),{x+6,y+30,176,27})) { remember(); cell.rotation=(cell.rotation+1)%4; changed=true; }
-    if (isCombatUnit(cell.object)) {
+    if (isCombatUnit(cell.object)||isBuilding(cell.object)) {
         if (skin.button(TextFormat("Team: %s",Vehicles::teamColorNames[cell.team]),{x+6,y+60,176,27})) {
             remember(); cell.team=(cell.team+1)%Vehicles::teamColorNames.size(); changed=true;
         }
@@ -41,6 +41,7 @@ void Editor::contextMenu() {
     }
     if (skin.button("Move",{x+6,y+150,176,27})) { beginMove(); return; }
     if (skin.button("Delete object",{x+6,y+180,176,27})) { remember(); cell.clearObject(); changed=true; contextOpen=false; }
+    if(changed&&!footprintClear(selectedX,selectedY,cell)){message="Building footprint overlaps another object or map boundary";changed=false;}
     if (changed) { map.setCell(selectedX,selectedY,cell); dirty=true; if (cell.object==Object::None&&!cell.spawn) cancelTool(); }
     if (skin.button("Close",{x+6,y+210,176,27}) || (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)&&!CheckCollisionPointRec(GetMousePosition(),panel))) contextOpen=false;
 }

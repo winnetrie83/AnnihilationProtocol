@@ -1,3 +1,16 @@
+## 0.2.30 - Building visibility, layering and scale fixes
+- Reduce factory default canvas from 800 to 267 world pixels; allow standard 50–200% editor scaling.
+- Reveal building footprint edges rather than requiring the anchor to enter sensor range. Keep fog masking and last-known memory.
+- Render buildings above units and weapons; align door sprites to bevelled openings.
+- Make doors visual only; keep closed collision mask regardless of animation. Wreck collision unchanged.
+- Preserve map IDs, map format and all other textures. Production remains pending.
+- Linked C++17 core regression tests pass (factory size, edge visibility and memory, actual closed alpha mask at both gate states, render queue ordering). Native graphical/Windows runtime not tested.
+
+## 0.2.29 - Modular Buildings
+- Add Vehicle Plant, Android Barracks and Radar Station as appended map objects, with editor palette, team colors, independent door/fan/dish layers and four health stages.
+- Add projectile damage, proximity gates, open-door collision masks, non-solid wrecks, steam/smoke effects, radar shared sight and finer Fog of War sampling.
+- Preserve old map IDs and map v7, one CMake target and existing assets. No production, LAN replication or AI building targeting. Linked headless core tests pass. Native graphical/audio and Windows runtime not verified.
+
 ## 0.2.28 - Custom weapon and turret audio
 - Integrate CustomSounds v1: exact weapon-based selection, five randomized shot variants and two reload variants, including individual tank cannons and Phantom silencer.
 - Emit reload-start events for manual and automatic reloads; distinguish the Mammoth MAG and main cannon; one audio trigger per twin-barrel shot.

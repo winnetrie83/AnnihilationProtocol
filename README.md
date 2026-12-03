@@ -1,4 +1,16 @@
-# Annihilation Protocol v0.2.28 — Custom weapon and turret audio
+# Annihilation Protocol v0.2.30 — Building fixes
+
+## v0.2.30 — Building fixes
+
+Extract over v0.2.29. The archive includes source and only the revised gate frames. Factory default canvas width is 267 instead of 800 world pixels; existing map size percentages still apply. The previous drive-through aperture rule is superseded: gates animate visually, but intact buildings retain their closed collision mask. Enemy buildings are remembered when their footprint intersects a sensor, even if the anchor is hidden; the fog still obscures unseen areas. Building artwork draws above units and weapons. The gate frame corners are clipped to match the chamfered openings. Future production should spawn vehicles outside the building; no production logic added here.
+
+## v0.2.29 — Modular Buildings
+
+Extract over the uploaded v0.2.28 project, preserving existing assets, maps and `.git`. Only new `assets/Buildings` textures are included. Place Vehicle Plant, Android Barracks or Radar Station via **Bldgs** in the editor; right click to set team, rotation and size. Factory uses an 800-world-pixel canvas at 100%; its 149/627 aperture is about 190 world pixels, larger than the Mammoth hull at 200% (154 px). Map v7 retains all old IDs; new IDs 48–50 require this game version. Use a sufficiently large map.
+
+- Fixed modular base plus independent door (9 frames), fan (12) and radar (8) textures; fourteen team color variants. Separate steam and smoke particles. Normal, lightly damaged, heavily damaged and destroyed textures are selected at >2/3, >1/3, >0 and 0 HP. Provisional HP: 1500/700/900. Friendly shots do not damage buildings; wrecks are non-solid. Heavy damage stops the machinery and radar bonus.
+- Nearby friendly units trigger a gate; an open alpha collision mask cuts the front doorway only. This is a shallow entrance, not a fully navigable building interior. Radar grants 600 world pixels of shared visibility; other buildings reveal their footprint. Fog sampling is finer with a shared relative fade. Editor and minimap display buildings; runtime damage and doors are not serialized into the original map.
+- This release adds physical buildings, not production queues, economy purchases, network replication or AI building targeting. The damaged sprites are aligned by outer bounds; local artwork may still differ at damage transitions. Linked C++17 core tests pass for map roundtrip, radar visibility, gate trigger, projectile damage, particles and reset. Native graphical/audio and Windows runtime require playtesting.
 
 ## v0.2.28 — Custom weapon and turret audio
 
