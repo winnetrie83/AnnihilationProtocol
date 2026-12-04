@@ -73,6 +73,14 @@ const char* World::reloadWeapon(Players::PlayerState& player) {
     if(!active(player).alive())return "Destroyed - reset training";
     auto& u=active(player);
     if(!player.vehicle&&isEngineer(u.type)&&player.repairSelected)return "Repair beam needs no ammunition";
+    const bool atHQ=structuresInRange(player.team,Object::MainBuilding,u.pos,spawnRadius)>0;
+    if(atHQ&&u.nextMainAmmo().empty()&&(!player.vehicle||!player.passenger)){
+        const Economy::ResourceCost cost=player.vehicle?Economy::ResourceCost{20,2,0,0}:Economy::ResourceCost{10,0,0,0};
+        if(!teamResources[player.team].spend(cost))return "HQ resupply: insufficient resources";
+        u.ammo=player.vehicle?Vehicles::mainAmmo(tankTypeFor(u.type)):Weapons::Ammunition(unitSpec(u.type).projectile);
+        if(u.type==Object::MammothTank){u.rightBarrel=Vehicles::mainAmmo(Vehicles::TankType::Mammoth);u.secondary.ammo=Weapons::Ammunition(Vehicles::magAmmo);}
+        return "HQ ammunition resupplied";
+    }
     if(u.type==Object::MammothTank&&!secondarySelected(player)){
         const bool left=u.ammo.startReload(),right=u.rightBarrel.startReload();
         if(left)emit(Engine::EventType::WeaponReloaded,u.pos,u.id,player.id,Weapons::ProjectileType::CannonShell);

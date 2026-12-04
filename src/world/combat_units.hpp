@@ -19,21 +19,21 @@ struct UnitSpec {
     Vehicles::TankStats driver{}; // Explicit driver-specific balance; all other values are shared.
 };
 inline constexpr std::array<UnitSpec,15> unitSpecs{{
-    {"medium_{color}_outline","specialBarrel3_outline", 125,260,.35f,530,18,25, 70,12,1, .48f,.40f,.80f, Weapons::ProjectileType::CannonShell,.5f,{245,185,.35f,954.f,"Light tank"}},
-    {"tankBody_darkLarge_outline","specialBarrel6_outline", 95,300,.55f,520,23,33, 110,22,1, 52.f/76.f,.50f,.80f, Weapons::ProjectileType::CannonShell,.5f,{200,150,.55f,936.f,"Medium tank"}},
-    {"heavy_{color}_outline","specialBarrel5_outline", 65,340,.85f,460,32,36, 170,35,1, 52.f/76.f,.56f,.80f, Weapons::ProjectileType::CannonShell,.5f,{135,95,.85f,828.f,"Heavy tank"}},
-    {"tankBody_huge_outline","specialBarrel4_outline", 45,380,.16f,440,36,39, 250,48,1, .62f,.70f,.80f, Weapons::ProjectileType::CannonShell,.5f,{95,75,.16f,792.f,"Mammoth tank"}},
-    {"soldier1_shotgun","", 104,115,.32f,500,11,16, 45,8,5, .5f,0,0, Weapons::ProjectileType::ShotgunPellet},
-    {"soldier1_gun","", 92,180,.36f,580,11,15, 55,8,1, .5f,0,0, Weapons::ProjectileType::Pistol},
-    {"soldier1_machine","", 96,240,.17f,650,11,16, 60,9,1, .5f,0,0, Weapons::ProjectileType::Rifle},
-    {"soldier1_rpg","", 78,320,1.45f,340,12,17, 50,42,1, .5f,0,0, Weapons::ProjectileType::BazookaRocket},
-    {"soldier1_silencer","", 100,220,.24f,620,11,15, 42,7,1, .5f,0,0, Weapons::ProjectileType::Pistol},
-    {"robot2_machine","", 65,260,.2f,580,14,18, 100,13,1, .65f,0,0, Weapons::ProjectileType::Gatling},
-    {"towerDefense_tile181","towerDefense_tile250", 0,270,.14f,650,26,38, 100,7,1, .5f,.5f,84.f/128.f, Weapons::ProjectileType::Gatling},
-    {"towerDefense_tile180","towerDefense_tile249", 0,350,.85f,500,26,39, 150,35,1, .5f,.5f,88.f/128.f, Weapons::ProjectileType::CannonShell},
-    {"towerDefense_tile181","towerDefense_tile205", 0,390,1.25f,330,26,30, 130,48,1, .5f,.5f,60.f/128.f, Weapons::ProjectileType::TurretRocket},
-    {"barricadeMetal","specialBarrel3_outline", 0,180,.2f,580,12,19, 45,7,1, .50f,.34f,Vehicles::specialBarrelMount, Weapons::ProjectileType::Gatling, .50f},
-    {"robot1_gun","", 90,210,.35f,560,12,16, 65,12,1, .6f,0,0, Weapons::ProjectileType::Rifle},
+    {"medium_{color}_outline","specialBarrel3_outline", 245,420,.65f,530,18,25, 280,55,1, .48f,.40f,.80f, Weapons::ProjectileType::CannonShell,.5f,{245,185,.65f,420.f,"Light tank"}},
+    {"tankBody_darkLarge_outline","specialBarrel6_outline", 200,480,.85f,520,23,33, 460,85,1, 52.f/76.f,.50f,.80f, Weapons::ProjectileType::CannonShell,.5f,{200,150,.85f,480.f,"Medium tank"}},
+    {"heavy_{color}_outline","specialBarrel5_outline", 135,540,1.1f,460,32,36, 700,125,1, 52.f/76.f,.56f,.80f, Weapons::ProjectileType::CannonShell,.5f,{135,95,1.1f,540.f,"Heavy tank"}},
+    {"tankBody_huge_outline","specialBarrel4_outline", 95,580,.45f,440,36,39, 1000,180,1, .62f,.70f,.80f, Weapons::ProjectileType::CannonShell,.5f,{95,75,.45f,580.f,"Mammoth tank"}},
+    {"soldier1_shotgun","", 104,145,.65f,500,11,16, 100,12,5, .5f,0,0, Weapons::ProjectileType::ShotgunPellet},
+    {"soldier1_gun","", 92,220,.36f,580,11,15, 115,18,1, .5f,0,0, Weapons::ProjectileType::Pistol},
+    {"soldier1_machine","", 96,300,.20f,650,11,16, 120,15,1, .5f,0,0, Weapons::ProjectileType::Rifle},
+    {"soldier1_rpg","", 78,410,1.8f,380,12,17, 105,115,1, .5f,0,0, Weapons::ProjectileType::BazookaRocket},
+    {"soldier1_silencer","", 100,260,.30f,620,11,15, 90,16,1, .5f,0,0, Weapons::ProjectileType::Pistol},
+    {"robot2_machine","", 65,330,.22f,580,14,18, 230,17,1, .65f,0,0, Weapons::ProjectileType::Gatling},
+    {"towerDefense_tile181","towerDefense_tile250", 0,340,.18f,650,26,38, 300,12,1, .5f,.5f,84.f/128.f, Weapons::ProjectileType::Gatling},
+    {"towerDefense_tile180","towerDefense_tile249", 0,480,1.1f,500,26,39, 480,95,1, .5f,.5f,88.f/128.f, Weapons::ProjectileType::CannonShell},
+    {"towerDefense_tile181","towerDefense_tile205", 0,510,1.6f,380,26,30, 420,125,1, .5f,.5f,60.f/128.f, Weapons::ProjectileType::TurretRocket},
+    {"barricadeMetal","specialBarrel3_outline", 0,230,.22f,580,12,19, 120,10,1, .50f,.34f,Vehicles::specialBarrelMount, Weapons::ProjectileType::Gatling, .50f},
+    {"robot1_gun","", 90,270,.35f,560,12,16, 145,18,1, .6f,0,0, Weapons::ProjectileType::Rifle},
 }};
 inline const UnitSpec& unitSpec(Object type) { return unitSpecs.at(unitIndex(type)); }
 inline constexpr Vehicles::TankType tankTypeFor(Object object) {
@@ -85,6 +85,7 @@ struct CombatUnit {
     static constexpr float wreckHold=25.f, wreckFade=5.f;
     float wreckAge=0.f;
     float passiveRepair=0.f;
+    int linkGroup=0;
     int turretSite=-1; // map index for rebuildable defense turrets; never for sentries
     float captureProgress=0.f;
     std::uint8_t capturingTeam=neutralTeam;

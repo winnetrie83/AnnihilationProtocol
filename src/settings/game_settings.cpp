@@ -1,5 +1,6 @@
 #include "game_settings.hpp"
 #include <fstream>
+#include <iomanip>
 #include <cstdlib>
 #include <algorithm>
 #include <cmath>
@@ -49,7 +50,7 @@ std::filesystem::path GameSettings::configPath(){
 }
 bool GameSettings::load(const std::filesystem::path& path){
     std::ifstream in(path);int version=0,l=0,m=0;float a,b,c;
-    if(!(in>>version>>l>>a>>b>>c>>m)||(version!=1&&version!=2&&version!=3&&version!=4&&version!=5&&version!=6)||l<0||l>2||!std::isfinite(a)||!std::isfinite(b)||!std::isfinite(c))return false;
+    if(!(in>>version>>l>>a>>b>>c>>m)||(version!=1&&version!=2&&version!=3&&version!=4&&version!=5&&version!=6&&version!=7)||l<0||l>2||!std::isfinite(a)||!std::isfinite(b)||!std::isfinite(c))return false;
     GameSettings candidate;candidate.layout=Layout(l);candidate.master=std::clamp(a,0.f,1.f);candidate.weapons=std::clamp(b,0.f,1.f);candidate.effects=std::clamp(c,0.f,1.f);candidate.muted=m!=0;
     if(version>=2){float e;if(!(in>>e)||!std::isfinite(e))return false;candidate.engines=std::clamp(e,0.f,1.f);}
     constexpr std::size_t previousCount=count-1;
@@ -73,13 +74,14 @@ bool GameSettings::load(const std::filesystem::path& path){
     }
     // A changed system layout or damaged config must not introduce duplicate bindings.
     for(std::size_t i=0;i<count;++i)for(std::size_t j=0;j<i;++j)if(candidate.key(Action(i))==candidate.key(Action(j))){candidate.resetKeys();break;}
+    if(version>=7){std::string name;if(!(in>>std::quoted(name))||name.empty()||name.size()>10||name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_- ")!=std::string::npos)return false;candidate.commander=name;}
     *this=candidate;return true;
 }
 bool GameSettings::save(const std::filesystem::path& path) const {
     std::error_code ec;if(!path.parent_path().empty())std::filesystem::create_directories(path.parent_path(),ec);
     std::ofstream out(path);if(!out)return false;
-    out<<6<<' '<<int(layout)<<' '<<master<<' '<<weapons<<' '<<effects<<' '<<muted<<' '<<engines<<'\n';
+    out<<7<<' '<<int(layout)<<' '<<master<<' '<<weapons<<' '<<effects<<' '<<muted<<' '<<engines<<'\n';
     for(int k:overrides)out<<k<<' ';
-    out<<'\n';out.flush();return bool(out);
+    out<<'\n'<<std::quoted(commander.find_first_not_of(' ')==std::string::npos?std::string("Player"):commander)<<'\n';out.flush();return bool(out);
 }
 }

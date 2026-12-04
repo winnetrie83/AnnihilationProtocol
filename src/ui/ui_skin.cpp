@@ -11,13 +11,16 @@ float spacing(int size){return std::max(.5f,size/32.f);}
 void drawText(const char* text,int x,int y,int size,Color color){
     if(Theme::same(color,RAYWHITE)||Theme::same(color,WHITE))color=Theme::text;
     else if(Theme::same(color,LIGHTGRAY)||Theme::same(color,GRAY))color=Theme::muted;
+    else if(Theme::same(color,GOLD))color=Theme::warning;
+    else if(Theme::same(color,GREEN)||Theme::same(color,LIME))color=Theme::success;
+    else if(Theme::same(color,RED))color=Theme::error;
     if(size>0)DrawTextEx(activeFont(),text,{float(x),float(y)},float(size),spacing(size),color);
 }
 int measureText(const char* text,int size){
     return size>0?int(std::ceil(MeasureTextEx(activeFont(),text,float(size),spacing(size)).x)):0;
 }
 Skin::Skin(const std::filesystem::path& assets) {
-    const auto root=assets/"UITheme";
+    const auto root=assets/Theme::assetFolder;
     auto load=[&](const char* path){return cache.load(root/path);};
     normal=load("button_grey.png");hover=load("button_blue.png");positive=load("button_green.png");primary=load("button_yellow.png");danger=load("button_red.png");
     surface=load("panel.png");outline=load("field.png");heading=load("header.png");
@@ -90,11 +93,11 @@ bool Skin::buttonFace(Rectangle r,Color accent,bool enabled,const Rectangle* inp
     const bool pressed=over&&IsMouseButtonDown(MOUSE_BUTTON_LEFT);
     // Glow is only drawn for interactive, hovered controls. Keep the original Kenney bevel visible.
     if(over){
-        for(int i=6;i>=1;--i)DrawRectangleLinesEx({r.x-i,r.y-i,r.width+2*i,r.height+2*i},1,Fade(Theme::glow,Theme::glowStrength*(7-i)/6.f));
+        for(int i=Theme::hoverRadius;i>=1;--i)DrawRectangleLinesEx({r.x-i,r.y-i,r.width+2*i,r.height+2*i},1,Fade(Theme::glow,Theme::glowStrength*(Theme::hoverRadius+1-i)/float(Theme::hoverRadius)));
     }
     const Color tint=!enabled?Color{125,125,125,255}:pressed?Color{215,215,215,255}:WHITE;
-    Rectangle face=r;if(pressed){face.y+=2;face.height=std::max(1.f,face.height-2);}
-    sliced(t,face,tint,10);
+    Rectangle face=r;if(pressed){face.y+=Theme::pressedOffset;face.height=std::max(1.f,face.height-Theme::pressedOffset);}
+    sliced(t,face,tint,Theme::buttonBorder);
     if(over)DrawRectangleLinesEx({r.x+2,r.y+2,r.width-4,r.height-4},pressed?2.f:1.f,Fade(Theme::glow,pressed?Theme::glowStrength:Theme::glowStrength*.75f));
     const bool hit=over&&IsMouseButtonPressed(MOUSE_BUTTON_LEFT);if(hit)play(click);return hit;
 }
@@ -103,16 +106,16 @@ bool Skin::button(const char* text,Rectangle r,bool enabled,const Rectangle* inp
     label(text,{r.x+5,r.y+1,r.width-10,r.height-6},20,enabled?Theme::text:Theme::muted,true);
     return hit;
 }
-void Skin::panel(Rectangle r) const {sliced(surface,r,WHITE,20);}
+void Skin::panel(Rectangle r) const {sliced(surface,r,WHITE,Theme::panelBorder);}
 void Skin::header(Rectangle r) const {
     // The Kenney header sprite is a COMPLETE panel. Preserve the 34px title area
     // and bottom bevel, and stretch only the body. Do not overlay a second panel.
     if(r.width<=0||r.height<=0)return;
-    NPatchInfo patch{{0,0,float(heading.width),float(heading.height)},10,35,10,9,NPATCH_NINE_PATCH};
+    NPatchInfo patch{{0,0,float(heading.width),float(heading.height)},Theme::headerLeft,Theme::headerTop,Theme::headerRight,Theme::headerBottom,NPATCH_NINE_PATCH};
     DrawTextureNPatch(heading,patch,r,{0,0},0,WHITE);
 }
 void Skin::field(Rectangle r,bool focused) const {
-    sliced(outline,r,WHITE,8);
+    sliced(outline,r,WHITE,Theme::fieldBorder);
     if(focused)DrawRectangleLinesEx(r,2,Fade(Theme::glow,Theme::glowStrength));
 }
 void Skin::bar(Rectangle r,float fraction,bool warning,bool reload) const {

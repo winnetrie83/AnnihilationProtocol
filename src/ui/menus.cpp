@@ -6,21 +6,20 @@ namespace UI {
 void centered(const char* text, int y, int size, Color color) {
     Skin::label(text,{8.f,float(y),float(GetScreenWidth()-16),float(size+4)},size,color,true);
 }
-MenuAction mainMenu(const Skin& skin,int sw, int sh) {
-    centered("ANNIHILATION PROTOCOL",42,42,RAYWHITE);
-    centered("TACTICAL ARMORED COMBAT  /  v0.2.47",100,18,LIGHTGRAY);
-    float width=std::min(420.f,float(sw-40)), x=(sw-width)/2;
-    float h=std::min(48.f,(sh-190)/7.f), y=145;
-    skin.panel({x-20,y-16,width+40,6*(h+8)+24});
-    const char* labels[]={"Singleplayer - Training","Host LAN Game","Join LAN Game","Map Editor","Settings","Exit"};
-    const MenuAction actions[]={MenuAction::Training,MenuAction::Host,MenuAction::Join,MenuAction::Editor,MenuAction::Settings,MenuAction::Exit};
-    MenuAction result=MenuAction::None;
-    for (int i=0; i<6; ++i) {
-        if (skin.button(labels[i],{x,y,width,h})) result=actions[i];
-        y+=h+8;
-    }
-    centered("Kenney assets / Development build",sh-25,14,GRAY);
-    return result;
+MenuAction mainMenu(const Skin& skin,int sw,int sh,std::string& commander) {
+    static bool editing=false;
+    const float w=std::min(500.f,float(sw-40)),x=(sw-w)/2,h=std::min(48.f,(sh-190)/7.f),total=135+5*(h+8),y=(sh-total)/2;
+    skin.header({x,y,w,total});
+    Skin::label("ANNIHILATION PROTOCOL",{x+12,y+4,w-24,28},25,Theme::text,true);
+    Skin::label("Welcome back Commander",{x+16,y+45,w-32,24},19,Theme::muted,true);
+    Rectangle field{x+24,y+75,w-48,34};
+    if(IsMouseButtonPressed(MOUSE_BUTTON_LEFT))editing=CheckCollisionPointRec(GetMousePosition(),field);
+    if(editing){for(int c=GetCharPressed();c;c=GetCharPressed())if(commander.size()<10&&((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c=='-'||c==' '))commander+=char(c);if(IsKeyPressed(KEY_BACKSPACE)&&!commander.empty())commander.pop_back();if(IsKeyPressed(KEY_ENTER))editing=false;}
+    skin.field(field,editing);Skin::label(commander.c_str(),field,20,Theme::text,true);
+    const char* labels[]={"Host LAN / Singleplayer - Game","Join LAN Game","Map Editor","Settings","Exit"};
+    const MenuAction actions[]={MenuAction::Host,MenuAction::Join,MenuAction::Editor,MenuAction::Settings,MenuAction::Exit};
+    for(int i=0;i<5;++i)if(skin.button(labels[i],{x+24,y+122+i*(h+8),w-48,h})){editing=false;if(commander.find_first_not_of(' ')==std::string::npos)commander="Player";return actions[i];}
+    return MenuAction::None;
 }
 // Vereiste 43: 43. 2 useful (modern) call-by-references
 // Volume en pauzestatus worden via referentie rechtstreeks in de applicatie aangepast.
@@ -44,7 +43,7 @@ bool settingsMenu(const Skin& skin,int sw,int sh,Settings::GameSettings& setting
     // Header, tabs and footer stay fixed. Only the settings content scrolls.
     const Rectangle body{x+16,y+90,w-50,h-146};
     const Rectangle track{x+w-28,body.y,12,body.height};
-    const float content=state.tab==0?128.f+float(count)*28.f:state.tab==1?400.f:96.f;
+    const float content=state.tab==0?128.f+float(count)*28.f:state.tab==1?400.f:130.f;
     auto& scroll=state.scroll[state.tab];
     const auto mouse=GetMousePosition();
     scroll.update(body,track,content,mouse,GetMouseWheelMove(),IsMouseButtonPressed(MOUSE_BUTTON_LEFT),IsMouseButtonDown(MOUSE_BUTTON_LEFT),state.capture<0);
@@ -90,6 +89,7 @@ bool settingsMenu(const Skin& skin,int sw,int sh,Settings::GameSettings& setting
     }else{
         label("Display",{left,base+4,width,26},23);
         if(button("Toggle fullscreen (F11)",{left,base+38,width,38}))ToggleFullscreen();
+        label(TextFormat("UI theme: %s",Theme::name),{left,base+88,width,25},18);
     }
     EndScissorMode();
     if(ScrollRegion::maximum(content,body.height)>0){
@@ -103,7 +103,7 @@ bool settingsMenu(const Skin& skin,int sw,int sh,Settings::GameSettings& setting
     return skin.button("Save & back",{x+w-176,y+h-40,160,30},state.capture<0);
 }
 PauseAction pauseMenu(const Skin& skin,int sw,int sh,bool playtest,bool online) {
-    DrawRectangle(0,0,sw,sh,Fade(BLACK,.65f));
+    DrawRectangle(0,0,sw,sh,Fade(BLACK,Theme::modalOpacity));
     skin.panel({sw/2.f-170,sh/2.f-150,340,270});
     centered(online?"LAN MENU":"PAUSED",sh/2-120,35,RAYWHITE);
     if(online)centered("Match continues while this menu is open",sh/2-85,14,GOLD);

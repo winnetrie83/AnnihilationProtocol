@@ -1,6 +1,7 @@
 #pragma once
 #include "tcp.hpp"
 #include "world.hpp"
+#include "commander_ai.hpp"
 #include <array>
 #include <filesystem>
 #include <chrono>
@@ -8,14 +9,13 @@
 #include <vector>
 namespace Network {
 inline constexpr unsigned short lanPort=27643;
-inline constexpr int lanProtocol=46;
 struct Request {
     enum Kind { Action, Build, Deploy } kind=Action;
     int a=0,b=0;
     float aim=0;
 };
-struct Slot {unsigned id=0;std::uint8_t team=0;bool ready=false;int mapPercent=-1;std::string name;int pingMs=-1;};
-struct MatchSettings { Economy::ResourceCost stock=Economy::initialStock; bool fog=true; };
+struct Slot {unsigned id=0;std::uint8_t team=0;bool ready=false;int mapPercent=-1;std::string name;int pingMs=-1;int ai=0;bool locked=false;};
+struct MatchSettings { Economy::ResourceCost stock=Economy::initialStock; bool fog=true; bool randomSpawn=true; };
 struct ChatLine { std::string name,text; };
 // Host orders all commands and fixed simulation ticks; clients replay the same stream.
 // This is trusted-LAN lockstep, not an Internet anti-cheat or snapshot protocol.
@@ -28,6 +28,16 @@ public:
     bool setMap(const Battlefield::MapData& map,const std::string& name="Team template");
     void setMapDirectory(std::filesystem::path path){mapDirectory=std::move(path);}
     void setName(const std::string& name);
+    bool setSingleplayer(bool value);
+    bool singleplayer()const{return solo;}
+    bool setSlot(unsigned id,int type); // 0 open, -1 locked, 1..aiTypes AI personality
+    bool cycleBotTeam(unsigned id);
+    int slotType(unsigned id)const;
+    unsigned freeSlots()const;
+    bool colorAllowed(unsigned id,int color)const;
+    void browse();
+    const std::vector<HostInfo>& hosts()const{return discovery.hosts();}
+
     void chooseColor(std::uint8_t color);
     void downloadMap();
     void sendChat(const std::string& text);
@@ -68,6 +78,14 @@ public:
 private:
     struct Peer {Tcp tcp;std::uint8_t team=0;unsigned id=0;bool ready=false,hello=false;std::string name;std::size_t confirmed=0,sent=0;bool transferring=false,installed=false;int pingMs=-1;unsigned pingToken=0;bool awaitingPing=false;std::chrono::steady_clock::time_point pingSent{};float silent=0;Vehicles::Input input{};std::vector<Request> requests;};
     Tcp listener,server;
+    Discovery discovery;
+    bool solo=false;
+    unsigned short portNumber=lanPort;
+    std::array<int,Battlefield::maxPlayers+1> slotTypes{};
+    std::array<std::uint8_t,Battlefield::maxPlayers+1> botTeams{};
+    std::vector<std::pair<unsigned,int>> matchBots;
+    Battlefield::CommanderAI commanderAI;
+
     std::array<Peer,Battlefield::maxPlayers-1> peers;
     State mode=State::Offline;
     Battlefield::MapData map;
@@ -97,7 +115,7 @@ private:
     void publishLobby();
     void receivePeer(Peer& peer,const std::string& line);
     void receiveServer(Battlefield::World& world,const std::string& line);
-    std::string frame();
+    std::string frame(Battlefield::World& world);
     bool apply(Battlefield::World& world,const std::string& line);
     void broadcast(const std::string& line);
 };

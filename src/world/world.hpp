@@ -17,6 +17,7 @@ struct PassengerInput { float aim=0; bool aimChanged=false, fire=false; };
 struct PlayerInput { PlayerId player=0; Input input; };
 struct Salvage { Vec pos; int amount; Economy::ResourceType type=Economy::ResourceType::Credits; };
 struct RepairBeam { Vec from,to; bool repairing=false; EntityId source=0; };
+struct CombatSignal { Vec pos; std::uint8_t team; float radius; unsigned tick; bool distress; bool headquarters=false; };
 struct Impact { Vec position; float age=0.f; };
 enum class Action { Interact, Reload, Sentry, Mine, CycleClass, MainTurret, SecondaryTurret, Passenger, PassengerReload };
 // Vereiste 3: 3. useful and correct encapsulation (explain why)
@@ -46,6 +47,7 @@ public:
     bool addPlayer(PlayerId id,int spawnSlot,std::uint8_t team,Object infantryClass=Object::RifleSoldier);
     const Players::PlayerState& playerState(PlayerId id) const {return players.at(id);}
     unsigned playerCount() const;
+    void setCallsign(PlayerId id,const std::string& value){if(players.contains(id))players.at(id).callsign=value;}
     bool hasPlayer(PlayerId id) const{return players.contains(id);}
     void beginDeployment(PlayerId id);
     bool needsDeployment(PlayerId id) const;
@@ -111,6 +113,8 @@ public:
     const std::vector<Impact>& impacts() const{return activeImpacts;}
     const Engine::Metrics& metrics() const{return lastMetrics;}
     const std::vector<Engine::Event>& events() const{return pendingEvents;}
+    const std::vector<CombatSignal>& combatSignals() const {return signals;}
+    bool clearShot(Vec from,Vec to,int targetSite=-1) const;
     void clearEvents(){pendingEvents.clear();}
 private:
     const Physics::MaskCatalog* spriteMasks=nullptr; // GameAssets outlives World.
@@ -126,6 +130,8 @@ private:
     void stepResources(float dt);
     std::vector<Shot> shots; std::vector<Mine> minesPlaced;
     std::vector<Engine::Event> pendingEvents;
+    std::vector<CombatSignal> signals;
+    void signal(Vec p,std::uint8_t team,float radius,bool distress,bool headquarters=false);
     mutable Engine::Metrics counters{}; Engine::Metrics lastMetrics{};
     unsigned fired=0,destroyed=0;
     Players::PlayerState& local(){return players.at(localPlayerId);}
@@ -159,6 +165,7 @@ private:
     void emit(Engine::EventType type,Vec p,EntityId id=0,PlayerId player=0,Weapons::ProjectileType projectile=Weapons::ProjectileType::Pistol,float heading=0.f);
     void damageUnit(CombatUnit& unit,int damage,PlayerId attacker=0);
     void damageObject(int index,int damage,std::uint8_t attackerTeam);
+    void destroyLinked(int group);
     void repair(Players::PlayerState& player,float dt);
     std::vector<RepairBeam> beams;
     bool outside(const Physics::Collider& shape) const;

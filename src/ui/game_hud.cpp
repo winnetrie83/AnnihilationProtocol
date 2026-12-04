@@ -5,7 +5,7 @@
 namespace UI {
 namespace {
 constexpr Color muted=Theme::muted;
-constexpr Color accent{123,200,225,255};
+constexpr Color accent=Theme::info;
 const char* weaponName(const Battlefield::World& world) {
     if(world.repairSelected())return "Repair beam";
     if (world.inMammoth()) return world.secondarySelected()?"MAG":"Twin cannon";
@@ -22,6 +22,7 @@ const char* weaponName(const Battlefield::World& world) {
 std::string contextHint(const Battlefield::World& world,const Settings::GameSettings& keys){
     using A=Settings::Action;
     if(world.playerHealth()<=0)return "Destroyed - respawn";
+    if(world.playerAmmo().empty()&&world.hasHQ(world.team()))return keys.label(A::Reload)+": resupply near friendly HQ";
     if(world.inTank())return keys.label(A::Interact)+": leave vehicle";
     if(world.nearbyTank())return keys.label(A::Interact)+": enter highlighted vehicle";
     if(world.canRedeploy(world.localId()))return keys.label(A::Deployment)+": change loadout at HQ";
@@ -40,7 +41,7 @@ void portrait(const Battlefield::World& world,const Rendering::GameAssets& asset
 }
 HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAssets& assets,
                        const Skin& skin,const GameLayout& layout,bool playtest,const char* message,
-                       float zoom,bool paused,const TacticalIntel& intel,Camera2D camera,const Settings::GameSettings& keys,const Rendering::FogOverlay* fog,bool online){
+                       float zoom,bool paused,const TacticalIntel& intel,Camera2D camera,const Settings::GameSettings& keys,const Rendering::FogOverlay* fog,bool online,bool singleplayer){
     using A=Settings::Action;
     auto key=[&](A a){return keys.label(a);};
     HudActions actions;
@@ -52,7 +53,7 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
     // Top bar: match identity, team and score; pause stays outside the battlefield.
     const float left=top.x+14, titleWidth=top.width*.30f;
     Skin::label(playtest?"MAP PLAYTEST":"ANNIHILATION PROTOCOL",{left,top.y+4,titleWidth,23},21);
-    Skin::label(TextFormat("%s  |  Team: %s",online?"LAN match":playtest?"Local playtest":"Local battle",Vehicles::teamColorNames.at(Vehicles::colorForTeam(world.team()))),{left,top.y+28,titleWidth,18},14,muted);
+    Skin::label(TextFormat("%s  |  Team: %s",singleplayer?"Singleplayer":online?"LAN match":playtest?"Local playtest":"Local battle",Vehicles::teamColorNames.at(Vehicles::colorForTeam(world.team()))),{left,top.y+28,titleWidth,18},14,muted);
     const float pauseX=top.x+top.width-110;
     const float resourceX=left+titleWidth+8;
     const float resourceW=(pauseX-resourceX-8)/Economy::resourceCount;
@@ -78,9 +79,9 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
         Skin::label("Build a Radar Station to unlock the minimap",{sx+10,sy+24+mapH/2-10,sw-20,20},14,muted,true);
     }
     const float legendY=sy+mapH+27;
-    Skin::label("Ally",{sx,legendY,sw/3,15},12,{100,190,255,255},true);
-    Skin::label("Enemy",{sx+sw/3,legendY,sw/3,15},12,{255,105,95,255},true);
-    Skin::label("Empty",{sx+2*sw/3,legendY,sw/3,15},12,{245,211,122,255},true);
+    Skin::label("Ally",{sx,legendY,sw/3,15},12,Theme::friendly,true);
+    Skin::label("Enemy",{sx+sw/3,legendY,sw/3,15},12,Theme::hostile,true);
+    Skin::label("Empty",{sx+2*sw/3,legendY,sw/3,15},12,Theme::parked,true);
     const float infoY=sy+mapH+46;
     const float available=zy-10-infoY;
     // Wide unit portrait on larger sidebars, small portrait next to name on compact windows.
@@ -132,8 +133,8 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
     skin.divider({sx,zy-6,sw,3});
     Skin::label(TextFormat("VIEW ZOOM  %d%%",int(zoom*100+.5f)),{sx,zy,sw,19},14,accent);
     const float bw=(sw-12)/3;
-    if(skin.button("-",{sx,zy+22,bw,30},!paused&&zoom>.551f))actions.zoomStep=-1;
-    if(skin.button("100%",{sx+bw+6,zy+22,bw,30},!paused))actions.resetZoom=true;
+    if(skin.button("-",{sx,zy+22,bw,30},!paused&&zoom>.451f))actions.zoomStep=-1;
+    if(skin.button("85%",{sx+bw+6,zy+22,bw,30},!paused))actions.resetZoom=true;
     if(skin.button("+",{sx+2*(bw+6),zy+22,bw,30},!paused&&zoom<1.799f))actions.zoomStep=1;
     // Bottom bar: a single health pool, current magazine and interaction messages.
     const float bx=bottom.x+12, by=bottom.y+7, cw=(bottom.width-40)/3;

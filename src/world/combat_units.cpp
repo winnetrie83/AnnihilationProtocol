@@ -1,5 +1,6 @@
 #include "world.hpp"
 #include "weapon_balance.hpp"
+#include "vision.hpp"
 #include <algorithm>
 #include <cmath>
 namespace Battlefield {
@@ -18,6 +19,7 @@ void World::spawnUnits(){
         if(isDefenseTurret(c.object))u.solid=true;
         if(isTurret(c.object)){u.turretSite=y*map.width()+x;structureCells.push_back(u.turretSite);}
         if(c.team==neutralTeam&&isTank(c.object))u.unmanned=true;
+        u.linkGroup=c.linkGroup;
         addUnit(u);
         c.clearObject();
         map.setCell(x,y,c);
@@ -38,7 +40,7 @@ bool World::fireInfantry(CombatUnit& u){
     if(u.ammo.reloading())emit(Engine::EventType::WeaponReloaded,u.pos,u.id,u.controller,spec.projectile);
     return true;
 }
-// Same local AI policy as before, but spatial candidate lookup and shared collision / firing.
+// Map-placed autonomous units use their own sensor, not hidden map-wide enemy positions.
 void World::stepUnits(float dt){
     for(auto& u:registry.all()){
         if(!u.alive()||!u.present()||u.controller||u.team==neutralTeam)continue;
@@ -48,12 +50,12 @@ void World::stepUnits(float dt){
             u.secondary.cooldown=std::max(0.f,u.secondary.cooldown-dt);
         }
         if(u.unmanned)continue;
-        float closest=spec.range*1.65f;Vec target{};bool found=false;EntityId bestId=0;
+        float closest=sightRange(u);Vec target{};bool found=false;EntityId bestId=0;int targetSite=-1;
         grid.visit(u.pos,closest,[&](EntityId id) {
             const auto& other=registry.at(id);
             if(!other.present()||!other.alive()||other.team==u.team||other.team==neutralTeam)return;
             ++counters.targetChecks;
-            if(!visible(other,u))return;
+            if(!visible(other,u)||(spec.speed==0&&!clearShot(u.pos,other.pos)))return;
             float d=distance(u.pos,other.pos);
             if(d<closest||(found&&d==closest&&id<bestId)) {
                 closest=d;
@@ -67,7 +69,7 @@ void World::stepUnits(float dt){
             const auto* c=structureCell(index);
             if(!c||!isFunctionalStructure(c->object)||c->team==u.team||c->structureHealth<=0)continue;
             const Vec p{float(index%map.width()*tile+c->offsetX),float(index/map.width()*tile+c->offsetY)};
-            const float d=distance(u.pos,p);if(d<closest){closest=d;target=p;found=true;}
+            const float d=distance(u.pos,p);if(d<closest&&(spec.speed!=0||clearShot(u.pos,p,index))){closest=d;target=p;found=true;targetSite=index;}
         }
         if(!found) {
             if(isStealth(u.type)) {
@@ -92,14 +94,16 @@ void World::stepUnits(float dt){
                     if(!blockedUnit(u,candidate,alternative)){next=candidate;angle=alternative;break;}
                 }
             }
-            if(!blockedUnit(u,next,angle)) {
-                auto old=u.pos;const float oldHeading=u.heading;
-                u.pos=next;u.moving=true;
-                u.heading=angle;
-                if(!isTank(u.type))u.aim=angle;
-                advanceTracks(u,old,oldHeading);
-                grid.move(u.id,old,next);
-            }
+            auto old=u.pos;const float oldHeading=u.heading;
+            if(isTank(u.type)){
+                const float delta=std::remainder(angle-u.heading,360.f);
+                Input movement{};movement.turn=std::clamp(delta/25.f,-1.f,1.f);movement.throttle=std::abs(delta)<40.f?1.f:0.f;
+                const float cooldown=u.cooldown;
+                Vehicles::model(tankTypeFor(u.type)).step(*this,u,movement,dt);
+                u.cooldown=cooldown; // already ticked above
+            }else if(!blockedUnit(u,next,angle)){u.pos=next;u.heading=angle;u.aim=angle;}
+            u.moving=distance(old,u.pos)>.01f;
+            advanceTracks(u,old,oldHeading);grid.move(u.id,old,u.pos);
         }
         if(isTank(u.type)){
             using namespace Vehicles;
@@ -108,18 +112,18 @@ void World::stepUnits(float dt){
             const float desired=bearing(main,target);
             u.aim=Weapons::turnToward(u.aim,desired,turretSpeed(type)*dt);
             u.mainRotating=std::abs(std::remainder(u.aim-u.heading-oldMain,360.f))>.01f;
-            if((bestId?distance(main,target):closest)<=spec.range&&std::abs(std::remainder(desired-u.aim,360.f))<5.f)fireTankWeapon(u,TurretSlot::Main,spec.interval,spec.shotSpeed,spec.range,spec.damage/(type==TankType::Mammoth?2:1));
+            if(clearShot(main,target,targetSite)&&(bestId?distance(main,target):closest)<=spec.range&&std::abs(std::remainder(desired-u.aim,360.f))<5.f)fireTankWeapon(u,TurretSlot::Main,spec.interval,spec.shotSpeed,spec.range,spec.damage/(type==TankType::Mammoth?2:1));
             if(type==TankType::Mammoth) {
                 auto front=turretPosition(u.pos,u.heading,u.size,type,TurretSlot::Secondary);
                 const float magAim=bearing(front,target);
                 u.secondary.aim=Weapons::turnToward(u.secondary.aim,magAim,420.f*dt);
                 u.secondaryRotating=std::abs(std::remainder(u.secondary.aim-u.heading-oldSecondary,360.f))>.01f;
-                if((bestId?distance(front,target):closest)<=magRange&&std::abs(std::remainder(magAim-u.secondary.aim,360.f))<5.f)fireTankWeapon(u,TurretSlot::Secondary,magInterval,magSpeed,magRange,magDamage);
+                if(clearShot(front,target,targetSite)&&(bestId?distance(front,target):closest)<=magRange&&std::abs(std::remainder(magAim-u.secondary.aim,360.f))<5.f)fireTankWeapon(u,TurretSlot::Secondary,magInterval,magSpeed,magRange,magDamage);
             }
             continue;
         }
         if(spec.speed==0)u.mainRotating=std::abs(std::remainder(u.aim-u.heading-oldMain,360.f))>.01f;
-        if(closest<=spec.range)fireInfantry(u);
+        if(closest<=spec.range&&clearShot(u.pos,target,targetSite))fireInfantry(u);
     }
 }
 }

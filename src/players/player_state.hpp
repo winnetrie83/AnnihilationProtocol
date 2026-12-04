@@ -3,9 +3,11 @@
 #include "ammunition.hpp"
 #include "deployment.hpp"
 #include <array>
+#include <string>
 namespace Players {
 struct PlayerState {
     Entities::PlayerId id=1;
+    std::string callsign;
     Entities::EntityId infantry=0, vehicle=0;
     std::uint8_t team=0;
     int spawnSlot=1;

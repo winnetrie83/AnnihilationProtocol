@@ -38,16 +38,16 @@ inline Vec muzzlePosition(Vec barrel,float aim,float size,const TurretLayout& la
 }
 inline Weapons::Ammunition mainAmmo(TankType type) {
     switch(type) {
-    case TankType::Light: return Weapons::Ammunition(Weapons::AmmoSpec{1,24,.35f});
-    case TankType::Medium: return Weapons::Ammunition(Weapons::AmmoSpec{1,24,.55f});
-    case TankType::Heavy: return Weapons::Ammunition(Weapons::AmmoSpec{1,24,.85f});
-    case TankType::Mammoth: return Weapons::Ammunition(Weapons::AmmoSpec{1,24,1.15f});
+    case TankType::Light: return Weapons::Ammunition(Weapons::AmmoSpec{1,32,.65f});
+    case TankType::Medium: return Weapons::Ammunition(Weapons::AmmoSpec{1,28,.85f});
+    case TankType::Heavy: return Weapons::Ammunition(Weapons::AmmoSpec{1,24,1.1f});
+    case TankType::Mammoth: return Weapons::Ammunition(Weapons::AmmoSpec{1,24,1.4f});
     }
     return Weapons::Ammunition(Weapons::ProjectileType::CannonShell);
 }
 inline constexpr auto magAmmo=Weapons::ammoSpec(Weapons::ProjectileType::Mag);
-inline constexpr float magInterval=.14f, magRange=260.f, magSpeed=650.f;
-inline constexpr int magDamage=13;
+inline constexpr float magInterval=.14f, magRange=320.f, magSpeed=650.f;
+inline constexpr int magDamage=16;
 struct SecondaryTurret { float aim=0, cooldown=0; Weapons::Ammunition ammo{magAmmo}; float recoil=0, targetAim=0; bool turning=false; };
 inline constexpr float turretSpeed(TankType type){
     switch(type){case TankType::Light:return 420.f;case TankType::Medium:return 300.f;case TankType::Heavy:return 210.f;case TankType::Mammoth:return 150.f;}

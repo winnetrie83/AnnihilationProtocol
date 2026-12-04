@@ -9,7 +9,7 @@ void Editor::remember() {
 }
 void Editor::historyInput() {
     if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) painting=false;
-    if (editingName || contextOpen) return;
+    if (editingName) return;
     const bool ctrl=IsKeyDown(KEY_LEFT_CONTROL)||IsKeyDown(KEY_RIGHT_CONTROL);
     if (!ctrl) return;
     bool undo=IsKeyPressed(KEY_Z), redo=IsKeyPressed(KEY_Y);

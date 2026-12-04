@@ -3,6 +3,22 @@
 #include <string>
 #include <vector>
 namespace Network {
+inline constexpr int lanProtocol=50;
+struct HostInfo {std::string address,name,map;unsigned short port=0;int used=0,free=0,teams=0,ping=-1;double seen=0;};
+class Discovery {
+public:
+    ~Discovery(){close();}
+    bool open(bool host);
+    void close();
+    void poll(const std::string& advertisement={});
+    const std::vector<HostInfo>& hosts()const{return entries;}
+private:
+    std::uintptr_t handle=~std::uintptr_t(0);
+    bool hosting=false;
+    double next=0;
+    std::vector<HostInfo> entries;
+};
+
 // Nonblocking, newline-framed TCP. No graphics or platform headers in the public interface.
 class Tcp {
 public:

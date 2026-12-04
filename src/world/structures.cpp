@@ -89,7 +89,7 @@ void World::stepStructures(float dt){
                 c.object=baseStructure(c.object);
                 if(isTurret(c.object)){
                     CombatUnit u{c.object,center(c,index,map.width()),c.team,90.f*c.rotation,90.f*c.rotation,0,c.sizePercent/100.f,unitSpec(c.object).health,true};
-                    u.turretSite=index;addUnit(u);c.clearObject();
+                    u.turretSite=index;u.linkGroup=c.linkGroup;addUnit(u);c.clearObject();
                 }else c.structureHealth=spec.health;
                 changed=true;
             }

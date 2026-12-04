@@ -50,7 +50,7 @@ int GameApplication::run() {
     UI::DeploymentMenu deployment;
     Screen settingsReturn=Screen::Menu;
     using KeyAction=Settings::Action;
-    float zoom=1, noticeTime=0;
+    float zoom=.85f, noticeTime=0;
     Engine::FixedStep fixed;
     Rendering::DebugOptions debug;
     Rendering::ParticleSystem particles;
@@ -127,7 +127,7 @@ int GameApplication::run() {
                 else {notice="Return on foot to your Main Building (300 radius)";noticeTime=3.f;}
             }
             if(!paused&&!tactical&&!mapTransition&&!deploymentActive()&&settings.pressed(KeyAction::Class)){scoreboard=!scoreboard;mapTransition=true;fieldPointer.reset();lastSimInside=false;}
-            if(!paused&&!tactical&&!scoreboard&&!mapTransition&&inside)zoom=std::clamp(zoom+GetMouseWheelMove()*.12f,.55f,1.8f);
+            if(!paused&&!tactical&&!scoreboard&&!mapTransition&&inside)zoom=std::clamp(zoom+GetMouseWheelMove()*.12f,.45f,1.8f);
             camera.target=toVector2(world.playerPosition());
             camera.offset=layout.cameraCenter(); camera.zoom=zoom;
             if (!paused && !tactical && !scoreboard && !mapTransition && !deploymentActive()) {
@@ -174,7 +174,7 @@ int GameApplication::run() {
             if(!paused&&(deploymentActive()||tactical||scoreboard||mapTransition))runLocalTick=true;
         }
         // Menus never pause a LAN match. The host supplies the only simulation clock.
-        if(online||(screen==Screen::Game&&!world.matchFinished()&&runLocalTick)){
+        if((online&&(!lan.singleplayer()||(!paused&&screen==Screen::Game)))||(!online&&screen==Screen::Game&&!world.matchFinished()&&runLocalTick)){
             const double start=GetTime();
             if(online){if(!world.matchFinished())lan.updateInput(frameInput);ticks=lan.advance(world,dt);}
             else ticks=fixed.advance(dt,[&](float step){world.step(frameInput,step,framePassenger);});
@@ -207,10 +207,9 @@ int GameApplication::run() {
         ClearBackground(UI::Theme::background);
         switch (screen) {
         case Screen::Menu:
-            switch (UI::mainMenu(skin,sw,sh)) {
-            case UI::MenuAction::Training: world.loadTraining(); redeployOpen=false;world.beginDeployment(world.localId()); deployment={}; intel.reset(); tacticalView.reset(); tactical=false; scoreboard=false; playtest=false; training=true; paused=false; fixed.reset(); particles.clear(); noticeTime=0; screen=Screen::Game; break;
-            case UI::MenuAction::Host: lobby.open(true,lan);screen=Screen::Lobby;break;
-            case UI::MenuAction::Join: lobby.open(false,lan);screen=Screen::Lobby;break;
+            switch (UI::mainMenu(skin,sw,sh,settings.commander)) {
+            case UI::MenuAction::Host: lobby.open(true,lan,settings.commander);screen=Screen::Lobby;break;
+            case UI::MenuAction::Join: lobby.open(false,lan,settings.commander);screen=Screen::Lobby;break;
             case UI::MenuAction::Editor: screen=Screen::Editor; break;
             case UI::MenuAction::Settings: settingsReturn=Screen::Menu;settingsPage={};screen=Screen::Settings; break;
             case UI::MenuAction::Exit: exit=true; break;
@@ -223,7 +222,7 @@ int GameApplication::run() {
                 const float w=std::min(500.f,float(sw-32)),x=(sw-w)/2,y=(sh-220.f)/2;
                 skin.panel({x,y,w,220});
                 UI::Skin::label(world.winningTeam()<0?"DRAW":world.winningTeam()==world.team()?"VICTORY":"DEFEAT",{x+12,y+20,w-24,48},34,RAYWHITE,true);
-                UI::Skin::label(world.winningTeam()<0?"All teams eliminated":TextFormat("Team T%d wins",world.winningTeam()+1),{x+12,y+84,w-24,35},22,GOLD,true);
+                UI::Skin::label(world.winningTeam()<0?"All teams eliminated":TextFormat("Team %s wins",Vehicles::teamColorNames[Vehicles::colorForTeam(world.winningTeam())]),{x+12,y+84,w-24,35},22,GOLD,true);
                 if(skin.button(lanGame?"Return to main menu":"Return to editor",{x+20,y+158,w-40,38})){if(lanGame)leaveMatch();else screen=Screen::Editor;}
                 break;
             }
@@ -248,7 +247,7 @@ int GameApplication::run() {
             const double start=GetTime();
             const auto renderStats=Rendering::drawWorld(world,assets,camera,layout.field,grid,teamColor,debug,&particles,&intel,&fog,selectedStructure);
             renderMs=float((GetTime()-start)*1000.0);
-            const auto hud=UI::drawGameHud(world,assets,skin,layout,playtest,noticeTime>0?notice.c_str():"",zoom,paused,intel,camera,settings,&fog,online);
+            const auto hud=UI::drawGameHud(world,assets,skin,layout,playtest,noticeTime>0?notice.c_str():"",zoom,paused,intel,camera,settings,&fog,online,lan.singleplayer());
             if(const auto* site=world.structureCell(selectedStructure);site&&!paused){
                 using namespace Battlefield;
                 const auto& spec=structureSpec(site->object);
@@ -284,10 +283,10 @@ int GameApplication::run() {
             }
             if(hud.tactical){tacticalView.dragging=false;tactical=true;fieldPointer.reset();lastSimInside=false;}
             if(hud.pause){paused=true;fieldPointer.reset();lastSimInside=false;}
-            if(hud.resetZoom)zoom=1.f;
-            else if(hud.zoomStep)zoom=std::clamp(zoom+hud.zoomStep*.12f,.55f,1.8f);
+            if(hud.resetZoom)zoom=.85f;
+            else if(hud.zoomStep)zoom=std::clamp(zoom+hud.zoomStep*.12f,.45f,1.8f);
             Rendering::drawDebugOverlay(world,debug,renderStats,assets.textureCount()+skin.textureCount()+fog.textureCount(),paused?0:ticks,paused?0:simMs,renderMs,GetFrameTime()*1000.f,layout.field,settings);
-            if(paused){switch(UI::pauseMenu(skin,sw,sh,playtest,online)){
+            if(paused){switch(UI::pauseMenu(skin,sw,sh,playtest,online&&!lan.singleplayer())){
                 case UI::PauseAction::Resume:paused=false;break;
                 case UI::PauseAction::Settings:settingsReturn=Screen::Game;settingsPage={};screen=Screen::Settings;break;
                 case UI::PauseAction::Leave:leaveMatch();break;
@@ -332,7 +331,7 @@ int GameApplication::run() {
 // Een fout bij het laden van assets wordt gelogd; daarna sluiten audio en venster.
 int GameApplication::execute() {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE|FLAG_VSYNC_HINT);
-    InitWindow(1280,800,"Annihilation Protocol v0.2.47");
+    InitWindow(1280,800,"Annihilation Protocol v0.2.50");
     SetWindowMinSize(800,600);
     SetExitKey(KEY_NULL);
     SetTargetFPS(60);

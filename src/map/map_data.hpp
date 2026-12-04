@@ -9,7 +9,7 @@
 
 namespace Battlefield {
 constexpr int defaultCols = 24, defaultRows = 16, tile = 64;
-constexpr int minMapSize = 8, maxMapSize = 128, maxPlayers = 12;
+constexpr int minMapSize = 8, maxMapSize = 128, maxPlayers = 12, maxTeams = 4;
 // Vereiste 37: 37. 2 useful unsigned chars or other better usage of memory efficient type
 // Terrein en obstakel hebben elk maar een byte nodig per kaartcel.
 enum class Terrain : std::uint8_t { Grass, RoadX, RoadY, Crossing, Sand, Grass2, Sand2, GrassCornerUL, GrassCornerUR,
@@ -72,6 +72,8 @@ struct Cell {
     int sizePercent = 100;
     std::uint8_t team = neutralTeam; // Stable team ID 0..13 = T1..T14; 14 = N (or unused for scenery), not a color.
     bool unmanned = false; // only tanks: no AI, available for friendly drivers
+    int linkGroup=0; // 0 = independent; positive IDs are local to the map
+    bool prefabTerrain=false; // Explicit terrain component in an Object Creator draft.
     // Match-only state; map files contain initial ownership and object type.
     int structureHealth=0;
     float buildRemaining=0, captureProgress=0;
@@ -88,7 +90,7 @@ struct Cell {
         return {size.x / 2, size.y / 2};
     }
     bool occupied() const { return object != Object::None || spawn != 0; }
-    void clearObject() { const auto background = terrain; *this = Cell{}; terrain = background; }
+    void clearObject() { const auto background = terrain; const bool painted=prefabTerrain; *this = Cell{}; terrain = background; prefabTerrain=painted; }
     bool blocks() const { return object != Object::None && (solid || isStructure(object)); }
 };
 

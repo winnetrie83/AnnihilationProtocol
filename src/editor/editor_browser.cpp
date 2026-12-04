@@ -1,16 +1,18 @@
 #include "ui_text.hpp"
+#include "map_paths.hpp"
 #include "map_editor.hpp"
 #include "menus.hpp"
 #include <algorithm>
 #include <exception>
 namespace MapEditor {
+using namespace Battlefield;
 void Editor::openBrowser() {
-    browserNames=files.list();
+    browserNames=(creator?MapFile(customMapDirectory().parent_path()/"objects"):files).list();
     browserPage=0; browserOpen=true; cancelTool(); editingName=false;
     confirmLoad=false; pendingMap.clear();
 }
 void Editor::loadChosen(const std::string& chosen) {
-    auto loaded=files.load(chosen);
+    auto loaded=(creator?MapFile(customMapDirectory().parent_path()/"objects"):files).load(chosen);
     map=loaded; name=chosen; cancelTool(); editorZoom=1; pan={}; playtestPlayer=1;
     undoStack.clear(); redoStack.clear(); dirty=false; confirmLoad=false;
     message="Loaded: "+name+".json";
@@ -18,7 +20,7 @@ void Editor::loadChosen(const std::string& chosen) {
 void Editor::browser() {
     int w=GetScreenWidth(), h=GetScreenHeight();
     float left=w/2.f-180;
-    UI::drawText("SAVED MAPS",int(left),24,26,RAYWHITE);
+    UI::drawText(creator?"SAVED OBJECTS":"SAVED MAPS",int(left),24,26,RAYWHITE);
     int count=std::max(1,(h-180)/38);
     int last=std::max(0,(int(browserNames.size())-1)/count);
     browserPage=std::clamp(browserPage,0,last);

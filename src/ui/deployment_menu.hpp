@@ -4,15 +4,15 @@
 #include "ui_skin.hpp"
 namespace UI {
 inline bool drawScoreboard(const Battlefield::World& world,const Skin& skin,int sw,int sh,const char* key){
-    const float w=std::min(740.f,float(sw-32)),h=420.f,x=(sw-w)/2,y=(sh-h)/2;
+    const float w=std::min(820.f,float(sw-32)),h=std::min(570.f,float(sh-30)),x=(sw-w)/2,y=(sh-h)/2;
     skin.panel({x,y,w,h});
     Skin::label("MATCH SCOREBOARD",{x+16,y+12,w-32,32},26,RAYWHITE,true);
     Skin::label("Player / team      Kills     Deaths      Damage      Tanks destroyed / captured",{x+16,y+55,w-32,24},17,GOLD);
-    int row=0;
+    int row=0;const float rowHeight=std::min(34.f,(h-140)/std::max(1u,world.playerCount()));
     for(Entities::PlayerId id=1;id<=Players::Roster::capacity;++id){
         if(!world.hasPlayer(id))continue;
-        const auto& p=world.playerState(id);const auto& stats=p.stats;
-        Skin::label(TextFormat("P%u / %s       %u       %u       %u       %u / %u",id,Vehicles::teamColorNames[Vehicles::colorForTeam(p.team)],stats.kills,stats.deaths,stats.damage,stats.vehiclesDestroyed,stats.vehiclesCaptured),{x+16,y+85+row++*34,w-32,28},18);
+        const auto& p=world.playerState(id);const auto& stats=p.stats;const auto name=p.callsign.empty()?"P"+std::to_string(id):p.callsign;
+        Skin::label(TextFormat("%s / %s       %u       %u       %u       %u / %u",name.c_str(),Vehicles::teamColorNames[Vehicles::colorForTeam(p.team)],stats.kills,stats.deaths,stats.damage,stats.vehiclesDestroyed,stats.vehiclesCaptured),{x+16,y+85+row++*rowHeight,w-32,rowHeight},18);
     }
     return skin.button(TextFormat("Close (%s)",key),{x+w-175,y+h-45,159,32});
 }
@@ -42,7 +42,7 @@ struct DeploymentMenu {
             const auto& c=Players::classes[i];const Rectangle r{x+16,y+104+i*(row+3),half,row};
             const std::string label=std::string(roleName(c.type))+" | "+Economy::costLabel(c.cost);
             if(skin.button(label.c_str(),r,!pending)){selected=i;if(!canDriveVehicles(c.type))vehicle=0;}
-            if(i==selected)DrawRectangleLinesEx(r,2,LIME);
+            if(i==selected)DrawRectangleLinesEx(r,2,Theme::glow);
         }
         const auto& choice=Players::classes[selected];const bool driver=canDriveVehicles(choice.type);
         if(!driver)vehicle=0;
@@ -50,7 +50,7 @@ struct DeploymentMenu {
             const auto& v=Players::vehicles[i];const Rectangle r{x+32+half,y+104+i*(row+3),half,row};
             const std::string label=i?std::string(objectCatalog[int(v.type)].name)+" | "+Economy::costLabel(v.cost):"None - on foot";
             if(skin.button(label.c_str(),r,!pending&&(i==0||driver)))vehicle=i;
-            if(i==vehicle)DrawRectangleLinesEx(r,2,LIME);
+            if(i==vehicle)DrawRectangleLinesEx(r,2,Theme::glow);
         }
         const auto& v=Players::vehicles[vehicle];const auto& spec=unitSpec(choice.type);
         const float details=y+104+5*(row+3)+4;

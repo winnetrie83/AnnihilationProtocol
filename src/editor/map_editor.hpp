@@ -5,6 +5,7 @@
 #include "game_assets.hpp"
 #include "world.hpp"
 #include <optional>
+#include <utility>
 #include "ui_skin.hpp"
 
 namespace MapEditor {
@@ -15,9 +16,34 @@ public:
     Action draw(const Rendering::GameAssets& assets, Battlefield::World& world);
 private:
     const UI::Skin& skin;
-    enum class Mode { Select, Terrain, Object, Move };
+    enum class Mode { Select, Terrain, Object, Move, Prefab };
     Mode mode = Mode::Select;
     bool snap = true;
+    int gridStep=Battlefield::tile;
+    float sidebar=244;
+    using Coord=std::pair<int,int>;
+    std::vector<Coord> selection;
+    bool terrainSelection=false, dragging=false, marquee=false;
+    Vector2 dragStart{}, dragEnd{};
+    bool creator=false;
+    Battlefield::MapData savedMap, creatorMap{8,8};
+    std::vector<Battlefield::MapData> savedUndo,savedRedo,creatorUndo,creatorRedo;
+    std::string savedName="custom_map",creatorName="new_object";
+    bool savedDirty=false,creatorDirty=false;
+    std::vector<std::string> prefabs;
+    std::optional<Battlefield::MapData> prefabBrush;
+    void switchCreator();
+    void refreshPrefabs();
+    bool stamp(int x,int y,bool apply);
+    bool prefabBounds(int& x0,int& y0,int& x1,int& y1) const;
+    void eraseSelection();
+    bool moveSelection(int dx,int dy);
+    void properties(Rectangle panel);
+    void syncSelection();
+    void selectAt(int x,int y,bool toggle);
+    void linkSelection(bool unlink);
+    int freeGroup() const;
+
     bool painting = false;
     int brushSize=1;
     std::uint8_t activeTeam=0;
@@ -44,11 +70,8 @@ private:
     Battlefield::Cell brush;
     std::optional<Battlefield::Cell> clipboard;
     int selectedX = -1, selectedY = -1;
-    bool contextOpen = false;
-    Vector2 contextPosition{};
     void palette(const Rendering::GameAssets& assets, int height);
     void objectInput(Rectangle area, float scale, Rectangle viewport);
-    void contextMenu();
     void cancelTool();
     void drawSelection(Rectangle area, float scale, const Rendering::GameAssets& assets, Rectangle viewport);
     Battlefield::MapData map;

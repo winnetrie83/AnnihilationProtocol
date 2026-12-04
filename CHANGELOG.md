@@ -1,3 +1,30 @@
+## 0.2.50 - Editor Workshop
+- Add equal editor sidebars, central viewport, larger category tabs, 20-item palette pages, persistent right inspector and right-click deletion by layer.
+- Add Ctrl multi-selection, marquee selection, drag previews and atomic group movement, batch inspector edits, 64/32 placement grid and independent creator/map drafts.
+- Add reusable custom assemblies with explicit terrain components, ghost previews, conflict validation, independent link IDs and a Custom palette. Retain one object anchor per 64 px cell; no new flattened sprite assets.
+- Persist link groups and prefab terrain in map v13; propagate links across props, completed buildings and units. Preserve protected construction sites, normal wrecks and neutral rebuild platforms. Sync new map fields via LAN protocol 50.
+- Limit simultaneous weapon voices per source, stop source voices at death and balance one-shot audio gain to mitigate possible clipping. Keep user volume settings.
+- Headless model, projectile/group destruction, LAN transfer, AI, lobby and 12-player regression tests passed. Editor/audio syntax checked against temporary raylib declarations; native rendering and audio reproduction remain unverified.
+
+## 0.2.49 - Tactical Commander AI
+- Replace globally omniscient lobby bot targeting with per-team sensor observations, memory, exploration, weighted goals, approximate sound reports and allied/HQ distress. Host-only planning, normal validated simulation commands and LAN lockstep.
+- Add size-aware A* routing on observed obstacles, local avoidance, stuck recovery, observed target leading, capture/construction, repair, salvage, sentry usage, vehicle mount/dismount and HQ resupply. Expand AI types to Infantry, Armor, Defense, Balanced, Aggressive, Engineer, Economic. Map-placed units use local vision and normal tank movement, not the full commander planner.
+- Provisional health/damage balance: stronger tanks, infantry, turrets and androids; differentiated armor damage, stronger anti-tank weapons, lower small-arms damage to buildings, consistent human/AI tank weapon ranges and speed. Keep HQ at 5000 HP. Add paid HQ reload for completely empty main weapons.
+- Shared sight radii in vision.hpp; larger camera view (85% default, 45–180% range); retain 300 px HQ spawn radius. No assets, maps or UI theme changed. Retain text input hotfix.
+- LAN protocol 49; use one protocol constant for TCP and UDP discovery. Map format v12 unchanged.
+- Headless tests for observation, combat reports, route/capture/build, LAN map downloads/combat, lobby discovery and 12-player capacity. Native raylib/Windows graphics, multi-PC LAN, full match strategy and balance still need playtesting.
+
+## 0.2.48 - Text input hotfix
+- Remove the appended visual pipe caret from commander name, lobby chat and direct-IP text fields; retain focus outline and keyboard editing. No network, settings or asset changes.
+
+## 0.2.48 - Commander Lobby & LAN Discovery
+- Extend the shared Black & Orange theme across UI chrome, semantic colors, selection outlines, modal opacity, skin geometry and hover/press metrics. Center the main menu and show the active theme in Display settings; future theme variants are not selectable yet.
+- Replace standalone Training menu entry with Host LAN / Singleplayer - Game. Add saved 10-character commander profile (settings v7, legacy migration), read-only join name, unique two-digit suffixes for duplicate joiners, and match callsigns in the 12-player scoreboard.
+- Add singleplayer toggle, per-empty-slot lock/unlock, AI add/remove/type/team assignment and always-ready AI. Use the same host simulation for local and LAN, with basic infantry, armor and defense bot input policies. Pause local play only. Maximum 12 players, 2–4 map teams; editor owner picker T1–T4.
+- Default random spawn allocation at match start, hide team colors in preview until then, preserve chosen player colors; optional manual assignment in host settings. Reject unavailable extra colors after the map team limit is reached.
+- Add nonblocking UDP LAN discovery, host browser with occupied/free slots, measured discovery RTT and map/game details; retain direct IPv4 join. TCP 27643, UDP 27644, protocol 48. Map format v12 unchanged.
+- Headless TCP/UDP loopback tests passed: existing map download/combat regression, 12-player capacity, mixed human/AI lobby, locked slots, duplicate names, four-team cap, random spawn allocation, discovery and solo match. Settings name round-trip and v6 migration passed. Native Windows/raylib rendering and cross-PC networking still require verification. AI has no advanced pathfinding or strategic planning. No assets changed.
+
 ## 0.2.47 - Black & Orange UI
 - Apply the exact user-selected base palette to the shared Kenney theme and LAN lobby: background #18191C, panels #353438, integrated headers #A94E27, edges #776A60, rows #262529, text #F9F4EB, muted text #C2B9AE, standard buttons #5D5651, Ready #328C5E, Start #D87B2B, Download #398DAD, hover #FFA459 at 45% strength. Preserve sprite shading, alpha and nine-patch geometry.
 - Centralise palette constants in ui_theme.hpp; retain action button hue during hover, keep status and team colors distinct, and align shared menu/HUD outlines and text. Keep Kenney Future and existing layout.

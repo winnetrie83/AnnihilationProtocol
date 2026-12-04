@@ -22,6 +22,7 @@ public:
     Layout layout=Layout::Auto;
     float master=.55f,weapons=1.f,effects=.8f,engines=.55f;
     bool muted=false;
+    std::string commander="Player";
     int key(Action a) const;
     std::string label(Action a) const;
     bool down(Action a)const{return IsKeyDown(key(a));}

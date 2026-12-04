@@ -10,13 +10,14 @@ float distance(Vec a,Vec b){return std::hypot(a.x-b.x,a.y-b.y);}
 // All editor scales are 50..200%; the largest mobile box has <128 px half diagonal.
 constexpr float maxExtent=160.f;
 int damageAgainst(Weapons::ProjectileType type,Object target,int damage){
-    if(!isTank(target))return type==Weapons::ProjectileType::BazookaRocket?std::max(1,damage/2):damage;
-    if(type==Weapons::ProjectileType::BazookaRocket)return damage+damage/2;
-    if(type==Weapons::ProjectileType::Mag||type==Weapons::ProjectileType::Gatling){
-        if(target==Object::HeavyTank||target==Object::MammothTank)return std::max(1,damage/4);
-        if(target==Object::MediumTank)return std::max(1,damage/2);
+    const bool armored=isTank(target)||isDefenseTurret(target)||target==Object::HeavyRobot;
+    if(type==Weapons::ProjectileType::BazookaRocket)return armored?damage+damage/2:std::max(1,damage/2);
+    if(type==Weapons::ProjectileType::CannonShell)return armored?damage:std::max(1,damage*3/4);
+    if(!armored)return damage;
+    if(type==Weapons::ProjectileType::Pistol||type==Weapons::ProjectileType::ShotgunPellet||type==Weapons::ProjectileType::Rifle){
+        return std::max(1,damage/(target==Object::HeavyTank||target==Object::MammothTank?8:target==Object::MediumTank?6:4));
     }
-    if(type==Weapons::ProjectileType::Pistol||type==Weapons::ProjectileType::ShotgunPellet||type==Weapons::ProjectileType::Rifle)return std::max(1,damage/3);
+    if(type==Weapons::ProjectileType::Mag||type==Weapons::ProjectileType::Gatling)return std::max(1,damage/(target==Object::HeavyTank||target==Object::MammothTank?4:2));
     return damage;
 }
 
@@ -87,7 +88,7 @@ void World::resetBattlefield(){
     shots.clear();
     activeImpacts.clear();
     minesPlaced.clear();
-    pendingEvents.clear();
+    pendingEvents.clear();signals.clear();
     counters={};
     lastMetrics={};
     fired=destroyed=0;
@@ -203,14 +204,34 @@ bool World::unitPathClear(const CombatUnit& unit,Vec from,Vec to,float angle,Ent
     }
     return true;
 }
+// Signals are simulation data, not the audio/UI queue that is cleared each frame.
+void World::signal(Vec p,std::uint8_t team,float radius,bool distress,bool headquarters){
+    const unsigned tick=lastMetrics.ticks;
+    // Merge bursts into a single sector report, without exposing a hidden shooter ID.
+    if(!distress){p.x=std::floor(p.x/64.f)*64.f+32.f;p.y=std::floor(p.y/64.f)*64.f+32.f;}
+    for(auto& report:signals)if(report.team==team&&report.distress==distress&&distance(report.pos,p)<48.f){report.tick=tick;report.radius=std::max(report.radius,radius);report.headquarters|=headquarters;return;}
+    if(signals.size()>=256)signals.erase(signals.begin());
+    signals.push_back({p,team,radius,tick,distress,headquarters});
+}
+bool World::clearShot(Vec from,Vec to,int targetSite) const {
+    for(int y=std::max(0,int(std::min(from.y,to.y)/tile)-collisionPadding);y<=std::min(map.height()-1,int(std::max(from.y,to.y)/tile)+collisionPadding);++y)
+        for(int x=std::max(0,int(std::min(from.x,to.x)/tile)-collisionPadding);x<=std::min(map.width()-1,int(std::max(from.x,to.x)/tile)+collisionPadding);++x){
+            if(y*map.width()+x==targetSite||!at(x,y).blocks())continue;
+            if(std::isfinite(Physics::raycast(from,to,objectCollider(at(x,y),x,y))))return false;
+        }
+    return true;
+}
 void World::emit(Engine::EventType type,Vec p,EntityId id,PlayerId player,Weapons::ProjectileType projectile,float heading) {
     pendingEvents.push_back({type,id,player,p,projectile,heading});
+    if(type==Engine::EventType::WeaponFired&&id){const auto& source=registry.at(id);signal(p,source.team,isStealth(source.type)?140.f:Weapons::explosive(projectile)?620.f:420.f,false);}
     if(type==Engine::EventType::UnitDestroyed||type==Engine::EventType::MineExploded||type==Engine::EventType::ObjectDestroyed)activeImpacts.push_back({p,0.f});
 }
 void World::damageUnit(CombatUnit& unit,int damage,PlayerId attacker){
     if(!unit.alive())return;
     if(attacker&&players.contains(attacker))players.at(attacker).stats.damage+=unsigned(std::min(unit.health,damage));
+    signal(unit.pos,unit.team,0,true);
     unit.health=std::max(0,unit.health-damage);if(unit.health)return;
+    const int group=unit.linkGroup;unit.linkGroup=0;
     if(isTurret(unit.type)&&unit.turretSite>=0){
         const int x=unit.turretSite%map.width(),y=unit.turretSite/map.width();
         auto c=map.at(x,y);c.object=platformFor(unit.type);c.team=neutralTeam;c.solid=true;
@@ -239,6 +260,7 @@ void World::damageUnit(CombatUnit& unit,int damage,PlayerId attacker){
     }
     unit.crew.reset();
     if(!playerDeath)++destroyed;
+    destroyLinked(group);
 }
 void World::stepMines(float dt){
     for(auto& mine:minesPlaced) {
@@ -251,7 +273,7 @@ void World::stepMines(float dt){
             ++counters.collisionChecks;
             if(Physics::overlaps(Physics::circle(mine.pos,mine.triggerRadius),collider(u))) {
                 mine.active=false;
-                damageUnit(u,85,mine.owner);
+                damageUnit(u,180,mine.owner);
                 emit(Engine::EventType::MineExploded,mine.pos,id);
             }
         });
@@ -292,7 +314,10 @@ bool World::advanceShot(Shot& shot,Vec from,Vec to){
         shot.pos={from.x+(to.x-from.x)*best,from.y+(to.y-from.y)*best};
         shot.life=0;
         emit(Engine::EventType::ProjectileImpact,shot.pos,target,0,shot.type);
-        if(object>=0)damageObject(object,shot.damage,shot.team);
+        if(object>=0){const auto& cell=at(object%map.width(),object/map.width());int amount=shot.damage;
+            if(isFunctionalStructure(cell.object)&&!Weapons::explosive(shot.type))amount=std::max(1,amount/3);
+            damageObject(object,amount,shot.team);
+        }
         else if(target) {
             auto& u=registry.at(target);
             damageUnit(u,damageAgainst(shot.type,u.type,shot.damage),shot.owner);
@@ -389,6 +414,7 @@ void World::stepPlayers(const std::vector<PlayerInput>& inputs,float dt,Passenge
     activeImpacts.erase(std::remove_if(activeImpacts.begin(),activeImpacts.end(),[](const Impact& i) {
         return i.age>=.35f;
     }),activeImpacts.end());
+    signals.erase(std::remove_if(signals.begin(),signals.end(),[&](const CombatSignal& s){return counters.ticks-s.tick>480;}),signals.end());
     lastMetrics=counters;
 }
 const char* World::command(PlayerId id,Action action,float aim){

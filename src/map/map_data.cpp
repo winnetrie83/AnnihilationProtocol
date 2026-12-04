@@ -54,11 +54,12 @@ int MapData::playerCapacity() const {return spawnTeams().empty()?0:maxPlayers;}
 void MapData::validate() const {
     for(const auto& c:cells){
         if(int(c.terrain)>=int(terrainCatalog.size())||int(c.object)>=int(objectCatalog.size())||c.rotation<0||c.rotation>3||c.offsetX<0||c.offsetX>=tile||c.offsetY<0||c.offsetY>=tile||c.sizePercent<50||c.sizePercent>200||c.team>neutralTeam||(c.team==neutralTeam&&isFunctionalStructure(c.object))) throw std::runtime_error("Invalid map object or owner");
+        if(c.linkGroup<0||c.linkGroup>maxMapSize*maxMapSize||(c.object==Object::None&&c.linkGroup))throw std::runtime_error("Invalid link group");
         if(c.unmanned&&!isTank(c.object))throw std::runtime_error("Only tanks can be unmanned");
     }
     auto teams=spawnTeams();
     if(teams.empty())throw std::runtime_error("Place at least one team-owned Main Building");
-    if(teams.size()>maxPlayers)throw std::runtime_error("Too many spawn teams");
+    if(teams.size()>maxTeams)throw std::runtime_error("Too many spawn teams");
 }
 std::uint8_t MapData::spawnTeam(int player) const {
     auto teams=spawnTeams();if(player<1||player>maxPlayers||teams.empty())throw std::runtime_error("Missing Main Building");

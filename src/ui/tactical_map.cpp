@@ -2,7 +2,7 @@
 #include <cstring>
 namespace UI {
 namespace {
-constexpr Color friendly{100,190,255,255}, hostile{255,105,95,255}, parked{245,211,122,255}, accent{103,220,170,255};
+constexpr Color friendly=Theme::friendly, hostile=Theme::hostile, parked=Theme::parked, accent=Theme::success;
 Color terrainColor(Battlefield::Terrain terrain){
     const char* sprite=Battlefield::terrainCatalog.at(static_cast<unsigned>(terrain)).sprite;
     if(std::strstr(sprite,"road"))return {129,134,124,255};
@@ -31,7 +31,7 @@ void drawTacticalMap(const Battlefield::World& world,const TacticalIntel& intel,
     const auto r=p.bounds;
     // Scissor to the map frame; marker edges and view outline cannot spill into UI.
     BeginScissorMode(int(inner.x),int(inner.y),int(inner.width),int(inner.height));
-    DrawRectangleRec(r,{11,17,20,255});
+    DrawRectangleRec(r,Theme::background);
     const float t=tile*p.scale;
     const int x0=std::clamp(int(std::floor((inner.x-r.x)/t))-objectSearchPadding,0,map.width()),x1=std::clamp(int(std::ceil((inner.x+inner.width-r.x)/t))+objectSearchPadding,x0,map.width());
     const int y0=std::clamp(int(std::floor((inner.y-r.y)/t))-objectSearchPadding,0,map.height()),y1=std::clamp(int(std::ceil((inner.y+inner.height-r.y)/t))+objectSearchPadding,y0,map.height());
@@ -116,7 +116,7 @@ bool drawTacticalScreen(const Battlefield::World& world,const TacticalIntel& int
     if(skin.button("+",{w-74,h-63,50,25},view.zoom<7.999f))view.zoomAt(inner,mw,mh,mid,1.2f);
     drawTacticalMap(world,intel,skin,area,camera,field,true,&view,fog);
     legend({24,h-61,w-300,20});
-    Skin::label("Dark: unexplored  |  Dim: explored  |  Shared sight: local sensor + compact ally halos",{24,h-36,w-48,18},14,LIGHTGRAY,true);
+    Skin::label("Dark: unexplored  |  Dim: explored  |  Shared team sight: infantry, vehicles and structures",{24,h-36,w-48,18},14,LIGHTGRAY,true);
     return close;
 }
 }

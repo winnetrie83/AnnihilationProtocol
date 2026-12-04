@@ -1,5 +1,5 @@
 #pragma once
-#include "combat_units.hpp"
+#include "vision.hpp"
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -10,32 +10,9 @@ namespace UI {
 class TacticalIntel {
 public:
     // Shared by every player on the same team, independent of controller.
-    static constexpr float unitRange=240.f;
-    static constexpr float allyPadding=12.f;
-    static constexpr bool isStructure(Battlefield::Object type) {
-        using Battlefield::Object;
-        return type==Object::GatlingTurret || type==Object::CannonTurret ||
-               type==Object::RocketTurret || type==Object::SentryGun;
-    }
-    // Radius is based on the rendered body, not the weapon or a full sensor range.
-    static float bodyExtent(Battlefield::Object type,float size=1.f) {
-        using namespace Battlefield;
-        // Native body dimensions from the original Retina PNGs (catalog editor
-        // dimensions include other proportions and are not the rendered body).
-        constexpr std::array<AnnihilationProtocol::Vec,unitSpecs.size()> bodySizes{{
-            {84,84},{104,120},{104,104},{124,144},{52,43},{57,43},{52,43},{50,43},
-            {57,43},{49,43},{128,128},{128,128},{128,128},{56,56},{49,43}
-        }};
-        const auto sprite=bodySizes.at(unitIndex(type));
-        const float scale=unitSpec(type).scale*size;
-        const bool infantry=!isTank(type)&&!isStructure(type);
-        return std::hypot(sprite.x*scale*(infantry?.62f:.5f),sprite.y*scale*.5f);
-    }
-    static float sensorRange(const Battlefield::CombatUnit& unit,Entities::EntityId localControlled) {
-        const float minimum=bodyExtent(Battlefield::Object::LightTank);
-        const float small=std::max(minimum,bodyExtent(unit.type,unit.size))+allyPadding;
-        if(unit.id==localControlled&&localControlled!=0)return std::max(unitRange,small);
-        return small*(isStructure(unit.type)?2.f:1.f);
+    static constexpr bool isStructure(Battlefield::Object o){return Battlefield::isDefenseTurret(o);}
+    static float sensorRange(const Battlefield::CombatUnit& unit,Entities::EntityId) {
+        return Battlefield::sightRange(unit);
     }
     bool friendly(const Battlefield::CombatUnit& unit) const {
         return unit.present() && unit.alive() && unit.team==team;
@@ -102,7 +79,7 @@ public:
         };
         for(const auto& unit:units)if(friendly(unit))reveal(unit.pos,sensorRange(unit,localControlled));
         // Friendly owned sites remain visible to their team, even when no player is nearby.
-        for(int y=0;y<height;++y)for(int x=0;x<width;++x){const auto& c=map.at(x,y);if(Battlefield::isStructure(c.object)&&c.team==localTeam)reveal({float(x*tile+c.offsetX),float(y*tile+c.offsetY)},160.f);}
+        for(int y=0;y<height;++y)for(int x=0;x<width;++x){const auto& c=map.at(x,y);if(Battlefield::isStructure(c.object)&&c.team==localTeam)reveal({float(x*tile+c.offsetX),float(y*tile+c.offsetY)},Battlefield::structureSight);}
         // Preserve only actually observed wrecks. Debug visibility never writes intel.
         for(auto& entry:wrecks)entry.second.ageWreck(elapsed);
         for(const auto& unit:units) {

@@ -9,14 +9,14 @@
 
 namespace MapEditor {
 using namespace Battlefield;
-Editor::Editor(const UI::Skin& style) : skin(style), map(MapData::training()), files(Battlefield::customMapDirectory()) {}
+Editor::Editor(const UI::Skin& style) : skin(style), map(MapData::training()), files(Battlefield::customMapDirectory()) {refreshPrefabs();}
 void Editor::reset() {
     remember();
-    map = MapData();
+    map = creator?MapData(8,8):MapData();
     cancelTool();
     editorZoom=1; pan={}; playtestPlayer=1;
     dirty = true;
-    message = "New draft: add team Main Buildings and optional platforms.";
+    message = creator?"New object draft.":"New draft: add team Main Buildings and optional platforms.";
 }
 void Editor::readName(Rectangle field) {
     if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
@@ -35,38 +35,37 @@ Action Editor::draw(const Rendering::GameAssets& assets, World& world) {
     if (browserOpen) { browser(); return Action::None; }
     historyInput();
     const int sw = GetScreenWidth(), sh = GetScreenHeight();
-    const float left = 200, top = 124;
-    const Rectangle viewport{left,top,sw-left-14,sh-top-100};
-    const Rectangle field{left,float(sh-78),float(std::max(80,std::min(220,sw-650))),28};
-    skin.panel({4,4,190.f,float(sh-8)});
-    skin.panel({left,4,float(sw)-left-14,114});
-    if (!contextOpen) readName(field);
-    UI::Skin::label("MAP EDITOR",{12,10,176,32},26,RAYWHITE,true);
+    sidebar=std::clamp(sw*.19f,210.f,310.f);
+    const float left = sidebar+10, top = 124;
+    const Rectangle viewport{left,top,sw-2*left,sh-top-100};
+    const Rectangle field{left,float(sh-78),std::clamp(viewport.width*.29f,60.f,220.f),28};
+    skin.panel({4,4,sidebar,float(sh-8)});
+    skin.panel({left,4,float(sw)-2*left,114});
+    readName(field);
+    UI::Skin::label(creator?"OBJECT CREATOR":"MAP EDITOR",{12,10,sidebar-16,32},24,RAYWHITE,true);
     const char* modeName = mode==Mode::Select ? "SELECT" : mode==Mode::Terrain ? "TERRAIN" : "BUILD";
-    UI::Skin::label(TextFormat("%s | Esc: select | Right: properties | Ctrl+C/V/Z/Y | M: move",modeName),{left+8,12,float(sw)-left-30,30},14,LIGHTGRAY);
+    const float tabWidth=std::min(150.f,(viewport.width-20)/3);
+    if(skin.button("Map editor",{left+6,10,tabWidth,30},creator))switchCreator();
+    if(skin.button("Object creator",{left+12+tabWidth,10,tabWidth,30},!creator))switchCreator();
+    UI::Skin::label(modeName,{left+18+2*tabWidth,10,viewport.width-24-2*tabWidth,30},14,LIGHTGRAY);
     if (IsKeyPressed(KEY_ESCAPE)) { cancelTool(); editingName=false; }
     palette(assets,sh);
-    if (skin.button(snap?"Snap: on":"Snap: off",{12,float(sh-154),176,30},!contextOpen)) snap=!snap;
+    if (skin.button(snap?"Snap: on":"Snap: off",{12,float(sh-154),sidebar-16,30})) snap=!snap;
     sizeControls();
-    const bool layerEnabled=!contextOpen&&!editingName;
-    if(skin.button(showObjects?"Objects: on":"Objects: off",{left,82,112,30},layerEnabled)){showObjects=!showObjects;cancelTool();}
-    if(skin.button(showUnits?"Units: on":"Units: off",{left+120,82,100,30},layerEnabled)){showUnits=!showUnits;cancelTool();}
-    if(skin.button(showSpawns?"Radii: on":"Radii: off",{left+228,82,112,30},layerEnabled)){showSpawns=!showSpawns;cancelTool();}
-    if(skin.button(TextFormat("Brush %dx%d",brushSize,brushSize),{left+348,82,112,30},layerEnabled))brushSize=brushSize==5?1:brushSize+2;
-    if(mode==Mode::Object && supportsTeamOwnership(brush.object)) {
-        const auto shownOwner=brush.team;
-        if(skin.button((shownOwner==neutralTeam?"Owner: N":TextFormat("Owner: T%d",int(shownOwner)+1)),{left+468,82,140,30},layerEnabled)) {
-            activeTeam=(shownOwner+1)%(isFunctionalStructure(brush.object)?14:15);
-            brush.team=activeTeam;
-        }
-    }
-    if(skin.button("Team template",{12,float(sh-82),176,27},layerEnabled)){remember();map=MapData::teamScenario();cancelTool();dirty=true;editorZoom=1;pan={};message="Two-team Main Building template generated";}
-    if (skin.button(confirmNew ? "Confirm new" : "New map",{12,float(sh-118),176,30},!contextOpen)) {
+    const bool layerEnabled=!editingName;
+    const float bw=(viewport.width-24)/5;
+    if(skin.button(showObjects?"Objects: on":"Objects: off",{left+4,82,bw,30},layerEnabled)){showObjects=!showObjects;cancelTool();}
+    if(skin.button(showUnits?"Units: on":"Units: off",{left+8+bw,82,bw,30},layerEnabled)){showUnits=!showUnits;cancelTool();}
+    if(skin.button(showSpawns?"Radii: on":"Radii: off",{left+12+2*bw,82,bw,30},layerEnabled)){showSpawns=!showSpawns;cancelTool();}
+    if(skin.button(TextFormat("Brush %dx%d",brushSize,brushSize),{left+16+3*bw,82,bw,30},layerEnabled))brushSize=brushSize==5?1:brushSize+2;
+    if(skin.button(TextFormat("Grid: %d",gridStep),{left+20+4*bw,82,bw,30},layerEnabled))gridStep=gridStep==tile?tile/2:tile;
+    if(!creator&&skin.button("Team template",{12,float(sh-82),sidebar-16,27},layerEnabled)){remember();map=MapData::teamScenario();cancelTool();dirty=true;editorZoom=1;pan={};message="Two-team Main Building template generated";}
+    if (skin.button(confirmNew ? "Confirm new" : creator?"New object":"New map",{12,float(sh-118),sidebar-16,30})) {
         if (!dirty || confirmNew) { reset(); confirmNew = false; }
         else { confirmNew = true; message = "Click Confirm new to discard unsaved changes."; }
         confirmLoad = confirmSave = false;
     }
-    if (skin.button("Back",{12,float(sh-48),176,32},!contextOpen)) { cancelTool(); return Action::Back; }
+    if (skin.button("Back",{12,float(sh-48),sidebar-16,32})) { if(creator){switchCreator();return Action::None;}cancelTool(); return Action::Back; }
     float scale;
     const Rectangle area=mapArea(viewport,scale);
     objectInput(area,scale,viewport);
@@ -74,49 +73,57 @@ Action Editor::draw(const Rendering::GameAssets& assets, World& world) {
     Camera2D camera{};
     camera.offset = {area.x,area.y}; camera.zoom = scale;
     BeginMode2D(camera);
-    Rendering::drawMap(map,assets,true,showSpawns,&camera,&viewport,showObjects,showUnits);
+    Rendering::drawMap(map,assets,false,showSpawns,&camera,&viewport,showObjects,showUnits);
+    if(creator)for(int yy=0;yy<map.height();++yy)for(int xx=0;xx<map.width();++xx){const auto& c=map.at(xx,yy);if(!c.prefabTerrain&&c.terrain==Terrain::Grass&&!c.occupied())DrawRectangle(xx*tile,yy*tile,tile,tile,Fade(UI::Theme::background,.88f));}
+    for(int yy=0;yy<=map.height()*tile;yy+=gridStep)DrawLine(0,yy,map.width()*tile,yy,Fade(BLACK,.3f));
+    for(int xx=0;xx<=map.width()*tile;xx+=gridStep)DrawLine(xx,0,xx,map.height()*tile,Fade(BLACK,.3f));
     EndMode2D();
     for(int y=0;y<map.height();++y)for(int x=0;x<map.width();++x){
-        const auto& c=map.at(x,y);if(!supportsTeamOwnership(c.object)||!layerVisible(c))continue;
+        const auto& c=map.at(x,y);if(!c.occupied()||(!supportsTeamOwnership(c.object)&&!c.linkGroup)||!layerVisible(c))continue;
         const float cx=area.x+(x*tile+c.offsetX)*scale,cy=area.y+(y*tile+c.offsetY+c.objectHalfExtents().y)*scale;
         if(cx<viewport.x-20||cx>viewport.x+viewport.width+20||cy<viewport.y-20||cy>viewport.y+viewport.height)continue;
-        const char* owner=c.team==neutralTeam?"N":TextFormat("T%d",int(c.team)+1);
-        const int w=UI::measureText(owner,12);DrawRectangle(int(cx)-w/2-2,int(cy)+1,w+4,15,Fade(BLACK,.8f));UI::drawText(owner,int(cx)-w/2,int(cy)+2,12,RAYWHITE);
+        std::string owner;if(supportsTeamOwnership(c.object))owner=c.team==neutralTeam?"N":TextFormat("T%d",int(c.team)+1);if(c.linkGroup){if(!owner.empty())owner+=" / ";owner+="L"+std::to_string(c.linkGroup);}
+        const int w=UI::measureText(owner.c_str(),12);DrawRectangle(int(cx)-w/2-2,int(cy)+1,w+4,15,Fade(BLACK,.8f));UI::drawText(owner.c_str(),int(cx)-w/2,int(cy)+2,12,RAYWHITE);
     }
     drawSelection(area,scale,assets,viewport);
-    DrawRectangleLinesEx(area,1,LIGHTGRAY);
+    DrawRectangleLinesEx(area,1,UI::Theme::edge);
     EndScissorMode();
-    DrawRectangleLinesEx(viewport,1,LIGHTGRAY);
+    DrawRectangleLinesEx(viewport,1,UI::Theme::edge);
     skin.field(field,editingName);
     BeginScissorMode(int(field.x+2),int(field.y+2),int(field.width-4),int(field.height-4));
     UI::drawText(name.c_str(),int(field.x+5),int(field.y+6),15,RAYWHITE);
     EndScissorMode();
+    properties({float(sw)-sidebar-4,4,sidebar,float(sh-8)});
     float x = field.x+field.width+8;
+    const float buttonW=std::max(42.f,(viewport.x+viewport.width-x-12)/4);
+    MapFile store=creator?MapFile(customMapDirectory().parent_path()/"objects"):files;
     try {
-        if (skin.button(confirmSave ? "Overwrite?" : "Save",{x,field.y,100,28},!contextOpen)) {
-            const auto path = Battlefield::customMapDirectory()/(name+".json");
+        if (skin.button(confirmSave ? "Overwrite?" : creator?"Save object":"Save",{x,field.y,buttonW,28})) {
+            const auto path = (creator?customMapDirectory().parent_path()/"objects":customMapDirectory())/(name+".json");
             if (std::filesystem::exists(path) && !confirmSave) {
                 confirmSave = true; message = "Click Overwrite? to replace this map.";
-            } else { files.save(name,map); dirty = false; confirmSave = false; message = "Saved: "+name+".json"; }
+            } else {
+                if(creator){bool any=false;for(int y=0;y<map.height();++y)for(int x=0;x<map.width();++x){const auto& c=map.at(x,y);any|=c.occupied()||c.prefabTerrain||c.terrain!=Terrain::Grass;}if(!any)throw std::runtime_error("Add at least one tile or object");}
+                store.save(name,map);refreshPrefabs();dirty=false;confirmSave=false;message="Saved: "+name+".json";
+            }
             confirmLoad = confirmNew = false;
         }
-        if (skin.button(confirmLoad ? "Confirm load" : "Load",{x+106,field.y,120,28},!contextOpen)) {
+        if (skin.button(confirmLoad ? "Confirm load" : "Load",{x+buttonW+4,field.y,buttonW,28})) {
             if (dirty && !confirmLoad) { confirmLoad = true; message = "Click Confirm load to discard unsaved changes."; }
             else { loadChosen(name); }
             confirmNew = confirmSave = false;
         }
-        if (skin.button("Browse",{x+232,field.y,90,28},!contextOpen)) openBrowser();
-        if (skin.button("Match",{left+614,82,85,30},!contextOpen)) {world.loadMatch(map,playtestPlayer);return Action::Match;}
-        if (skin.button("Playtest",{x+328,field.y,90,28},!contextOpen)) {
+        if (skin.button("Browse",{x+2*(buttonW+4),field.y,buttonW,28})) openBrowser();
+        if (!creator&&skin.button("Match",{left+8,field.y+32,85,26})) {world.loadMatch(map,playtestPlayer);return Action::Match;}
+        if (!creator&&skin.button("Playtest",{x+3*(buttonW+4),field.y,buttonW,28})) {
             world.loadMap(map,playtestPlayer); world.setPlayerTeam(map.spawnTeam(playtestPlayer));
             message = "Editor map preserved during playtest.";
             return Action::Play;
         }
     } catch (const std::exception& e) { message = e.what(); confirmSave = confirmLoad = false; }
-    try{map.validateMatch();UI::drawText("MATCH VALID",int(left),sh-22,14,GREEN);}catch(const std::exception& e){UI::drawText(TextFormat("DRAFT: %s",e.what()),int(left),sh-22,14,GOLD);}
-    UI::drawText(message.c_str(),int(left),sh-42,15,LIGHTGRAY);
-    if (dirty) UI::drawText("Unsaved changes",12,sh-82,16,GOLD);
-    contextMenu();
+    if(!creator)try{map.validateMatch();UI::Skin::label("MATCH VALID",{left,float(sh-22),viewport.width,20},14,GREEN);}catch(const std::exception& e){UI::Skin::label(TextFormat("DRAFT: %s",e.what()),{left,float(sh-22),viewport.width,20},14,GOLD);}
+    UI::Skin::label(message.c_str(),{left+(creator?0:100),float(sh-44),viewport.width-(creator?0:100),26},15,LIGHTGRAY);
+    if (dirty) UI::drawText("Unsaved changes",12,sh-99,13,GOLD);
     return Action::None;
 }
 }

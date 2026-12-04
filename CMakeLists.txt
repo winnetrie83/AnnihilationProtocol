@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(AnnihilationProtocol VERSION 0.2.47 LANGUAGES C CXX)
+project(AnnihilationProtocol VERSION 0.2.50 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -53,6 +53,7 @@ add_executable(AnnihilationProtocol
     src/physics/spatial_grid.hpp
     src/infantry/infantry_classes.hpp
     src/map/map_catalog.hpp
+    src/editor/editor_creator.cpp
     src/editor/editor_palette.cpp
     src/editor/editor_view.cpp
     src/editor/editor_history.cpp
@@ -109,6 +110,9 @@ add_executable(AnnihilationProtocol
     src/tanks/mammoth_tank.cpp
     src/tanks/mammoth_tank.hpp
     src/world/combat_units.hpp
+    src/world/commander_ai.cpp
+    src/world/commander_ai.hpp
+    src/world/vision.hpp
     src/world/combat_units.cpp
     src/world/player_interaction.cpp
     src/rendering/combat_unit_renderer.cpp

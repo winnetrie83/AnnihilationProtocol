@@ -15,9 +15,9 @@ inline constexpr std::array<StructureSpec,8> structureSpecs{{
     {900,15,7,{90,15,10,0},5,0,.20f,0} // Energy
 }};
 inline constexpr std::array<StructureSpec,3> turretSpecs{{
-    {100,10,6,{75,10,5,0},5,0,0,0},
-    {150,12,6,{100,20,5,0},5,0,0,0},
-    {130,14,7,{120,15,15,0},5,0,0,0}
+    {300,10,6,{75,10,5,0},5,0,0,0},
+    {480,12,6,{100,20,5,0},5,0,0,0},
+    {420,14,7,{120,15,15,0},5,0,0,0}
 }};
 inline const StructureSpec& structureSpec(Object o){o=baseStructure(o);return isTurret(o)?turretSpecs.at(int(o)-int(Object::GatlingTurret)):structureSpecs.at(int(o)-int(Object::RadarStation));}
 inline constexpr float neutralDefenseCaptureSeconds=6.f;

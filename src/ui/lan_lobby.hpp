@@ -8,7 +8,7 @@ class LanLobby {
 public:
     explicit LanLobby(const Rendering::GameAssets& assets);
     ~LanLobby();
-    void open(bool host,Network::Lan& lan);
+    void open(bool host,Network::Lan& lan,const std::string& commander);
     bool draw(Network::Lan& lan,Battlefield::World& world,const Skin& skin,int sw,int sh);
 private:
     enum Icon { Players, Player, Check, Gear, Info, Home, Lock, Trophy, Left, Right, Play, Cross, List, Signal, Download, IconCount };
@@ -19,9 +19,10 @@ private:
     RenderTexture2D preview{};
     std::uint64_t previewRevision=0;
     std::array<std::uint8_t,14> previewColors{};
-    bool hosting=false,settingsOpen=false,colorsOpen=false;
+    bool hosting=false,settingsOpen=false,colorsOpen=false,previewRandom=false;
+    std::string selectedHost; unsigned short selectedPort=Network::lanPort; int hostOffset=0;
     Focus focus=None;
-    std::string address="127.0.0.1",name="Player",chatText,feedback,draftName;
+    std::string address="127.0.0.1",name="Player",chatText,feedback;
     std::vector<std::string> maps;
     int mapIndex=0,chatOffset=0;
     Network::MatchSettings draft;

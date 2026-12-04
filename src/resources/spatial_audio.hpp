@@ -74,11 +74,14 @@ public:
             const auto i=std::size_t(source==Battlefield::Object::MammothTank&&e.projectile==Weapons::ProjectileType::CannonShell?WeaponAudio::Heavy:weaponAudio(source,e.projectile));
             sound=choose(shots[i]);
             if(!sound.frameCount)sound=fallback.at(std::size_t(e.projectile));
-            gain=settings.weapons;
+            gain=settings.weapons*.65f;
             pitch=std::uniform_real_distribution<float>(.97f,1.03f)(random);
             break;}
-        case EventType::ProjectileImpact:sound=impact;break;
-        case EventType::UnitDestroyed:case EventType::MineExploded:sound=heavyExplosion;break;
+        case EventType::ProjectileImpact:sound=impact;gain*=.45f;break;
+        case EventType::UnitDestroyed:
+            for(auto& voice:voices)if(voice.sourceEntity==e.entity&&e.entity)StopSound(voice.sound);
+            pruneVoices();sound=heavyExplosion;gain*=.60f;break;
+        case EventType::MineExploded:sound=heavyExplosion;gain*=.60f;break;
         case EventType::ObjectDestroyed:sound=explosion;break;
         case EventType::VehicleEntered:sound=enter;break;
         case EventType::VehicleExited:sound=leave;break;
@@ -88,7 +91,7 @@ public:
             gain*=.55f;break;}
         default:return; // MuzzleFlash for the second Mammoth barrel has no audio.
         }
-        play(sound,e.position,listener,gain,640.f,pitch,e.type==EventType::WeaponReloaded?e.entity:0,e.projectile==Weapons::ProjectileType::Mag);
+        play(sound,e.position,listener,gain,640.f,pitch,e.type==EventType::WeaponReloaded?e.entity:0,e.projectile==Weapons::ProjectileType::Mag,(e.type==EventType::WeaponFired||e.type==EventType::WeaponReloaded)?e.entity:0);
     }
     void movement(const std::vector<Battlefield::CombatUnit>& units,AnnihilationProtocol::Vec listener,const Settings::GameSettings& settings,bool active){
         if(!enabled)return;
@@ -150,7 +153,7 @@ public:
     }
 private:
     using Vec=AnnihilationProtocol::Vec;
-    struct Voice {Sound sound;Entities::EntityId reloadEntity=0;bool secondary=false;};
+    struct Voice {Sound sound;Entities::EntityId reloadEntity=0;bool secondary=false;Entities::EntityId sourceEntity=0;float peakGain=0;};
     struct TurretSamples {Sound start{},stop{};std::string loop;};
     struct TurretChannel {
         Entities::EntityId id;bool secondary;TurretAudio type;Music loop;
@@ -214,14 +217,21 @@ private:
             if(IsSoundPlaying(v.sound))return false;
             UnloadSoundAlias(v.sound);return true;
         }),voices.end());
+        balanceVoices();
     }
-    void play(Sound sample,Vec source,Vec listener,float gain,float range,float pitch=1.f,Entities::EntityId reloadEntity=0,bool secondary=false){
+    void balanceVoices(){
+        float peak=0;for(const auto& v:voices)peak+=v.peakGain;
+        const float scale=peak>.72f?.72f/peak:1.f;
+        for(const auto& v:voices)SetSoundVolume(v.sound,v.peakGain*scale);
+    }
+    void play(Sound sample,Vec source,Vec listener,float gain,float range,float pitch=1.f,Entities::EntityId reloadEntity=0,bool secondary=false,Entities::EntityId sourceEntity=0){
         if(!sample.frameCount||gain<=0||attenuation(source,listener,range)<=0)return;
         if(voices.size()>=maxVoices){pruneVoices();if(voices.size()>=maxVoices)return;}
+        if(sourceEntity&&std::count_if(voices.begin(),voices.end(),[&](const Voice& v){return v.sourceEntity==sourceEntity&&IsSoundPlaying(v.sound);})>=4)return;
         auto sound=LoadSoundAlias(sample);
         if(!IsSoundValid(sound))return;
         if(!position(sound,source,listener,gain,range)){UnloadSoundAlias(sound);return;}
-        SetSoundPitch(sound,pitch);voices.push_back({sound,reloadEntity,secondary});PlaySound(sound);
+        SetSoundPitch(sound,pitch);voices.push_back({sound,reloadEntity,secondary,sourceEntity,gain*attenuation(source,listener,range)});balanceVoices();PlaySound(sound);
     }
     void updateEngine(const std::vector<Battlefield::CombatUnit>& units,Vec listener,const Settings::GameSettings& settings,bool active){
         if(!engine.frameCount)return;
