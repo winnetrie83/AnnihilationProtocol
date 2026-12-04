@@ -14,7 +14,11 @@ void World::spawnUnits(){
     for(int y=0;y<map.height();++y)for(int x=0;x<map.width();++x) {
         Cell c=map.at(x,y);
         if(!isCombatUnit(c.object))continue;
-        addUnit({c.object,{float(x*tile+c.offsetX),float(y*tile+c.offsetY)},c.team,90.f*c.rotation,90.f*c.rotation,0,c.sizePercent/100.f,unitSpec(c.object).health,c.solid,c.unmanned});
+        CombatUnit u{c.object,{float(x*tile+c.offsetX),float(y*tile+c.offsetY)},c.team,90.f*c.rotation,90.f*c.rotation,0,c.sizePercent/100.f,unitSpec(c.object).health,c.solid,c.unmanned};
+        if(isDefenseTurret(c.object))u.solid=true;
+        if(isTurret(c.object)){u.turretSite=y*map.width()+x;structureCells.push_back(u.turretSite);}
+        if(c.team==neutralTeam&&isTank(c.object))u.unmanned=true;
+        addUnit(u);
         c.clearObject();
         map.setCell(x,y,c);
         }
@@ -24,7 +28,7 @@ bool World::fireInfantry(CombatUnit& u){
     auto dir=AnnihilationProtocol::forward(u.aim);
     float muzzle=std::max(spec.muzzle*u.size,u.radius()+4);
     Vec pos{u.pos.x+dir.x*muzzle,u.pos.y+dir.y*muzzle};
-    u.ammo.consume();u.cooldown=spec.interval;u.camouflaged=false;u.stillness=0;
+    u.ammo.consume();u.cooldown=spec.interval/(isDefenseTurret(u.type)?energyMultiplier(u.team):1.f);u.camouflaged=false;u.stillness=0;
     for(int i=0;i<spec.pellets;++i) {
         float spread=(i-(spec.pellets-1)*.5f)*7.f+Weapons::nextSpread(u.spreadSeed,Weapons::spreadDegrees(spec.projectile,u.moving));
         launchShot({pos,u.aim+spread,spec.range/spec.shotSpeed,spec.shotSpeed,u.team,spec.damage,u.controller!=0,spec.projectile,u.id,u.controller?u.controller:u.creditOwner},u.pos);
@@ -37,7 +41,7 @@ bool World::fireInfantry(CombatUnit& u){
 // Same local AI policy as before, but spatial candidate lookup and shared collision / firing.
 void World::stepUnits(float dt){
     for(auto& u:registry.all()){
-        if(!u.alive()||!u.present()||u.controller)continue;
+        if(!u.alive()||!u.present()||u.controller||u.team==neutralTeam)continue;
         const auto& spec=unitSpec(u.type);u.cooldown=std::max(0.f,u.cooldown-dt);u.updateMainAmmo(dt);
         if(u.type==Object::MammothTank) {
             u.secondary.ammo.update(dt);
@@ -47,7 +51,7 @@ void World::stepUnits(float dt){
         float closest=spec.range*1.65f;Vec target{};bool found=false;EntityId bestId=0;
         grid.visit(u.pos,closest,[&](EntityId id) {
             const auto& other=registry.at(id);
-            if(!other.present()||!other.alive()||other.team==u.team)return;
+            if(!other.present()||!other.alive()||other.team==u.team||other.team==neutralTeam)return;
             ++counters.targetChecks;
             if(!visible(other,u))return;
             float d=distance(u.pos,other.pos);
@@ -58,17 +62,12 @@ void World::stepUnits(float dt){
                 bestId=id;
             }
         });
-        if(!found){
-            // Buildings are fallback strategic targets; aim at the nearest footprint edge.
-            const int pad=int(std::ceil(closest/tile))+collisionPadding;
-            for(int y=std::max(0,int(u.pos.y/tile)-pad);y<std::min(map.height(),int(u.pos.y/tile)+pad+1);++y)
-                for(int x=std::max(0,int(u.pos.x/tile)-pad);x<std::min(map.width(),int(u.pos.x/tile)+pad+1);++x){
-                    const auto& c=map.at(x,y);if(!isBuilding(c.object)||c.team==u.team||c.building.health<=0)continue;
-                    Vec p{float(x*tile+c.offsetX),float(y*tile+c.offsetY)};auto h=c.objectHalfExtents();
-                    Vec edge{std::clamp(u.pos.x,p.x-h.x,p.x+h.x),std::clamp(u.pos.y,p.y-h.y,p.y+h.y)};
-                    float gap=distance(u.pos,edge);if(gap>=closest)continue;
-                    closest=gap;target=p;found=true;
-                }
+        // When no enemy unit is nearby, AI may attack an operational enemy structure.
+        if(!found)for(int index:structureCells){
+            const auto* c=structureCell(index);
+            if(!c||!isFunctionalStructure(c->object)||c->team==u.team||c->structureHealth<=0)continue;
+            const Vec p{float(index%map.width()*tile+c->offsetX),float(index/map.width()*tile+c->offsetY)};
+            const float d=distance(u.pos,p);if(d<closest){closest=d;target=p;found=true;}
         }
         if(!found) {
             if(isStealth(u.type)) {
@@ -84,11 +83,12 @@ void World::stepUnits(float dt){
         if(spec.speed>0&&closest>spec.range*.72f) {
             float angle=bearing(u.pos,target);
             auto dir=AnnihilationProtocol::forward(angle);
-            Vec next{u.pos.x+dir.x*spec.speed*dt,u.pos.y+dir.y*spec.speed*dt};
+            const float moveSpeed=spec.speed*(isTank(u.type)?vehicleSpeedMultiplier(u.team):1.f);
+            Vec next{u.pos.x+dir.x*moveSpeed*dt,u.pos.y+dir.y*moveSpeed*dt};
             if(blockedUnit(u,next,angle)){
                 for(float offset:{45.f,-45.f,90.f,-90.f}){
                     const float alternative=angle+offset;const auto side=AnnihilationProtocol::forward(alternative);
-                    Vec candidate{u.pos.x+side.x*spec.speed*dt,u.pos.y+side.y*spec.speed*dt};
+                    Vec candidate{u.pos.x+side.x*moveSpeed*dt,u.pos.y+side.y*moveSpeed*dt};
                     if(!blockedUnit(u,candidate,alternative)){next=candidate;angle=alternative;break;}
                 }
             }

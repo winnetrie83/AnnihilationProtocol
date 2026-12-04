@@ -19,11 +19,11 @@ void MapFile::save(const std::string& name, const MapData& map) const {
     std::filesystem::create_directories(directory);
     std::ofstream out(file);
     if (!out) throw std::runtime_error("Cannot open map for writing");
-    out << "{\n  \"version\": 8,\n  \"width\": " << map.width() << ",\n  \"height\": " << map.height() << ",\n  \"cells\": [\n";
+    out << "{\n  \"version\": 12,\n  \"width\": " << map.width() << ",\n  \"height\": " << map.height() << ",\n  \"cells\": [\n";
     for (int y = 0; y < map.height(); ++y) {
         for (int x = 0; x < map.width(); ++x) {
             const Cell& cell = map.at(x,y);
-            out << "    [" << int(cell.terrain) << ',' << int(cell.object) << ',' << int(cell.spawn) << ',' << cell.rotation << ',' << int(cell.solid) << ',' << cell.offsetX << ',' << cell.offsetY << ',' << cell.sizePercent << ',' << int(cell.team) << ',' << int(cell.unmanned) << ',' << int(cell.buildSite) << ']'  ;
+            out << "    [" << int(cell.terrain) << ',' << int(cell.object) << ',' << 0 << ',' << cell.rotation << ',' << int(cell.solid) << ',' << cell.offsetX << ',' << cell.offsetY << ',' << cell.sizePercent << ',' << (cell.team==neutralTeam?0:int(cell.team)+1) << ',' << int(cell.unmanned) << ']'  ;
             if (x != map.width()-1 || y != map.height()-1) out << ',';
             out << '\n';
         }
@@ -70,7 +70,7 @@ MapData MapFile::load(const std::string& name) const {
     std::ifstream in(path(name));
     if (!in) throw std::runtime_error("Map file not found");
     expect(in,'{'); key(in,"version");
-    const int version = number(in,8);
+    const int version = number(in,12);
     if (version == 0) throw std::runtime_error("Unsupported map version");
     int width=defaultCols, height=defaultRows, legacyPlayer=0;
     if (version>=3) {
@@ -83,25 +83,34 @@ MapData MapFile::load(const std::string& name) const {
     for (int i = 0; i < width*height; ++i) {
         if (i != 0) expect(in,',');
         expect(in,'['); int terrain = number(in,version == 1 ? 4 : int(terrainCatalog.size())-1);
-        expect(in,','); int object = number(in,version == 1 ? 2 : version<7 ? 46 : int(objectCatalog.size())-1);
+        expect(in,','); int object = number(in,version == 1 ? 2 : version<7 ? 46 : version<9 ? 56 : version==9 ? 60 : version==10 ? 47 : version==11 ? 63 : int(objectCatalog.size())-1);
         expect(in,','); int spawn = number(in,version>=3 ? maxPlayers : 1);
         if (version<3 && spawn) {
             spawn=++legacyPlayer;
-            if (spawn>maxPlayers) throw std::runtime_error("Legacy map has more than eight spawns");
+            if (spawn>maxPlayers) throw std::runtime_error("Legacy map has too many spawns");
         }
         int rotation = 0; bool solid = true;
         if (version >= 2) { expect(in,','); rotation = number(in,3); expect(in,','); solid = number(in,1) != 0; }
         if (version==5 && object==41) object=int(Object::CombatRobot);
-        Cell cell{Terrain(terrain),Object(object),static_cast<std::uint8_t>(spawn),rotation,solid};
+        // Map versions 7–9 used IDs 48–60 for removed objects. Preserve all earlier IDs.
+        const bool removed = version < 10 && object >= int(Object::RadarPlatform);
+        Cell cell{Terrain(terrain),removed?Object::None:Object(object),static_cast<std::uint8_t>(spawn),rotation,solid};
         if (version>=4) {
             expect(in,','); cell.offsetX=number(in,tile-1);
             expect(in,','); cell.offsetY=number(in,tile-1);
             expect(in,','); cell.sizePercent=number(in,200);
         }
-        if (version>=5) { expect(in,','); cell.team=static_cast<std::uint8_t>(number(in,13)); }
+        if (version>=5) { expect(in,','); const int owner=number(in,version>=11?14:13); cell.team=static_cast<std::uint8_t>(version>=12?(owner==0?neutralTeam:owner-1):owner); }
+        else cell.team=1; // old maps used the red default
         if (version>=6) { expect(in,','); cell.unmanned=number(in,1)!=0; }
-        if(version>=8){expect(in,','); cell.buildSite=number(in,1)!=0;}
-        if(cell.buildSite&&!isBuilding(cell.object))throw std::runtime_error("Invalid building site type");
+        if(version==8||version==9){expect(in,','); number(in,1);}
+        if(removed){
+            const auto background=cell.terrain; const auto slot=cell.spawn; const auto team=cell.team;
+            cell=Cell{}; cell.terrain=background; cell.spawn=slot; if(slot)cell.team=team;
+        }
+        cell.spawn=0; // old spawn markers are retired; place team Main Buildings in the editor.
+        if(isStructure(cell.object))cell.solid=true;
+        if(cell.team==neutralTeam&&isFunctionalStructure(cell.object))throw std::runtime_error("Invalid neutral owner");
         expect(in,']');
         cells.push_back(cell);
     }

@@ -1,13 +1,14 @@
+#include "ui_text.hpp"
 #include "menus.hpp"
 #include <algorithm>
 #include <cmath>
 namespace UI {
 void centered(const char* text, int y, int size, Color color) {
-    DrawText(text, (GetScreenWidth()-MeasureText(text,size))/2, y, size, color);
+    Skin::label(text,{8.f,float(y),float(GetScreenWidth()-16),float(size+4)},size,color,true);
 }
 MenuAction mainMenu(const Skin& skin,int sw, int sh) {
     centered("ANNIHILATION PROTOCOL",42,42,RAYWHITE);
-    centered("TACTICAL ARMORED COMBAT  /  v0.2.35",100,18,LIGHTGRAY);
+    centered("TACTICAL ARMORED COMBAT  /  v0.2.47",100,18,LIGHTGRAY);
     float width=std::min(420.f,float(sw-40)), x=(sw-width)/2;
     float h=std::min(48.f,(sh-190)/7.f), y=145;
     skin.panel({x-20,y-16,width+40,6*(h+8)+24});
@@ -94,17 +95,18 @@ bool settingsMenu(const Skin& skin,int sw,int sh,Settings::GameSettings& setting
     if(ScrollRegion::maximum(content,body.height)>0){
         skin.field(track);
         const auto thumb=scroll.thumb(track,content);
-        DrawRectangleRec({thumb.x+2,thumb.y+1,thumb.width-4,thumb.height-2},scroll.dragging?GOLD:Color{110,155,144,255});
+        DrawRectangleRec({thumb.x+2,thumb.y+1,thumb.width-4,thumb.height-2},scroll.dragging?Theme::glow:Theme::edge);
     }
     skin.divider({x+16,y+h-49,w-32,2});
     if(state.tab==0&&skin.button("Reset keybinds",{x+16,y+h-40,142,30},state.capture<0))settings.resetKeys();
     if(state.capture>=0)Skin::label("Press a key / Esc cancels",{x+166,y+h-40,w-360,30},14,GOLD,true);
     return skin.button("Save & back",{x+w-176,y+h-40,160,30},state.capture<0);
 }
-PauseAction pauseMenu(const Skin& skin,int sw,int sh,bool playtest) {
+PauseAction pauseMenu(const Skin& skin,int sw,int sh,bool playtest,bool online) {
     DrawRectangle(0,0,sw,sh,Fade(BLACK,.65f));
     skin.panel({sw/2.f-170,sh/2.f-150,340,270});
-    centered("PAUSED",sh/2-120,35,RAYWHITE);
+    centered(online?"LAN MENU":"PAUSED",sh/2-120,35,RAYWHITE);
+    if(online)centered("Match continues while this menu is open",sh/2-85,14,GOLD);
     if(skin.button("Resume",{sw/2.f-140,sh/2.f-62,280,42}))return PauseAction::Resume;
     if(skin.button("Settings",{sw/2.f-140,sh/2.f-12,280,42}))return PauseAction::Settings;
     if(skin.button(playtest?"Return to editor":"Main menu",{sw/2.f-140,sh/2.f+38,280,42}))return PauseAction::Leave;

@@ -1,3 +1,4 @@
+#include "ui_text.hpp"
 #include "debug_draw.hpp"
 #include <algorithm>
 namespace Rendering {
@@ -22,10 +23,10 @@ void drawDebugOverlay(const Battlefield::World& world,const DebugOptions& debug,
     const int w=300,h=212,x=int(viewport.x)+10,y=int(viewport.y)+10;
     BeginScissorMode(int(viewport.x),int(viewport.y),int(viewport.width),int(viewport.height));
     DrawRectangle(x,y,w,h,Fade(BLACK,.86f));DrawRectangleLines(x,y,w,h,DARKGRAY);
-    DrawText("ENGINE DEBUG",x+10,y+8,17,GOLD);
+    UI::drawText("ENGINE DEBUG",x+10,y+8,17,GOLD);
     const auto& m=world.metrics();
     int row=y+31;
-    auto line=[&](const char* text){DrawText(text,x+10,row,14,RAYWHITE);row+=18;};
+    auto line=[&](const char* text){UI::drawText(text,x+10,row,14,RAYWHITE);row+=18;};
     line(TextFormat("FPS %d | frame %.2f ms",GetFPS(),frameMs));
     line(TextFormat("Simulation %.2f ms | %u ticks",simMs,ticks));
     line(TextFormat("Render CPU %.2f ms | tick %u",renderMs,m.ticks));
@@ -36,7 +37,7 @@ void drawDebugOverlay(const Battlefield::World& world,const DebugOptions& debug,
     line(TextFormat("Players %u | entity %u",world.playerCount(),world.controlled().id));
     using A=Settings::Action;
     const auto hint=keys.label(A::Colliders)+" shapes | "+keys.label(A::IDs)+" IDs | "+keys.label(A::Sectors)+" grid | "+keys.label(A::Debug);
-    DrawText(hint.c_str(),x+10,y+h-21,13,LIGHTGRAY);
+    UI::drawText(hint.c_str(),x+10,y+h-21,13,LIGHTGRAY);
     EndScissorMode();
 }
 }

@@ -1,3 +1,4 @@
+#include "ui_text.hpp"
 #include "map_editor.hpp"
 #include "menus.hpp"
 #include <algorithm>
@@ -17,11 +18,11 @@ void Editor::loadChosen(const std::string& chosen) {
 void Editor::browser() {
     int w=GetScreenWidth(), h=GetScreenHeight();
     float left=w/2.f-180;
-    DrawText("SAVED MAPS",int(left),24,26,RAYWHITE);
+    UI::drawText("SAVED MAPS",int(left),24,26,RAYWHITE);
     int count=std::max(1,(h-180)/38);
     int last=std::max(0,(int(browserNames.size())-1)/count);
     browserPage=std::clamp(browserPage,0,last);
-    if (browserNames.empty()) DrawText("No saved maps yet",int(left),70,20,LIGHTGRAY);
+    if (browserNames.empty()) UI::drawText("No saved maps yet",int(left),70,20,LIGHTGRAY);
     for (int i=0;i<count && browserPage*count+i<int(browserNames.size());++i) {
         const auto& chosen=browserNames[browserPage*count+i];
         if (skin.button(chosen.c_str(),{left,65.f+i*38,360,34})) {
@@ -36,6 +37,6 @@ void Editor::browser() {
     if (skin.button("<",{left,float(h-100),65,30},browserPage>0)) --browserPage;
     if (skin.button(">",{left+295,float(h-100),65,30},browserPage<last)) ++browserPage;
     if (skin.button("Back",{left+110,float(h-100),140,30}) || IsKeyPressed(KEY_ESCAPE)) { browserOpen=false; confirmLoad=false; }
-    DrawText(message.c_str(),20,h-45,15,LIGHTGRAY);
+    UI::drawText(message.c_str(),20,h-45,15,LIGHTGRAY);
 }
 }

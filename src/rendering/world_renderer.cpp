@@ -1,3 +1,4 @@
+#include "ui_text.hpp"
 #include "world_renderer.hpp"
 #include "tank_renderer.hpp"
 #include "projectile_renderer.hpp"
@@ -5,9 +6,9 @@
 #include "render_queue.hpp"
 #include "animation.hpp"
 namespace Rendering {
-static Color teamTint(unsigned team){
-    const Color colors[]={BLUE,RED,GREEN,DARKBLUE,BEIGE,ORANGE,YELLOW,PURPLE,SKYBLUE,PINK,RAYWHITE,LIME,BROWN,DARKGRAY};
-    return colors[team%14];
+Color teamTint(unsigned team){
+    const Color colors[]={{54,146,255,255},{232,71,71,255},{62,190,102,255},{88,98,110,255},{201,178,126,255},{245,140,58,255},{235,213,83,255},{166,100,218,255},{71,197,219,255},{232,125,194,255},{235,235,235,255},{126,151,65,255},{151,102,68,255},{48,52,58,255},GRAY};
+    return colors[Vehicles::colorForTeam(team)];
 }
 static void sprite(Texture2D t,float x,float y,float w,float h,float angle=0,Color tint=WHITE) {
     DrawTexturePro(t,{0,0,float(t.width),float(t.height)},{x,y,w,h},{w*.5f,h*.5f},angle,tint);
@@ -18,62 +19,24 @@ void drawObject(const Battlefield::Cell& cell,const GameAssets& assets,float x,f
         Battlefield::CombatUnit unit{cell.object,{x,y},cell.team,90.f*cell.rotation,90.f*cell.rotation,0,cell.sizePercent/100.f,Battlefield::unitSpec(cell.object).health,cell.solid,cell.unmanned};
         drawCombatUnit(unit,assets,tint); return;
     }
-    if(cell.object==Battlefield::Object::ResourceNode){
-        const auto size=cell.objectSize();sprite(assets.objects[int(cell.object)],x,y,size.x,size.y,90.f*cell.rotation,tint);
-        if(cell.building.nodeOwner>=0){const auto color=teamTint(cell.building.nodeOwner);DrawCircleLines(int(x),int(y),size.x*.48f,color);}
-        return;
-    }
-    if(Battlefield::isBuilding(cell.object)){
-        const int b=Battlefield::buildingIndex(cell.object), stage=cell.building.stage(cell.object);
-        const auto& a=assets.buildings[b];const auto size=cell.objectSize();
-        const float angle=90.f*cell.rotation, scale=size.x/627.f;
-        const AnnihilationProtocol::Transform2D transform{{x,y},angle,scale};
-        auto layer=[&](Texture2D t,float left,float top,float w,float h){
-            auto center=transform.point({left+w*.5f-313.5f,313.5f-top-h*.5f});
-            sprite(t,center.x,center.y,w*scale,h*scale,angle,tint);
-        };
-        const bool site=cell.buildSite && (!cell.solid || cell.building.health==0 || cell.building.constructionRemaining>0);
-        if(site){
-            layer(assets.constructionPad,0,0,627,627);
-            const float r=size.x*.43f;
-            DrawRectangleLinesEx({x-r,y-r,2*r,2*r},3,Fade(teamTint(cell.team),tint.a/255.f));
-            const char* name=Battlefield::objectCatalog[int(cell.object)].name;
-            int fs=std::max(9,std::min(16,int(size.x/12)));
-            DrawText(name,int(x-MeasureText(name,fs)*.5f),int(y-8),fs,Fade(WHITE,tint.a/255.f));
-            if(cell.building.constructionRemaining>0){
-                float progress=1.f-cell.building.constructionRemaining/Battlefield::Building::constructionSeconds;
-                float r=size.x*.35f;
-                DrawRectangleLinesEx({x-r,y-r,2*r,2*r},3,GOLD);
-                DrawRectangleRec({x-r,y+r-2,2*r*progress,4},GOLD);
-                DrawLineEx({x-r,y-r},{x+r,y+r},2,GRAY);
-                DrawLineEx({x+r,y-r},{x-r,y+r},2,GRAY);
-                return;
-            }
-            if(cell.building.health!=0||cell.building.wreckAge>=30.f)return;
-            tint=Fade(tint,std::clamp((30.f-cell.building.wreckAge)/5.f,0.f,1.f));
-            if(cell.building.ruinedConstruction){for(int i=0;i<12;++i){auto pt=transform.point({float((i*83)%370-185),float((i*127)%370-185)});DrawRectangleRec({pt.x-4*scale,pt.y-4*scale,18*scale,12*scale},Fade(DARKGRAY,tint.a/255.f));}return;}
-        }else if(stage==3){if(cell.building.wreckAge>=30.f)return;tint=Fade(tint,std::clamp((30.f-cell.building.wreckAge)/5.f,0.f,1.f));}
-        layer(a.states[cell.team][stage],0,0,627,627);
-        if(stage>=2)return;
-        if(b>=3){
-            const int f=int(std::fmod(GetTime()/0.055,12.0));
-            if(b!=5){layer(assets.fans[f],106,106,82,82);layer(assets.fans[(f+6)%12],439,106,82,82);}
-            else {float pulse=.5f+.5f*std::sin(float(GetTime())*5.f);for(int i=0;i<4;++i){auto pt=transform.point({(i%2?1.f:-1.f)*235.f,(i/2?1.f:-1.f)*235.f});DrawCircleV({pt.x,pt.y},4*scale,Fade(GOLD,.3f+.7f*pulse));}}
-            return;
-        } // damaged sockets and rubble must not be hidden by intact machinery
-        const int gx[]={238,248,243},gy[]={425,424,425},gw[]={149,130,139},gh[]={121,74,121};
-        const int fanRects[3][4][4]={{{130,164,52,54},{444,164,50,54},{111,436,55,50},{458,436,56,50}},{{142,188,48,42},{434,188,49,42},{134,414,48,38},{442,414,48,38}},{{116,238,50,50},{458,238,50,50},{113,438,52,44},{458,438,52,44}}};
-        layer(a.gates[std::clamp(int(cell.building.gate*8+.5f),0,8)],gx[b],gy[b],gw[b],gh[b]);
-        const int frame=int(std::fmod(GetTime()/0.055,12.0));
-        for(int i=0;i<4;++i){const auto& r=fanRects[b][i];layer(assets.fans[(frame+i*3)%12],r[0],r[1],r[2],r[3]);}
-        if(b==2)layer(a.dish[cell.team][int(std::fmod(GetTime()/0.15,8.0))],214,40,198,248); // fixed mounting pivot, padded registered frames
-        return;
-    }
-    const auto texture = assets.objects.at(int(cell.object));
+    const auto texture = assets.objectTexture(cell.object,cell.team);
     const auto size = cell.objectSize();
     const float w = size.x, h = size.y;
     DrawTexturePro(texture,{0,0,float(texture.width),float(texture.height)},
                    {x,y,w,h},{w/2,h/2},90.f*cell.rotation,tint);
+}
+void drawObjectOverlay(const Battlefield::Cell& cell,const GameAssets& assets,float x,float y,Color tint) {
+    if(cell.object!=Battlefield::Object::RadarStation) return;
+    const auto overlay=assets.overlayTexture(cell.object,cell.team);
+    if(!overlay.id) return;
+    const auto size=cell.objectSize();
+    // Original 128px sprites: roof mount centre (64,32); antenna base centre (64,92).
+    // Fit the 48x40 antenna base inside the 40x24 white roof mount without distortion.
+    const float scale=size.x/128.f*.6f;
+    const float w=overlay.width*scale,h=overlay.height*scale;
+    const Vector2 origin{64.f*scale,92.f*scale+size.y*.25f};
+    DrawTexturePro(overlay,{0,0,float(overlay.width),float(overlay.height)},
+                   {x,y,w,h},origin,90.f*cell.rotation,tint);
 }
 void drawMap(const Battlefield::MapData& map,const GameAssets& assets,bool grid,bool showSpawns,const Camera2D* camera,const Rectangle* viewport,bool showObjects,bool showUnits) {
     using namespace Battlefield;
@@ -97,19 +60,20 @@ void drawMap(const Battlefield::MapData& map,const GameAssets& assets,bool grid,
     for (int y=firstY; y<lastY; ++y) {
         for (int x=firstX; x<lastX; ++x) {
             const auto& cell = map.at(x,y);
-            float px=x*tile+tile/2.f, py=y*tile+tile/2.f;
-            if(isCombatUnit(cell.object)?showUnits:showObjects)drawObject(cell,assets,x*tile+cell.offsetX,y*tile+cell.offsetY);
-            if (showSpawns && cell.spawn) {
-                DrawCircleLines(int(px),int(py),20,teamTint(cell.team));
-                DrawText(TextFormat("%d",int(cell.spawn)),int(px)-7,int(py)-10,20,WHITE);
-            }
+            if(isMobileUnit(cell.object)?showUnits:showObjects){auto preview=cell;preview.team=neutralTeam;drawObject(preview,assets,x*tile+cell.offsetX,y*tile+cell.offsetY);}
+            if(showSpawns&&showObjects&&cell.object==Object::MainBuilding)DrawCircleLines(x*tile+cell.offsetX,y*tile+cell.offsetY,spawnRadius,GRAY);
             if (grid) DrawRectangleLines(x*tile,y*tile,tile,tile,Fade(BLACK,.3f));
         }
+    }
+    // Antennae are a separate top layer, also in the editor.
+    if(showObjects)for(int y=firstY;y<lastY;++y)for(int x=firstX;x<lastX;++x){
+        const auto& cell=map.at(x,y);
+        auto preview=cell;preview.team=neutralTeam;drawObjectOverlay(preview,assets,float(x*tile+cell.offsetX),float(y*tile+cell.offsetY));
     }
 }
 // Vereiste 56: 56. meaningful usage of a GUI
 // Vereiste 58: 58. useful (non trivial) usage of an external library (not Qt)
-RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,Camera2D camera,Rectangle viewport,bool grid,Vehicles::TeamColor teamColor,const DebugOptions& debug,const ParticleSystem* particles,const UI::TacticalIntel* intel,const FogOverlay* fog) {
+RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,Camera2D camera,Rectangle viewport,bool grid,Vehicles::TeamColor teamColor,const DebugOptions& debug,const ParticleSystem* particles,const UI::TacticalIntel* intel,const FogOverlay* fog,int selectedStructure) {
     using namespace Battlefield;
     (void)teamColor;
     BeginScissorMode(int(viewport.x),int(viewport.y),int(viewport.width),int(viewport.height));
@@ -134,15 +98,36 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
     }
     for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x) {
         const auto& c=cellAt(x,y);
-        if(!known(x,y)&&!isBuilding(c.object)&&c.object!=Object::ResourceNode)continue;
+        if(!known(x,y))continue;
         if(c.object==Object::None)continue;
         Vec pos{float(x*tile+c.offsetX),float(y*tile+c.offsetY)};
         auto h=c.objectHalfExtents();
-        if(!visible(pos,std::hypot(h.x,h.y)))continue;
+        if(!visible(pos,std::hypot(h.x,h.y)+(c.object==Object::RadarStation?h.y*.25f:0.f)))continue;
         bool tree=c.object==Object::Tree||c.object==Object::GreenTreeSmall||c.object==Object::BrownTreeLarge||c.object==Object::BrownTreeSmall;
-        Layer layer=isBuilding(c.object)?Layer::Buildings:tree?Layer::Canopy:c.solid?Layer::Obstacles:Layer::Decals;
+        Layer layer=tree?Layer::Canopy:c.blocks()?Layer::Obstacles:Layer::Decals;
         queue.add(layer,0,[&,pos,x,y]{drawObject(cellAt(x,y),assets,pos.x,pos.y);});
-        if(debug.colliders&&c.solid&&(!intel||intel->at(x,y)==Visibility::Visible))queue.add(Layer::Debug,0,[&,x,y] {
+        if(isStructure(c.object)&&seen(pos))queue.add(Layer::Interface,0,[&,pos,x,y,h]{
+            const auto& cell=world.at(x,y);if(!isStructure(cell.object))return;
+            const auto& spec=structureSpec(cell.object);
+            float fraction=0;Color color=GRAY;const char* label=nullptr;
+            if(cell.buildRemaining>0){fraction=1.f-cell.buildRemaining/spec.buildSeconds;color=SKYBLUE;label="BUILDING";}
+            else if(isFunctionalStructure(cell.object)){fraction=float(cell.structureHealth)/spec.health;color=LIME;}
+            else if(cell.captureProgress>0){fraction=cell.captureProgress;color=teamTint(cell.capturingTeam);label="CAPTURING";}
+            else return;
+            const float top=pos.y-h.y-12.f;
+            DrawRectangleRec({pos.x-30,top,60,6},Fade(BLACK,.85f));
+            DrawRectangleRec({pos.x-29,top+1,58*std::clamp(fraction,0.f,1.f),4},color);
+            if(label)UI::drawText(label,int(pos.x-30),int(top-12),10,color);
+        });
+        if(c.buildRemaining>0)queue.add(Layer::Canopy,0,[&,pos,x,y]{
+            auto building=cellAt(x,y);const float progress=1.f-building.buildRemaining/structureSpec(building.object).buildSeconds;
+            building.object=baseStructure(building.object);
+            drawObject(building,assets,pos.x,pos.y,Fade(SKYBLUE,.18f+.65f*std::clamp(progress,0.f,1.f)));
+        });
+        if(c.object==Object::RadarStation) queue.add(Layer::Canopy,1,[&,pos,x,y]{
+            drawObjectOverlay(cellAt(x,y),assets,pos.x,pos.y);
+        });
+        if(debug.colliders&&c.blocks()&&(!intel||intel->at(x,y)==Visibility::Visible))queue.add(Layer::Debug,0,[&,x,y] {
             drawCollider(world.objectCollider(world.at(x,y),x,y),ORANGE);
         });
     }
@@ -152,7 +137,7 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
         const Color tint=drop.type==Economy::ResourceType::Metal?Color{180,190,204,255}:WHITE;
         DrawCircleV({drop.pos.x,drop.pos.y},12,Fade(BLACK,.5f));
         sprite(texture,drop.pos.x,drop.pos.y,texture.width*scale,texture.height*scale,0,tint);
-        DrawText(TextFormat("+%d",drop.amount),int(drop.pos.x-8),int(drop.pos.y+11),10,GOLD);
+        UI::drawText(TextFormat("+%d",drop.amount),int(drop.pos.x-8),int(drop.pos.y+11),10,GOLD);
     });
     for(const auto& mine:world.mines())if(visible(mine.pos,12)&&(!intel||mine.team==world.team()))queue.add(Layer::Decals,1,[&mine] {
         DrawCircleV({mine.pos.x,mine.pos.y},8,{55,62,58,255});
@@ -183,7 +168,7 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
             drawCollider(world.collider(unit),LIME);
         });
         if(debug.ids&&!enemyHidden)queue.add(Layer::Debug,1,[&unit] {
-            DrawText(TextFormat("#%u P%u",unit.id,unit.controller),int(unit.pos.x),int(unit.pos.y-unit.radius()-25),12,GOLD);
+            UI::drawText(TextFormat("#%u P%u",unit.id,unit.controller),int(unit.pos.x),int(unit.pos.y-unit.radius()-25),12,GOLD);
         });
     }
     if(intel&&!intel->fullReveal())for(const auto& entry:intel->rememberedWrecks()){
@@ -220,13 +205,13 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
                 case ParticleKind::Track:return;
                 case ParticleKind::Casing:texture=assets.casing;tint=Fade(GOLD,fade*.9f);break;
                 case ParticleKind::Flash:texture=particle.variant?assets.muzzleHeavy:assets.muzzleSmall;tint=Fade({255,225,134,255},fade);break;
-                case ParticleKind::Spark:texture=assets.spark;tint=Fade(GOLD,fade);radius*=1.f+fraction;break;
+                case ParticleKind::Spark:texture=assets.spark;tint=Fade(GOLD,fade);break;
                 case ParticleKind::Burst:texture=assets.burst;tint=Fade(ORANGE,fade);radius*=1.f+fraction;break;
                 case ParticleKind::Fire:texture=assets.flame;tint=Fade(ORANGE,fade*.95f);break;
                 case ParticleKind::Dust:texture=assets.dust;tint=Fade({165,137,100,255},fade*.55f);radius*=1.f+fraction;break;
                 case ParticleKind::Smoke:{
                     const auto frame=std::min(assets.smokeFrames.size()-1,std::size_t(fraction*assets.smokeFrames.size()));
-                    texture=particle.variant==1?assets.steamFrames[frame]:assets.smokeFrames[frame];tint=Fade(WHITE,fade*(particle.variant==1?.3f:.8f));radius*=1.f+fraction;angle+=fraction*30.f;break;
+                    texture=assets.smokeFrames[frame];tint=Fade(WHITE,fade*.8f);radius*=1.f+fraction;angle+=fraction*30.f;break;
                 }
                 }
                 if(texture.id){
@@ -239,17 +224,6 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
                 }
             });
         }
-    }
-    for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x){
-        const auto& c=world.at(x,y);if((!isBuilding(c.object)&&c.object!=Object::ResourceNode)||(c.building.capture<=0&&c.building.constructionRemaining<=0))continue;
-        const auto half=c.objectHalfExtents();
-        if(intel&&!intel->seesFootprint({float(x*tile+c.offsetX),float(y*tile+c.offsetY)},half))continue;
-        const auto h=c.objectHalfExtents();const float px=x*tile+c.offsetX,py=y*tile+c.offsetY-h.y-12;
-        const bool construction=c.building.constructionRemaining>0;
-        const float progress=construction?float(c.building.health)/Building::maxHealth(c.object):c.building.capture;
-        queue.add(Layer::Effects,4,[px,py,progress,construction]{
-            DrawRectangleRec({px-35,py,70,7},BLACK);DrawRectangleRec({px-34,py+1,68*std::clamp(progress,0.f,1.f),5},construction?SKYBLUE:GOLD);
-        });
     }
     for(const auto& beam:world.repairBeams())if(seen(beam.from))queue.add(Layer::Effects,3,[&beam]{
         const Vector2 a{beam.from.x,beam.from.y},b{beam.to.x,beam.to.y};
@@ -292,6 +266,10 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
     }
     // Blend a single world-aligned, bilinearly filtered texture over every layer.
     if(intel&&fog)fog->draw({0,0,float(world.mapData().width()*tile),float(world.mapData().height()*tile)});
+    if(const auto* selected=world.structureCell(selectedStructure);selected&&selected->object==Object::MainBuilding){
+        const Vec p{float(selectedStructure%world.mapData().width()*tile+selected->offsetX),float(selectedStructure/world.mapData().width()*tile+selected->offsetY)};
+        if(seen(p)||selected->team==world.team())DrawCircleLines(int(p.x),int(p.y),spawnRadius,teamTint(selected->team));
+    }
     EndMode2D();
     EndScissorMode();
     return stats;

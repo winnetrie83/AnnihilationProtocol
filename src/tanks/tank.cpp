@@ -29,7 +29,7 @@ void Tank::step(const Battlefield::World& world,Battlefield::CombatUnit& unit,In
     const bool turned=!world.blockedUnit(unit,unit.pos,heading);
     if(turned)unit.heading=heading;
     auto dir=AnnihilationProtocol::forward(unit.heading);
-    float d=std::clamp(input.throttle,-1.f,1.f)*s.speed*dt;
+    float d=std::clamp(input.throttle,-1.f,1.f)*s.speed*world.vehicleSpeedMultiplier(unit.team)*dt;
     Vec p{unit.pos.x+dir.x*d,unit.pos.y};if(!world.blockedUnit(unit,p,unit.heading))unit.pos.x=p.x;
     p={unit.pos.x,unit.pos.y+dir.y*d};if(!world.blockedUnit(unit,p,unit.heading))unit.pos.y=p.y;
     // A turn that was blocked before translating may now fit at the new position.

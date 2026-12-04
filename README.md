@@ -1,5 +1,119 @@
-# Annihilation Protocol v0.2.35 — Strategic bases and resource control
+# Annihilation Protocol v0.2.47 — Black & Orange UI
 
+## Current release
+
+Install over v0.2.46: extract into the project root and overwrite `src/`, `CMakeLists.txt`, README and CHANGELOG. Merge `assets/UITheme/` and keep all existing assets, maps and `.git/`. Clean and rebuild. LAN protocol 46 is required on all peers. Map format v12 is unchanged.
+
+### Kenney UI theme
+
+- One shared skin supplies the bevelled Kenney panels, button states, colour-coded lobby actions, fields, progress bars, ready checkboxes and cursor. The user-selected Black & Orange palette uses charcoal bodies, burnt-orange title areas, neutral warm-grey edges and distinct green/orange/blue actions. Original Kenney bevels and transparency are preserved. Palette constants are in `src/ui/ui_theme.hpp`; the PNGs contain the matching base face colors. Normal buttons keep their own color when hovered, with orange glow (`#FFA459`, strength 45%). The header artwork is used as a single complete nine-sliced window with a fixed-height title region, not as a separate narrow strip. Progress bars preserve the rounded ends. Buttons have orange hover outlines/glow, a depressed click state and existing UI sounds. The lobby allocates about 27% of the window height to the bottom chat/control area; chat displays more lines and supports wheel scrolling. The existing map preview and Kenney lobby icons are preserved.
+- All game text uses `UI::drawText` / `UI::measureText` (including labels), with one shared Kenney Future font loaded at startup, and freed before the graphics device closes. ASCII and Latin-1 glyphs are requested. Font paths searched: `assets/UI Pack - Sci-fi/Font/Kenney Future.ttf`, `assets/UI Pack/Font/Kenney Future.ttf`, `assets/UITheme/Kenney Future.ttf`. If none exists, extract the font from your original `UIPack.zip` to one of these paths. The update does not duplicate the font file. If missing, the game logs a warning and uses raylib’s default font.
+- UI click and switch sounds use the existing Master volume and mute settings. The Kenney pointer replaces the system cursor within the game window; the gameplay aiming reticle is unchanged.
+- Maximum LAN players is 12 including the host, with 11 peer sockets and a shared capacity for map validation, player roster and network messages. All 14 team colors remain available, subject to the selected map. Full lobbies reject extra connections. No other gameplay rules or map formats changed. Native raylib graphics and audio still require testing on the target machine.
+
+### HQ deployment (no spawn platforms)
+
+- Initial deployment and respawn take place only within 300 world pixels of an operational friendly Main Building. The search tries free positions at all friendly HQs. A living player can open the same menu using F5 (rebindable), or the Deployment button when inspecting a friendly HQ, while on foot within an HQ radius. Voluntary deployment stays in a nearby HQ area rather than teleporting across the map. Exit an existing vehicle first; it remains parked. No refunds for replaced equipment. A dead player without an operational HQ must wait for one to be rebuilt; there is no off-map fallback.
+- Pick an infantry class and optionally a tank. Crewman and Engineer can buy a vehicle and enter its driver seat immediately; other classes can only deploy on foot. The full combined cost is checked before any entity, ammunition or resource state is changed. The host checks ownership, class, available stock, respawn delay, and position. Failure leaves the previous unit and stock intact. Free classes can be reselected for free for this first balance pass.
+- Safe spawn positions are sampled at 12-pixel ring increments with approximately 12-pixel angular spacing, up to 300. Check actual sprite-mask collisions and a conservative clearance circle, including map boundaries, solid objects and all living present units, even non-solid units. Extra clearance is 20 px for tanks and 10 px for infantry (20 px against a tank), and hostile active mines are avoided for vehicles. Blocked areas are rejected; retry after space becomes free. Initial menu placeholders are not alive combat units.
+
+| Tank | Credits | Metal | Electronics | Oil |
+|---|---:|---:|---:|---:|
+| Light | 50 | 10 | 0 | 5 |
+| Medium | 75 | 20 | 5 | 10 |
+| Heavy | 125 | 40 | 10 | 15 |
+| Mammoth | 200 | 60 | 25 | 25 |
+
+Infantry costs are unchanged; see `src/players/deployment.hpp` for all costs. The Main Building provides 5 credits/s per operational HQ, capped at five stacks (25/s); other bonuses remain unchanged. Friendly building inspection shows HP, team stacks, active effects and the HQ spawn radius. Settings v6 adds a deployment binding and migrates older layouts.
+
+### LAN command lobby
+
+1. Choose **Host LAN Game** or **Join LAN Game**. Joining clients enter a display name and the host's local IPv4 (Windows CMD: `ipconfig`; same-PC test: `127.0.0.1`). Allow incoming TCP 27643 on the private network only. The host can edit their own display name in Game Settings.
+2. The host selects the built-in template or a saved custom map with the battlefield arrows. All peers receive the selected name, dimensions, team count, content checksum, and match settings before the map data. The preview is rendered from actual terrain and object sprites, not concept art. HQ markers use the current lobby colors.
+3. A client with identical map content already available locally sees the preview immediately; the filename does not have to match. Otherwise the preview is locked, and the client must press **Download Map**. The host sends bounded 16 KiB chunks over TCP. Received-byte acknowledgements update the roster's progress; 100% is shown only after the client validates and saves the map. The download uses a content-hash-based filename (`lan_<hex>.json`) so existing named maps are not overwritten. The editor and lobby share the custom map directory (source project `maps/custom/` for development; app-data `maps/custom/` for packaged builds). Switching maps invalidates readiness and abandons the old transfer. Previously downloaded maps are reused.
+4. Click your color in the player roster to choose a team; there is no separate team-number column. Same color means allies. There are 14 possible colors; a new color needs an unoccupied logical map team. In the host-only settings dialog, click a numbered spawn assignment to swap it with the next, or randomize all active spawn colors. Applying the dialog preserves each player's chosen color while changing their logical spawn location. Cancel discards draft settings. Starting credits, metal, electronics and oil (0–10,000 each), and visual fog of war can be changed. All clients see the applied settings; the initial resources are set on all replicas. Fog affects visibility presentation, not AI or radar unlock rules. Game type is currently Skirmish / Last Team Standing; construction, capture and friendly-fire rules remain fixed.
+5. Each player (including the host) must press **Ready** after installing the current map. Changing the map or host settings resets readiness. Every map team must have at least one human player, and there must be at least two connected players. Up to twelve players including the host. The roster displays actual measured TCP application round-trip time in milliseconds, map status, and readiness. Lobby chat is relayed by the host; names and chat currently support printable ASCII only.
+6. Start the match from the host. The previous safe HQ deployment and deterministic simulation remain unchanged: the host orders validated inputs and commands at 60 ticks/s, clients replay the same ordered frames, and periodic state checksums detect desynchronization. No separate spawn platform is introduced.
+
+Networking uses nonblocking TCP in `src/network/tcp.*` and host-ordered deterministic replication in `src/network/lan.*`. The map checksum is a non-cryptographic content identifier for trusted LAN use, not authentication. All clients run the complete simulation. No automatic discovery, late join, reconnect, host migration, independent dedicated server, snapshot recovery, spectator camera or Internet-grade anti-cheat. Leaving or losing a peer during an unfinished match ends that LAN session. The lobby's map transfer is explicit, not automatic upon join; the Start message references the already verified map rather than sending it again.
+
+### Verification and limitations
+
+The regression test `tests/lan_capacity.cpp` passed with a host and eleven actual loopback TCP clients, rejection of a thirteenth player, map recognition, ready/start, simultaneous infantry deployments and 65 lockstep ticks (including a checksum). The existing `tests/lan_smoke.cpp` also passed against real TCP loopback sockets: one host and two clients with separate map directories. It covers local content matching under a different filename, explicit download, local and host-side progress, save/reuse, map change, readiness gating, chat relay, measured ping, color selection and spawn reassignment, synchronized settings, deployment and combat synchronization, and disconnect handling. Headless tests use geometry fallback rather than GPU sprite masks. Changed network, map, UI and application translation units passed a C++17 syntax check with warnings as errors using temporary raylib declarations. A native raylib SDK is not available in this environment, so the Windows/raylib build, actual screen appearance, and multi-PC play still need local verification. The game retains map format v12. All previous building, capture, spawning and collision gameplay is retained. The test folder is optional and is not compiled by the game target.
+
+---
+
+# Previous release: v0.2.42a — Editor ownership cleanup
+
+### Previous installation (historical)
+
+Install this ownership fix over v0.2.42. Extract in the project root and overwrite the included source and documentation files. Keep all existing assets and maps; no manual deletion required. Clean and rebuild. No GitHub writes.
+
+### Map ownership and editor
+
+The map stores logical teams T1–T14 or N (neutral), never a chosen lobby color. Map format v12 stores N as 0 and T1–T14 as 1–14; the loader migrates the existing v11 owner indices to the same team numbers. The previous map IDs are unchanged, with three turret platform IDs appended. Editor team-related sprites are neutral-looking and show an owner label below units, buildings, platforms and defenses only. Scenery and terrain have no owner label or ownership control. Change an eligible placement brush owner with the toolbar, or an existing eligible object owner through right-click properties. Platforms and defenses default to N. Completed strategic buildings must have a team; use their neutral platforms for unowned sites. Units contains mobile units only; Bases contains the existing buildings and platforms, Gatling/Cannon/Rocket turret, Sentry gun and three turret platforms. Neutral is not a playable team. Neutral mobile units are inactive; a neutral tank is parked and may be entered by a driver. Team colors remain the previous default mapping for actual gameplay; `Vehicles::assignTeamColors` validates a future lobby color permutation. No lobby UI or networking yet.
+
+### Defenses, spawning and victory
+
+- Neutral sentry guns and neutral completed turrets are inactive until captured by deployed infantry on foot. Capture uses the existing 125 px radius, 6 seconds at one player, contested progress paused and multiple players accelerating it. A completed defense cannot change owner after capture. Neutral and hostile defenses can be damaged at any time, including while being captured; friendly fire remains disabled. Destroyed sentries disappear permanently, including preplaced or deployed sentries. The Assault class retains its existing single-sentry ability.
+- A destroyed Gatling, Cannon or Rocket turret leaves its own neutral construction platform. Capture and pay to build it again. As with other buildings, construction is non-cancellable, invulnerable and not capturable. Neutral variants and concrete platforms are generated once at asset loading from the installed original sprites; the platform keeps the turret body alpha exactly, and both use the same collider. No new PNG files are required. Existing defense weapons, ammunition and energy bonus remain in use. AI can target an enemy completed structure when no enemy unit is detected nearby.
+- Main Building HP is 5000; spawn radius is 300 world pixels. Normal matches require at least two HQ-owning teams; all participating combat/base teams must have an initial HQ. Training and editor playtest are unrestricted by victory rules. The last surviving team wins when all other teams have lost every HQ and every living combat unit (including parked tanks and defenses); other economic buildings do not count. A simultaneous elimination of all teams is a draw. Elimination is permanent for that match; the simulation stops at the result and the result screen allows returning to the editor. Without an operational HQ, players cannot respawn. Existing match and playtest spawn selection uses the logical team number.
+
+| Defense platform | HP (built) | Capture (s) | Build (s) | Cost |
+|---|---:|---:|---:|---|
+| Gatling | 100 | 6 | 10 | 75 CR + 10 ME + 5 EL |
+| Cannon | 150 | 6 | 12 | 100 CR + 20 ME + 5 EL |
+| Rocket | 130 | 7 | 14 | 120 CR + 15 ME + 15 EL |
+
+Balance values are provisional; see `src/world/structure_specs.hpp`. Linked C++17 tests verified neutral/contested capture, ownership, destruction, turret rebuilding, build immunity, victory and reset, map v12 round-trip and color mapping. All translation units were checked using temporary raylib declarations. Native graphical runtime and visual layout are not verified; test locally. LAN lobby, live deployment menu and upgrades remain pending.
+
+## Historical release notes (not current installation or gameplay instructions)
+
+### v0.2.40 — RTS Sci-fi structure refinements
+
+This update builds on v0.2.39 and its warning fix. The eight RTS Sci-fi structures (04–11) and their matching construction platforms are twice as large in world space (128 × 128 canvas at 100%, formerly 64 × 64). The original texture canvas stays unchanged. Platforms use neutral concrete with team-colored markings in all 14 team colors. The platform and completed structure share an identical CPU alpha collision mask. The radar antenna (12) mounts on the white rectangle of structure 04, rotates with it and renders above tanks and infantry without its own collision. The editor uses the same transform, including the placement ghost.
+
+Empty platforms are not operational buildings. The existing radar, resource, regeneration, speed and energy benefits apply to completed buildings only. Older map versions 7–9 discard the retired building IDs; existing v10 maps retain their objects and now display the larger footprint. Check spacing on existing maps. The spawn menu redesign, construction mechanics, building damage and upgrades remain outside this release.
+
+### Installation
+
+Back up the current v0.2.39 project. Extract the update ZIP into the project root and overwrite the included files. Keep all other assets, source files, maps and `.git/`. No files need to be deleted. Clean/rebuild to refresh copied textures in the build output.
+
+### Verification and limitations
+
+Verified all 224 generated platform alpha channels against the corresponding sprites, including all 112 Retina versions against the original Kenney source assets. Linked C++17 tests passed for doubled dimensions, collision equality across rotations, inactive platforms, radar/oil/income, large main-building spawn and legacy/current map loading. All C++ translation units passed warning-as-error syntax checks using temporary raylib declarations. A native graphical build and live visual game test were not possible in this environment. No GitHub changes.
+
+### v0.2.38 — Building system reset
+
+#### Release summary
+
+Based on the user-supplied local v0.2.37 source archive (including later local changes), not a rollback to GitHub. All previously implemented strategic buildings, construction platforms and resource nodes have been removed from the active game. No replacement building system or assets are introduced yet.
+
+- Removed building-specific textures, animations, masks, damage, service, capture, income, production, construction menus, key bindings and AI targets. The editor now exposes Tiles, Props and Units only.
+- The economy stockpile, deployment costs, salvage pickups, Engineer repair beam for friendly vehicles/support units, tank and infantry combat, defense turrets, fog, audio, particles and Mammoth crew remain. There is temporarily no passive resource income from buildings or nodes. No resource balance changes were made.
+- Match validation requires 2–8 spawn slots on at least two teams, with the existing spawn clearance checks; it no longer requires strategic sites. The Team template creates a two-team map with eight spawn slots and no buildings.
+- Map format v10 removes the obsolete site field. Older maps (versions 1–9) remain readable; removed object IDs 48–60 are cleared on import from legacy maps, preserving terrain, spawn data and IDs 0–47. Save under a new name to preserve the original map. The original file is not changed by loading it.
+- Settings format v5 omits the former F5/F9 actions and migrates older settings v1–v4 while retaining other bindings and audio/layout settings. F12 fog testing remains available.
+- One C++17 CMake target; `world/production.cpp` is replaced by `world/repair.cpp`. No changes to GitHub.
+
+#### Historical installation
+
+Back up the current project. Replace the entire `src/` directory with the one in this archive (rather than merging the directories) and overwrite `CMakeLists.txt`, `README.md` and `CHANGELOG.md`. Keep `assets/` (except the already deleted building assets), `maps/` and `.git/`. If merging instead, manually delete `src/ui/building_menu.cpp`, `src/ui/building_menu.hpp`, and `src/world/production.cpp`. Remove stale generated build directories or use a new CMake build directory so old copied assets and object files do not survive. No maps or assets are shipped in this archive. Old `README.txt` and `UPDATE_NOTES.txt` from previous asset updates are obsolete and may be deleted.
+
+#### Historical verification
+
+Core C++17 compiled and linked with `-Wall -Wextra -Werror`. Headless checks passed for map v7–v9 import, v10 roundtrip, eight-slot team template and match launch, fog and Engineer vehicle repair (including Metal cost). Settings v1–v5 migration/roundtrip checked with temporary API declarations. All source translation units passed syntax checks against temporary raylib declarations; no actual raylib/Windows graphics build or runtime test was possible. User assets and maps were not supplied, so their contents cannot be validated here. Actual LAN support remains a future milestone.
+
+
+## v0.2.37 — Resource node correction
+
+Extract directly over v0.2.36a; keep the existing `assets`, maps and `.git` directory. Full source and only the four updated resource-node asset families are included. No changes were made to GitHub.
+
+- **Editor:** new Resource Nodes category with four independent object IDs and complete thumbnails: Credit Exchange (56), Metal Mine & Smelter (57), Electronics Factory (58), Oil Derrick (59). Rotate normally through 0/90/180/270 degrees; rotation is no longer an economy setting. Editor placement checks the larger footprints against reserved sites, objects and map boundaries.
+- **Art:** use the complete building base on a shared 512 × 512 transparent canvas with eight separate, registered overlays. Oil pump and excavator mounting feet use fixed anchors; credits hologram and electronics conveyor/scanner animate independently. Nominal footprint: 160 × 160 world pixels (metal 176 × 176). The previous artistic redesign of Command Center, Power Plant, Repair Facility and Hospital is not replaced in this release.
+- **Economy:** each captured node produces only its own resource every five simulation seconds: 14 Credits, 6 Metal, 4 Electronics or 5 Fuel. Capture is still neutral at start, contested by living infantry and takes eight seconds. Range is now 40 world pixels from the footprint, and nodes remain non-solid as before. Fog and tactical map use the last observed owner for every node type.
+- **Maps:** format v9 stores type and rotation independently. v8 maps using object 56 migrate the old rotation code to the corresponding type and reset rotation to zero. Earlier generic nodes with rotation zero become Credit Exchange; maps remain editable if larger footprints require rearrangement. Base template places one of each type. The eight required base sites per team and 2–8 spawn slots remain unchanged.
+- **Testing:** training and playtest reset to 10,000 of each team resource; normal validated matches retain the normal starting stock. Core linked C++17 regression covers all 16 type/rotation combinations, capture, exclusive income, team ownership, fog memory, reset, map v8 migration, v9 roundtrip and base template validation. All 36 node PNGs checked and 32 composed animation frames visually inspected outside the game. Native raylib/Windows graphical runtime not tested.
 
 ## v0.2.35 — Strategic bases and resource control
 
@@ -387,7 +501,7 @@ F4 cycles the 14 existing colors for local testing only. A future host assigns t
 - Later terrain: existing grass/sand and road transitions are enough for the current editor. Additional water/coast or biome transitions can be derived only if a map requires them.
 - Effects: reuse available explosion, smoke and impact artwork; never bake smoke or flames into damaged sprites.
 
-## Controls
+## Controls (historical v0.2.12 baseline)
 On foot: WASD move, F3 cycles infantry weapons, E enters a nearby friendly unmanned tank, Q deploys a sentry. In a tank: W/S drive, A/D turn the chassis, E exits. Both: mouse aim, left mouse fire, scroll zoom, G toggles grid, F2 resets the battlefield to infantry, F4 changes team only while alive and on foot, Esc pauses, F11 fullscreen.
 
 ## Architecture
@@ -395,7 +509,7 @@ On foot: WASD move, F3 cycles infantry weapons, E enters a nearby friendly unman
 
 The training layout contains destructible targets and four unmanned tanks. Player interaction lives in `world/player_interaction.cpp`; the `World` owns the current soldier and mounted tank, parked tanks and other combat units. The same polymorphic Tank interface drives all four tank classes. LAN remains a placeholder.
 
-## Map editor
+## Map editor (historical baseline; current changes above)
 Open Map Editor in the main menu. The editor starts with a copy of the training map. Terrain and Objects tabs contain paginated thumbnail palettes (40 terrain tiles and 32 object types); the Spawn point tool is separate. Terrain painting changes only the background. Physical objects and spawn markers are placed by clicking an empty cell, with a transparent preview. Snap on centres objects in their cell; Snap off permits integer world-unit positions within the cell. Spawn markers always stay centred. Esc cancels placement or selection; Back returns to the main menu. In Select mode, click an object to highlight its bounds. Right-click an object to open its properties (rotation in 90-degree steps, collision on/off, delete); close the menu to keep the selection. Ctrl+C copies the selected object and its properties; Ctrl+V starts placement of that copy. Delete removes only the selected object or marker, leaving terrain unchanged. Oil spills, twigs, leaves and wrecks start with collision disabled. Object sprites use half their original Retina PNG dimensions at 100% size. Collision and selection use matching rectangular bounds (including quarter-turn rotation); transparent pixels are not excluded. Terrain retains its fixed tile size. One object or spawn marker per cell (64 world units per cell). The W and H +/- buttons above the map change dimensions independently in steps of 8 tiles (8–128 per axis); the default is 24 × 16. Existing tiles are preserved; shrinking is rejected if it would remove non-default terrain, an object or spawn. Scroll to zoom the editor, drag with the middle mouse button to pan, and click Fit to restore the overview.
 
 Click the name field to enter a name (1–32 ASCII letters, digits, hyphen or underscore). Save and Load use `maps/custom/<name>.json` in the configured source directory. Confirm before overwriting or discarding unsaved edits with New/Load. Playtest loads an independent copy; Esc and Return to editor return to the draft. F2 resets the player to infantry and restores the map damage state at the custom spawn. Training restores the original training map. Spawn validation is conservative: the spawn cell and four neighbours must have no objects. Each map supports up to four unique numbered spawns (players 1–4). New markers use the first free slot; right-click a marker and click Player to cycle its number (swaps with another marker if occupied). Copying a spawn assigns a new free number. Slots shows the number of available player positions, and Test P cycles available spawns for Playtest. A map may use non-consecutive player numbers. The game camera follows the locally controlled soldier or tank. Placed tanks can be AI or unmanned; other placed units use local AI. A future LAN lobby must assign unused map slots and enforce the map capacity via MapData::playerCapacity().
@@ -458,7 +572,7 @@ Search for `Vereiste X:` in the source or this README. The English descriptions 
 | Vereiste 42: | 42. dynamic memory removing (delete or kill children) | Deels | RAII caches and containers release resources; explicit delete not present |
 | Vereiste 43: | 43. 2 useful (modern) call-by-references | Aanwezig | ui/menus.cpp — volume and paused references |
 | Vereiste 44: | 44. useful string class usage (c++ functionality) | Aanwezig | rendering/game_assets.cpp |
-| Vereiste 45: | 45. useful container class | Aanwezig | world/world.hpp |
+| Vereiste 45: | 45. useful container class | Aanwezig | entities/entity_registry.hpp, editor/editor_history.cpp |
 | Vereiste 46: | 46. useful usage of nullptr | Aanwezig | world/player_interaction.cpp — no eligible vehicle |
 | Vereiste 47: | 47. useful usage of (modern) file-I/O | Aanwezig | map/map_file.cpp — JSON file saving/loading |
 | Vereiste 48: | 48. useful exception handling | Aanwezig | application/game_application.cpp |
@@ -474,3 +588,41 @@ Search for `Vereiste X:` in the source or this README. The English descriptions 
 | Vereiste 58: | 58. useful (non trivial) usage of an external library (not Qt) | Aanwezig | rendering/world_renderer.cpp — raylib |
 | Vereiste 59: | 59. project that communicates (e.g. UART, BT) with hardware | Open | Not yet implemented |
 | Vereiste 60: | 60. a nice extra that you think that should deserve grading (stuff you put time in and is not rewarded by an item above) | Open | Extra feature not yet delivered |
+
+## v0.2.41 — Strategic construction and capture
+
+### Previous release
+
+Install over v0.2.40 (including its existing colored RTS Sci-fi assets). Extract the ZIP directly into the project root, overwrite source and documentation, and merge assets without deleting the other asset folders. No source files need manual deletion. Clean/rebuild to refresh copied textures. GitHub has not been changed.
+
+### Map editor and spawning
+
+The Bases palette contains eight neutral-by-default construction platforms and eight already completed buildings. Use the editor team selector for completed buildings; use right-click properties to change a platform's initial owner (Neutral plus all 14 team colors). Neutral is not a playable team. The old Spawn point tool has been removed. Normal matches require at least two differently owned completed Main Buildings; single-team playtests and the training range require one. All other buildings are optional. Team template produces two operational HQs. Select an HQ to show its spawn circle; the Radii toggle shows all HQ circles in the editor. Up to eight player slots are assigned round-robin to available HQ teams. Spawns search safe positions within 220 world pixels of any surviving friendly HQ; no old spawn fallback. Without an operational HQ, deployment is refused until another is built. Victory/defeat handling remains planned.
+
+Map v11 uses owner ID 14 for neutral platforms, preserving existing structure IDs. Older maps load with terrain and objects intact (retired IDs from versions 7–9 are still discarded); legacy spawn markers are cleared, not automatically replaced. Add team Main Buildings before starting a match and save under a new map name to preserve the original. Existing team-owned completed buildings work immediately. Current simulation state is not saved in editor maps.
+
+### Gameplay
+
+- Walk within 125 world pixels of a site center to capture it. Only living deployed player infantry on foot count; vehicles and AI do not capture. Multiple allied infantry accelerate capture; opposing teams contest and pause it. Progress decays when no attacker is present. Neutral and owned unbuilt sites are capturable. An owned completed building must first be destroyed.
+- Left-click a visible neutral or friendly site/building to select it; right-click also selects visible hostile buildings (left-click remains fire against hostile targets). The panel at the top left shows ownership, price, health or construction progress. Click Build on an owned site, if the team has enough resources. The full cost is deducted once. No cancellation, capture, damage, healthbar or bonus during construction. A tinted building preview and labeled progress bar show the process. Completed buildings receive full HP and activate effects. Enemy projectiles damage completed structures; friendly fire does not. Destruction immediately restores a neutral platform. Construction and capture continue while the tactical map/scoreboard is open; the local pause menu pauses the match as before.
+- Owned structures and sites grant a small 160-pixel visibility radius to their team for remote selection. Radar unlocks both maps, not additional long-range sight. Main Building and Radar provide non-numeric redundancy. All numeric benefits use at most five completed buildings of each type per team, with no ownership limit. Healing has a global 1% max-HP/second contribution per building, plus another 1% for each in range (both counts capped at five). Oil is the display name for the existing Fuel resource slot. Resource and regeneration rates use one simulation second as the balance tick, not one 60 Hz frame. Fractions accumulate. Energy adds 20% to respawn countdown speed and defense-turret shot frequency per plant, capped at +100%; ammunition reload durations are unchanged. Vehicle speed is boosted by 10% per refinery, up to 50%.
+
+### Provisional structure balance
+
+| Structure | HP | Capture (s) | Build (s) | Cost | Effect per completed structure |
+|---|---:|---:|---:|---|---|
+| Radar Station | 600 | 6 | 10 | 75 CR + 10 EL | Map access |
+| Oil Refinery | 750 | 6 | 12 | 80 CR + 10 ME | 2 oil/s, +10% vehicle speed |
+| Vehicle Repair Center | 850 | 7 | 15 | 100 CR + 20 ME | 1% HP/s, 2% within 180 px |
+| Hospital | 700 | 6 | 12 | 80 CR + 10 EL | 1% HP/s, 2% within 180 px |
+| Electronics Plant | 650 | 6 | 10 | 65 CR + 10 ME | 2 electronics/s |
+| Metal Processing Plant | 800 | 6 | 10 | 60 CR | 3 metal/s |
+| Main Building | 1500 | 10 | 25 | 150 CR + 40 ME + 25 EL | Spawn reference (220 px) |
+| Energy Plant | 900 | 7 | 15 | 90 CR + 15 ME + 10 EL | +20% respawn/turret rate |
+
+See `src/world/structure_specs.hpp` for balance and `src/world/structures.cpp` for the validated simulation rules. Existing starting resources and salvage remain unchanged. Upgrade mechanics, live infantry/vehicle switching via a dedicated spawn plate, AI building attacks, engineer building repair, LAN replication and victory rules are not included.
+
+### Verification and limitations
+
+Linked C++17 simulation tests passed for capture, contesting, payment, projectile immunity and destruction, recapture, capped energy/oil effects, turret cooldown, healing, spawn, reset, map round-trip and friendly structure visibility. The 16 new neutral platform PNGs match the corresponding building alpha channels in both resolutions. All translation units passed C++17 syntax checks with warning-as-error using temporary raylib declarations. Native Windows/raylib rendering and performance have not been tested here. Previous release notes below are historical.
+

@@ -49,13 +49,27 @@ std::filesystem::path GameSettings::configPath(){
 }
 bool GameSettings::load(const std::filesystem::path& path){
     std::ifstream in(path);int version=0,l=0,m=0;float a,b,c;
-    if(!(in>>version>>l>>a>>b>>c>>m)||(version!=1&&version!=2&&version!=3&&version!=4)||l<0||l>2||!std::isfinite(a)||!std::isfinite(b)||!std::isfinite(c))return false;
+    if(!(in>>version>>l>>a>>b>>c>>m)||(version!=1&&version!=2&&version!=3&&version!=4&&version!=5&&version!=6)||l<0||l>2||!std::isfinite(a)||!std::isfinite(b)||!std::isfinite(c))return false;
     GameSettings candidate;candidate.layout=Layout(l);candidate.master=std::clamp(a,0.f,1.f);candidate.weapons=std::clamp(b,0.f,1.f);candidate.effects=std::clamp(c,0.f,1.f);candidate.muted=m!=0;
     if(version>=2){float e;if(!(in>>e)||!std::isfinite(e))return false;candidate.engines=std::clamp(e,0.f,1.f);}
-    for(std::size_t i=0;i<(version<3?count-3:version==3?count-1:count);++i){auto& k=candidate.overrides[i];if(!(in>>k)||(k&&!validKey(k)))return false;}
+    constexpr std::size_t previousCount=count-1;
+    const std::size_t oldCount = version<3 ? previousCount-1 : version==3 ? previousCount+1 : version==4 ? previousCount+2 : version==5 ? previousCount : count;
+    for(std::size_t i=0;i<oldCount;++i){
+        int k=0;if(!(in>>k)||(k&&!validKey(k)))return false;
+        if(version==3||version==4){
+            // Old production/construction controls were directly before FogTest.
+            if(i==previousCount-1||i==previousCount)continue;
+            if(i==previousCount+1){candidate.overrides[previousCount-1]=k;continue;}
+        }
+        candidate.overrides[i]=k;
+    }
     if(version<4){
-        auto used=[&](int k){for(std::size_t i=0;i<count-1;++i)if(candidate.key(Action(i))==k)return true;return false;};
-        if(used(KEY_F12))for(int k=KEY_A;k<=KEY_Z;++k)if(!used(k)){candidate.overrides[count-1]=k;break;}
+        auto used=[&](int k){for(std::size_t i=0;i<previousCount-1;++i)if(candidate.key(Action(i))==k)return true;return false;};
+        if(used(KEY_F12))for(int k=KEY_A;k<=KEY_Z;++k)if(!used(k)){candidate.overrides[previousCount-1]=k;break;}
+    }
+    if(version<6){
+        auto used=[&](int k){for(std::size_t i=0;i<previousCount;++i)if(candidate.key(Action(i))==k)return true;return false;};
+        if(used(KEY_F5)){for(int k=KEY_A;k<=KEY_Z;++k)if(!used(k)){candidate.overrides[previousCount]=k;break;}}
     }
     // A changed system layout or damaged config must not introduce duplicate bindings.
     for(std::size_t i=0;i<count;++i)for(std::size_t j=0;j<i;++j)if(candidate.key(Action(i))==candidate.key(Action(j))){candidate.resetKeys();break;}
@@ -64,7 +78,7 @@ bool GameSettings::load(const std::filesystem::path& path){
 bool GameSettings::save(const std::filesystem::path& path) const {
     std::error_code ec;if(!path.parent_path().empty())std::filesystem::create_directories(path.parent_path(),ec);
     std::ofstream out(path);if(!out)return false;
-    out<<4<<' '<<int(layout)<<' '<<master<<' '<<weapons<<' '<<effects<<' '<<muted<<' '<<engines<<'\n';
+    out<<6<<' '<<int(layout)<<' '<<master<<' '<<weapons<<' '<<effects<<' '<<muted<<' '<<engines<<'\n';
     for(int k:overrides)out<<k<<' ';
     out<<'\n';out.flush();return bool(out);
 }

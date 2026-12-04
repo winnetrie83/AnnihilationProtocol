@@ -1,29 +1,46 @@
 #include "ui_skin.hpp"
 #include <algorithm>
+#include <cmath>
 #include <string>
 namespace UI {
-Skin::Skin(const std::filesystem::path& assets) {
-    const auto root=assets/"UI Pack - Sci-fi"/"PNG";
-    auto load=[&](const char* path){return cache.load(root/path);};
-    normal=load("Grey/Default/button_square_header_small_rectangle_screws.png");
-    hover=load("Blue/Default/button_square_header_small_rectangle_screws.png");
-    disabled=normal;
-    surface=load("Grey/Default/button_square_header_small_square_screws.png");
-    outline=load("Grey/Default/button_square_header_notch_square.png");
-    track=load("Extra/Default/bar_shadow_square_large.png");
-    green=load("Green/Default/bar_square_large.png");
-    red=load("Red/Default/bar_square_large.png");
-    blue=load("Blue/Default/bar_square_large.png");
-    line=track;
+namespace {
+Font sharedFont{};
+Font activeFont(){return sharedFont.texture.id?sharedFont:GetFontDefault();}
+float spacing(int size){return std::max(.5f,size/32.f);}
 }
+void drawText(const char* text,int x,int y,int size,Color color){
+    if(Theme::same(color,RAYWHITE)||Theme::same(color,WHITE))color=Theme::text;
+    else if(Theme::same(color,LIGHTGRAY)||Theme::same(color,GRAY))color=Theme::muted;
+    if(size>0)DrawTextEx(activeFont(),text,{float(x),float(y)},float(size),spacing(size),color);
+}
+int measureText(const char* text,int size){
+    return size>0?int(std::ceil(MeasureTextEx(activeFont(),text,float(size),spacing(size)).x)):0;
+}
+Skin::Skin(const std::filesystem::path& assets) {
+    const auto root=assets/"UITheme";
+    auto load=[&](const char* path){return cache.load(root/path);};
+    normal=load("button_grey.png");hover=load("button_blue.png");positive=load("button_green.png");primary=load("button_yellow.png");danger=load("button_red.png");
+    surface=load("panel.png");outline=load("field.png");heading=load("header.png");
+    track=load("bar_track.png");green=load("bar_green.png");red=load("bar_red.png");blue=load("bar_blue.png");
+    checked=load("checked.png");unchecked=load("unchecked.png");pointer=load("cursor.png");
+    if(IsAudioDeviceReady()){click=audio.load((root/"click.ogg").string());change=audio.load((root/"switch.ogg").string());}
+    // Use the font from the user's original Kenney UIPack. It is not duplicated in the update ZIP.
+    for(const auto& path:{assets/"UI Pack - Sci-fi/Font/Kenney Future.ttf",assets/"UI Pack/Font/Kenney Future.ttf",root/"Kenney Future.ttf"}){
+        if(!std::filesystem::is_regular_file(path))continue;
+        int glyphs[224];for(int i=0;i<224;++i)glyphs[i]=32+i;
+        Font loaded=LoadFontEx(path.string().c_str(),64,glyphs,224);
+        if(loaded.texture.id&&loaded.texture.id!=GetFontDefault().texture.id){font=loaded;SetTextureFilter(font.texture,TEXTURE_FILTER_BILINEAR);sharedFont=font;break;}
+    }
+    if(!font.texture.id)TraceLog(LOG_WARNING,"Kenney Future.ttf missing or invalid; extract UIPack.zip into assets/ or place the supplied font in assets/UITheme/");
+}
+Skin::~Skin(){sharedFont={};if(font.texture.id)UnloadFont(font);}
 void Skin::stretch(Texture2D t,Rectangle r,Color tint) {
-    if(r.width<=0||r.height<=0)return;
+    if(r.width<=0||r.height<=0||!t.id)return;
     DrawTexturePro(t,{0,0,float(t.width),float(t.height)},r,{0,0},0,tint);
 }
-void Skin::sliced(Texture2D t,Rectangle r,Color tint) {
-    if(r.width<=0||r.height<=0)return;
-    // Keep source borders intact when stretching long panels or narrow buttons.
-    const int edge=std::min({16,t.width/3,t.height/3,int(r.width/2),int(r.height/2)});
+void Skin::sliced(Texture2D t,Rectangle r,Color tint,int border) {
+    if(r.width<=0||r.height<=0||!t.id)return;
+    const int edge=std::min({border,t.width/3,t.height/3,int(r.width/2),int(r.height/2)});
     if(edge<1){stretch(t,r,tint);return;}
     NPatchInfo patch{{0,0,float(t.width),float(t.height)},edge,edge,edge,edge,NPATCH_NINE_PATCH};
     DrawTextureNPatch(t,patch,r,{0,0},0,tint);
@@ -37,51 +54,79 @@ void Skin::icon(Texture2D t,Rectangle r,Color tint){
 void Skin::tooltip(const char* text,Rectangle bounds){
     const auto mouse=GetMousePosition();
     if(!CheckCollisionPointRec(mouse,bounds))return;
-    const float w=std::min(float(MeasureText(text,14)+16),float(GetScreenWidth()-12));
-    Rectangle r{std::clamp(mouse.x+12,6.f,std::max(6.f,float(GetScreenWidth())-w-6)),
-        std::min(mouse.y+17,float(GetScreenHeight()-32)),w,25};
-    DrawRectangleRec(r,{13,24,32,250});DrawRectangleLinesEx(r,1,{112,157,184,255});
+    const float w=std::min(float(measureText(text,14)+16),float(GetScreenWidth()-12));
+    Rectangle r{std::clamp(mouse.x+12,6.f,std::max(6.f,float(GetScreenWidth())-w-6)),std::min(mouse.y+17,float(GetScreenHeight()-32)),w,25};
+    DrawRectangleRec(r,Theme::row);DrawRectangleLinesEx(r,1,Theme::edge);
     label(text,{r.x+8,r.y+2,r.width-16,r.height-4},14,RAYWHITE);
 }
 void Skin::label(const char* text,Rectangle r,int size,Color color,bool center) {
     if(r.width<=0||r.height<=0)return;
     size=std::min(size,int(r.height));
-    while(size>9&&MeasureText(text,size)>r.width) --size;
+    while(size>9&&measureText(text,size)>r.width) --size;
     if(size<1)return;
     std::string shortened;
-    if(MeasureText(text,size)>r.width){
+    if(measureText(text,size)>r.width){
         shortened=text;
-        while(!shortened.empty()&&MeasureText((shortened+"...").c_str(),size)>r.width)shortened.pop_back();
+        while(!shortened.empty()&&measureText((shortened+"...").c_str(),size)>r.width){
+            // Remove a whole UTF-8 code point rather than leaving a broken character.
+            auto end=shortened.size()-1;while(end>0&&(static_cast<unsigned char>(shortened[end])&0xc0)==0x80)--end;shortened.resize(end);
+        }
         shortened+="...";
-        if(MeasureText(shortened.c_str(),size)>r.width)return;
+        if(measureText(shortened.c_str(),size)>r.width)return;
         text=shortened.c_str();
     }
-    DrawText(text,int(r.x+(center?(r.width-MeasureText(text,size))/2:0)),int(r.y+(r.height-size)/2),size,color);
+    drawText(text,int(r.x+(center?(r.width-measureText(text,size))/2:0)),int(r.y+(r.height-size)/2),size,color);
+}
+void Skin::play(Sound sound) const {if(sound.frameCount&&uiVolume>0&&IsAudioDeviceReady()){SetSoundVolume(sound,uiVolume*.65f);PlaySound(sound);}}
+void Skin::selectionSound() const {play(change);}
+bool Skin::buttonFace(Rectangle r,Color accent,bool enabled,const Rectangle* inputClip) const {
+    const bool over=enabled&&CheckCollisionPointRec(GetMousePosition(),r)&&(!inputClip||CheckCollisionPointRec(GetMousePosition(),*inputClip));
+    Texture2D t=normal;
+    if(enabled){
+        if(Theme::same(accent,Theme::start))t=primary;
+        else if(Theme::same(accent,Theme::ready))t=positive;
+        else if(Theme::same(accent,Theme::download))t=hover;
+    }
+    const bool pressed=over&&IsMouseButtonDown(MOUSE_BUTTON_LEFT);
+    // Glow is only drawn for interactive, hovered controls. Keep the original Kenney bevel visible.
+    if(over){
+        for(int i=6;i>=1;--i)DrawRectangleLinesEx({r.x-i,r.y-i,r.width+2*i,r.height+2*i},1,Fade(Theme::glow,Theme::glowStrength*(7-i)/6.f));
+    }
+    const Color tint=!enabled?Color{125,125,125,255}:pressed?Color{215,215,215,255}:WHITE;
+    Rectangle face=r;if(pressed){face.y+=2;face.height=std::max(1.f,face.height-2);}
+    sliced(t,face,tint,10);
+    if(over)DrawRectangleLinesEx({r.x+2,r.y+2,r.width-4,r.height-4},pressed?2.f:1.f,Fade(Theme::glow,pressed?Theme::glowStrength:Theme::glowStrength*.75f));
+    const bool hit=over&&IsMouseButtonPressed(MOUSE_BUTTON_LEFT);if(hit)play(click);return hit;
 }
 bool Skin::button(const char* text,Rectangle r,bool enabled,const Rectangle* inputClip) const {
-    const bool over=CheckCollisionPointRec(GetMousePosition(),r)&&
-        (!inputClip||CheckCollisionPointRec(GetMousePosition(),*inputClip));
-    const bool pressed=enabled&&over&&IsMouseButtonDown(MOUSE_BUTTON_LEFT);
-    sliced(!enabled?disabled:over?hover:normal,r,!enabled?Color{105,115,113,255}:pressed?Color{180,200,180,255}:WHITE);
-    label(text,{r.x+4,r.y+1,r.width-8,r.height-5},20,enabled?Color{16,29,39,255}:Color{45,53,60,255},true);
-    return enabled&&over&&IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+    const bool hit=buttonFace(r,Theme::button,enabled,inputClip);
+    label(text,{r.x+5,r.y+1,r.width-10,r.height-6},20,enabled?Theme::text:Theme::muted,true);
+    return hit;
 }
-void Skin::panel(Rectangle r) const {
-    sliced(outline,r,{88,126,150,255});
-    sliced(surface,{r.x+3,r.y+3,r.width-6,r.height-6},{36,52,64,255});
+void Skin::panel(Rectangle r) const {sliced(surface,r,WHITE,20);}
+void Skin::header(Rectangle r) const {
+    // The Kenney header sprite is a COMPLETE panel. Preserve the 34px title area
+    // and bottom bevel, and stretch only the body. Do not overlay a second panel.
+    if(r.width<=0||r.height<=0)return;
+    NPatchInfo patch{{0,0,float(heading.width),float(heading.height)},10,35,10,9,NPATCH_NINE_PATCH};
+    DrawTextureNPatch(heading,patch,r,{0,0},0,WHITE);
 }
 void Skin::field(Rectangle r,bool focused) const {
-    sliced(outline,r,focused?GOLD:Color{94,136,157,255});
-    sliced(surface,{r.x+2,r.y+2,r.width-4,r.height-4},{24,37,48,255});
+    sliced(outline,r,WHITE,8);
+    if(focused)DrawRectangleLinesEx(r,2,Fade(Theme::glow,Theme::glowStrength));
 }
 void Skin::bar(Rectangle r,float fraction,bool warning,bool reload) const {
-    stretch(track,r,{105,127,141,255});
-    fraction=std::clamp(fraction,0.f,1.f);
-    if(fraction<=0)return;
-    // Crop the fill instead of distorting its width as ammunition/health changes.
+    if(r.width<=0||r.height<=0)return;
+    sliced(track,r,WHITE,5);
+    fraction=std::clamp(fraction,0.f,1.f);if(fraction<=0)return;
     auto t=reload?blue:warning?red:green;
-    DrawTexturePro(t,{0,0,t.width*fraction,float(t.height)},
-                   {r.x,r.y,r.width*fraction,r.height},{0,0},0,WHITE);
+    sliced(t,{r.x,r.y,r.width*fraction,r.height},WHITE,6);
 }
-void Skin::divider(Rectangle r) const {stretch(line,r,{91,112,112,255});}
+void Skin::divider(Rectangle r) const {DrawRectangleRec(r,Fade(Theme::edge,.75f));}
+void Skin::check(Rectangle r,bool value) const {icon(value?checked:unchecked,r);}
+void Skin::cursor() const {
+    const auto p=GetMousePosition();
+    // Pointer's original transparent margin places its tip at (20,16) in the 64px image.
+    stretch(pointer,{p.x-15,p.y-12,48,48});
+}
 }

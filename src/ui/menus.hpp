@@ -10,6 +10,6 @@ MenuAction mainMenu(const Skin& skin,int width,int height);
 struct SettingsPage { int tab=0,capture=-1; std::array<ScrollRegion,3> scroll{}; };
 bool settingsMenu(const Skin& skin,int width,int height,Settings::GameSettings& settings,SettingsPage& state);
 enum class PauseAction { None, Resume, Settings, Leave };
-PauseAction pauseMenu(const Skin& skin,int width,int height,bool playtest=false);
+PauseAction pauseMenu(const Skin& skin,int width,int height,bool playtest=false,bool online=false);
 bool plannedMenu(const Skin& skin,int width,int height,const char* message);
 }

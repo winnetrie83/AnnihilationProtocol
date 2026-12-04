@@ -1,5 +1,6 @@
 #pragma once
 #include "tank.hpp"
+#include "structure_specs.hpp"
 #include "map_data.hpp"
 #include "entity_registry.hpp"
 #include "player_roster.hpp"
@@ -16,7 +17,6 @@ struct PassengerInput { float aim=0; bool aimChanged=false, fire=false; };
 struct PlayerInput { PlayerId player=0; Input input; };
 struct Salvage { Vec pos; int amount; Economy::ResourceType type=Economy::ResourceType::Credits; };
 struct RepairBeam { Vec from,to; bool repairing=false; EntityId source=0; };
-struct ProductionOrder { int x,y; Object type; std::uint8_t team; float remaining; };
 struct Impact { Vec position; float age=0.f; };
 enum class Action { Interact, Reload, Sentry, Mine, CycleClass, MainTurret, SecondaryTurret, Passenger, PassengerReload };
 // Vereiste 3: 3. useful and correct encapsulation (explain why)
@@ -31,11 +31,8 @@ public:
     const Cell& at(int x,int y) const {return map.at(x,y);}
     const MapData& mapData() const{return map;}
     void loadMap(const MapData& newMap,int playerNumber=1);
-    int playerCapacity() const{return map.playerCapacity();}
+    int playerCapacity() const{return originalMap.playerCapacity();}
     void loadMatch(const MapData& newMap,int playerNumber=1);
-    float efficiency(unsigned team) const;
-    int constructionSiteAt(PlayerId id,Vec point) const;
-    bool siteInRange(PlayerId id,int index) const;
     void loadTraining(); void resetBattlefield();
     bool blocked(Vec p,float r,EntityId ignore=0,EntityId ignore2=0) const;
     bool blockedUnit(const CombatUnit& unit,Vec p,float angle,EntityId ignore=0) const;
@@ -52,23 +49,20 @@ public:
     bool hasPlayer(PlayerId id) const{return players.contains(id);}
     void beginDeployment(PlayerId id);
     bool needsDeployment(PlayerId id) const;
-    const char* deployPlayer(PlayerId id,Object type);
+    const char* deployPlayer(PlayerId id,Object type,Object vehicle=Object::None);
+    bool canRedeploy(PlayerId id) const;
+    bool hasHQ(std::uint8_t team) const {return teamHasStructure(team,Object::MainBuilding);}
+    void startLanMatch(const MapData& newMap,const std::vector<std::uint8_t>& teams,PlayerId localId);
+    PlayerId localId() const{return localPlayerId;}
+    void setInitialResources(const Economy::ResourceCost& stock){for(auto& pile:teamResources)pile.resetTo(stock);}
     int resources(std::uint8_t team,Economy::ResourceType type=Economy::ResourceType::Credits) const {return team<teamResources.size()?teamResources[team].amount(type):0;}
     bool canAfford(std::uint8_t team,const Economy::ResourceCost& cost) const {return team<teamResources.size()&&teamResources[team].canAfford(cost); }
     bool repairSelected() const { return !inTank() && isEngineer(controlled().type) && localPlayer().repairSelected; }
     const std::vector<RepairBeam>& repairBeams() const {return beams;}
-    const std::vector<ProductionOrder>& production() const {return orders;}
-    int nearbyProducer(PlayerId id) const;
-    const char* orderUnit(PlayerId id,Object type);
-    const char* cancelOrder(PlayerId id);
-    static Economy::ResourceCost productionCost(Object type);
-    static Economy::ResourceCost constructionCost(Object type);
-    const char* constructionError(PlayerId id,Object type,int x,int y,int rotation) const;
-    const char* construct(PlayerId id,Object type,int x,int y,int rotation);
     const std::vector<Salvage>& salvage() const {return pickups;}
 
     const char* command(PlayerId player,Action action,float aim=0);
-    const Players::PlayerState& localPlayer() const{return players.at(1);}
+    const Players::PlayerState& localPlayer() const{return players.at(localPlayerId);}
     bool inTank() const{return localPlayer().vehicle!=0;}
     const CombatUnit& infantry() const{return registry.at(localPlayer().infantry);}
     const CombatUnit& controlled() const{return registry.at(localPlayer().controlled());}
@@ -101,6 +95,16 @@ public:
     const std::vector<Mine>& mines() const{return minesPlaced;}
     int playerHealth() const{return controlled().health;}
     int maxPlayerHealth() const{return unitSpec(controlled().type).health;}
+    int structureAt(Vec position) const;
+    const char* startConstruction(PlayerId player,int index);
+    const Cell* structureCell(int index) const;
+    int structureStacks(std::uint8_t team,Object type) const;
+    float energyMultiplier(std::uint8_t team) const;
+    bool radarOnline(std::uint8_t team) const;
+    bool matchFinished() const{return matchEnded;}
+    int winningTeam() const{return winner;}
+    bool teamEliminated(std::uint8_t team) const{return team<neutralTeam&&eliminated[team];}
+    float vehicleSpeedMultiplier(std::uint8_t team) const;
     void setPlayerTeam(std::uint8_t team);
     unsigned shotCount() const{return fired;}
     unsigned destroyedCount() const{return destroyed;}
@@ -111,18 +115,20 @@ public:
 private:
     const Physics::MaskCatalog* spriteMasks=nullptr; // GameAssets outlives World.
     MapData map,originalMap; int localSpawnSlot=1;
+    PlayerId localPlayerId=1;
     Entities::Registry registry; Physics::SpatialGrid grid; Players::Roster players;
     std::vector<unsigned char> objectHits;
-    int collisionPadding=2;
+    int collisionPadding=3; // 256 px structure canvas at 200% plus cell offset
     std::vector<Impact> activeImpacts;
     std::array<Economy::ResourceStockpile,14> teamResources{};
+    std::array<std::array<float,Economy::resourceCount>,14> passiveIncome{};
     std::vector<Salvage> pickups;
     void stepResources(float dt);
     std::vector<Shot> shots; std::vector<Mine> minesPlaced;
     std::vector<Engine::Event> pendingEvents;
     mutable Engine::Metrics counters{}; Engine::Metrics lastMetrics{};
     unsigned fired=0,destroyed=0;
-    Players::PlayerState& local(){return players.at(1);}
+    Players::PlayerState& local(){return players.at(localPlayerId);}
     CombatUnit& soldier(const Players::PlayerState& player){return registry.at(player.infantry);}
     CombatUnit& active(const Players::PlayerState& player) {
         return registry.at(player.controlled());
@@ -130,6 +136,18 @@ private:
     const CombatUnit& soldier(const Players::PlayerState& player) const{return registry.at(player.infantry);}
     const CombatUnit& active(const Players::PlayerState& player) const{return registry.at(player.controlled());}
     bool secondarySelected(const Players::PlayerState& player) const;
+    int teamStructureCount(std::uint8_t team,Object type) const;
+    bool teamHasStructure(std::uint8_t team,Object type) const { return teamStructureCount(team,type)>0; }
+    int structuresInRange(std::uint8_t team,Object type,Vec position,float range) const;
+    bool findSpawn(std::uint8_t team,CombatUnit& unit,const Vec* nearbyHQ=nullptr) const;
+    void stepStructures(float dt);
+    void checkMatchResult();
+    bool competitive=false,matchEnded=false;
+    int winner=-1;
+    std::array<bool,14> eliminated{};
+    std::vector<int> structureCells;
+    std::array<std::array<int,8>,14> structureCounts{};
+    void refreshStructureCounts();
     const CombatUnit* nearbyTank(const Players::PlayerState& player,bool allowPassenger) const;
     const char* interact(Players::PlayerState& player);
     bool exitTank(Players::PlayerState& player);
@@ -140,18 +158,9 @@ private:
     EntityId addUnit(CombatUnit unit);
     void emit(Engine::EventType type,Vec p,EntityId id=0,PlayerId player=0,Weapons::ProjectileType projectile=Weapons::ProjectileType::Pistol,float heading=0.f);
     void damageUnit(CombatUnit& unit,int damage,PlayerId attacker=0);
-    void damageObject(int index,int damage,unsigned attackerTeam);
-    void stepBuildings(float dt);
+    void damageObject(int index,int damage,std::uint8_t attackerTeam);
     void repair(Players::PlayerState& player,float dt);
-    void stepProduction(float dt);
-    void stepCapture(float dt);
     std::vector<RepairBeam> beams;
-    // Vereiste 45: 45. useful container class
-    // De vector bewaart de wachtrijen in volgorde van bestelling en laat annuleren toe.
-    std::vector<ProductionOrder> orders;
-    std::array<std::array<float,Economy::resourceCount>,14> incomeRemainder{};
-    float incomeTime=0;
-    float serviceTime=0;
     bool outside(const Physics::Collider& shape) const;
     int blockingObject(Vec p,float r) const;
     int blockingObject(const Physics::Collider& shape) const;

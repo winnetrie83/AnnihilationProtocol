@@ -9,6 +9,7 @@ namespace Entities {
 class Registry {
 public:
     void clear() { entries.clear(); first=next; }
+    void resetMatch() { entries.clear(); first=next=1; }
     EntityId add(Battlefield::CombatUnit value) {
         if (!next) throw std::overflow_error("Entity ID exhausted");
         value.id=next++; entries.push_back(value); return value.id;

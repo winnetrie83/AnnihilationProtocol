@@ -19,7 +19,6 @@ struct PlayerState {
     bool repairSelected=false;
     float repairCredit=0;
     Entities::EntityId repairTarget=0;
-    int repairCell=-1;
     Entities::EntityId controlled() const { return vehicle?vehicle:infantry; }
 };
 }

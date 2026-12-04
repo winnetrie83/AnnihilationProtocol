@@ -6,37 +6,49 @@ void World::beginDeployment(PlayerId id){
     if(!players.contains(id))return;
     auto& p=players.at(id);
     // Initial class selection is only allowed before the first simulation tick.
-    if(lastMetrics.ticks==0&&!p.vehicle&&soldier(p).alive())p.awaitingDeployment=true;
+    if(lastMetrics.ticks==0&&!p.vehicle&&soldier(p).alive()){p.awaitingDeployment=true;soldier(p).health=0;}
 }
 bool World::needsDeployment(PlayerId id) const {
     return players.contains(id)&&players.at(id).awaitingDeployment;
 }
-const char* World::deployPlayer(PlayerId id,Object type){
+bool World::canRedeploy(PlayerId id) const {
+    if(!players.contains(id)||matchFinished())return false;
+    const auto& p=players.at(id);
+    return !p.vehicle&&!p.awaitingDeployment&&soldier(p).alive()&&
+        structuresInRange(p.team,Object::MainBuilding,soldier(p).pos,spawnRadius)>0;
+}
+const char* World::deployPlayer(PlayerId id,Object type,Object vehicle){
     if(!players.contains(id))return "Unknown player";
     auto& p=players.at(id);
-    if(!p.awaitingDeployment)return "Already deployed";
+    if(matchFinished()||teamEliminated(p.team))return "Team eliminated";
+    if(!p.awaitingDeployment&&!canRedeploy(id))return "Return to a friendly Main Building on foot";
     if(p.respawnRemaining>0)return "Respawn not ready";
-    const auto cost=Players::classCost(type);
     if(!isPlayableClass(type))return "Invalid class";
+    if(vehicle!=Object::None&&(!isTank(vehicle)||!canDriveVehicles(type)))return "Selected class cannot drive this vehicle";
+    const auto cost=Players::deploymentCost(type,vehicle);
     if(!teamResources[p.team].canAfford(cost))return "Not enough resources";
-    const Vec spawn=originalMap.spawnPosition(p.spawnSlot);
-    CombatUnit replacement{type,spawn,p.team};
+    const Vec previousPosition=soldier(p).pos;
+    const Vec* nearbyHQ=p.awaitingDeployment?nullptr:&previousPosition;
+    CombatUnit replacement{type,{},p.team};
     replacement.health=unitSpec(type).health;replacement.controller=id;
-    // The existing infantry ID remains permanent, including after respawn.
     replacement.id=p.infantry;replacement.spreadSeed=p.infantry;
-    bool found=false;
-    for(int ring=0;ring<=3&&!found;++ring)for(int i=0;i<(ring?8:1);++i){
-        const auto d=AnnihilationProtocol::forward(i*45.f);
-        Vec pos{spawn.x+d.x*ring*24.f,spawn.y+d.y*ring*24.f};
-        if(!blockedUnit(replacement,pos,0)){replacement.pos=pos;found=true;break;}
+    CombatUnit tank{vehicle==Object::None?type:vehicle,{},p.team};
+    if(vehicle==Object::None){
+        if(!findSpawn(p.team,replacement,nearbyHQ))return "No operational Main Building or free spawn position";
+    }else{
+        tank.id=p.infantry; // Ignore only the infantry that is being replaced.
+        if(!findSpawn(p.team,tank,nearbyHQ))return "No safe vehicle spawn position";
+        tank.id=0;tank.health=unitSpec(vehicle).health;tank.controller=id;tank.crew.enterDriver(id);
+        replacement.pos=tank.pos;
     }
-    if(!found)return "Spawn blocked - try again";
+    // No payment or player mutation before every check succeeds.
+    EntityId mounted=vehicle==Object::None?0:addUnit(tank);
+    replacement.aboard=mounted;
     auto& old=soldier(p);
-    grid.move(old.id,old.pos,replacement.pos);
-    old=replacement;
+    grid.move(old.id,old.pos,replacement.pos);old=replacement;
     teamResources[p.team].spend(cost);
-    p.vehicle=0;p.passenger=false;p.awaitingDeployment=false;p.respawnRemaining=0;
-    p.sentry=true;p.mines=3;p.repairSelected=false;p.repairCredit=0;
+    p.vehicle=mounted;p.passenger=false;p.awaitingDeployment=false;p.respawnRemaining=0;
+    p.sentry=true;p.mines=3;p.repairSelected=false;p.repairCredit=0;p.repairTarget=0;
     for(int i=0;i<5;++i)p.ammo[i]=Weapons::Ammunition(unitSpec(Object(int(Object::PistolSoldier)+i)).projectile);
     return nullptr;
 }
@@ -44,7 +56,8 @@ void World::stepResources(float dt){
     for(PlayerId id=1;id<=Players::Roster::capacity;++id){
         if(!players.contains(id))continue;
         auto& p=players.at(id);
-        p.respawnRemaining=std::max(0.f,p.respawnRemaining-dt);
+        const float respawnBoost=energyMultiplier(p.team);
+        p.respawnRemaining=std::max(0.f,p.respawnRemaining-dt*respawnBoost);
         if(p.awaitingDeployment||!active(p).alive())continue;
         auto& u=active(p);
         for(auto& drop:pickups){
@@ -55,5 +68,32 @@ void World::stepResources(float dt){
         }
     }
     pickups.erase(std::remove_if(pickups.begin(),pickups.end(),[](const Salvage& s){return s.amount==0;}),pickups.end());
+
+    for(std::uint8_t team=0;team<teamResources.size();++team){
+        passiveIncome[team][Economy::index(Economy::ResourceType::Credits)] += structureStacks(team,Object::MainBuilding)*structureSpec(Object::MainBuilding).income*dt;
+        passiveIncome[team][Economy::index(Economy::ResourceType::Metal)] += structureStacks(team,Object::MetalProcessingPlant)*structureSpec(Object::MetalProcessingPlant).income*dt;
+        passiveIncome[team][Economy::index(Economy::ResourceType::Electronics)] += structureStacks(team,Object::ElectronicsPlant)*structureSpec(Object::ElectronicsPlant).income*dt;
+        passiveIncome[team][Economy::index(Economy::ResourceType::Fuel)] += structureStacks(team,Object::OilRefinery)*structureSpec(Object::OilRefinery).income*dt;
+        for(std::size_t i=0;i<passiveIncome[team].size();++i){
+            const int whole=int(passiveIncome[team][i]);
+            if(whole<=0) continue;
+            teamResources[team].add(Economy::ResourceType(i),whole);
+            passiveIncome[team][i]-=whole;
+        }
+    }
+
+    for(auto& u:registry.all()){
+        if(!u.present()||!u.alive()) continue;
+        Object support=Object::None;
+        if(isTank(u.type))support=Object::VehicleRepairCenter;
+        else if(isPlayableClass(u.type)||u.type==Object::HeavyRobot||u.type==Object::CombatRobot)support=Object::Hospital;
+        const float rate=support==Object::None?0.f:structureSpec(support).effect*(structureStacks(u.team,support)+std::min(structureStacks(u.team,support),structuresInRange(u.team,support,u.pos,structureSpec(support).radius)));
+        if(rate<=0.f||u.health>=unitSpec(u.type).health){u.passiveRepair=0.f;continue;}
+        u.passiveRepair += unitSpec(u.type).health*rate*dt;
+        const int heal=int(u.passiveRepair);
+        if(heal<=0) continue;
+        u.health=std::min(unitSpec(u.type).health,u.health+heal);
+        u.passiveRepair-=heal;
+    }
 }
 }

@@ -1,0 +1,184 @@
+#include "lan.hpp"
+#include "fixed_step.hpp"
+#include "team_color.hpp"
+#include "map_file.hpp"
+#include <sstream>
+#include <iomanip>
+#include <limits>
+#include <random>
+#include <numeric>
+#include <locale>
+#include <cstring>
+namespace Network {
+using namespace Battlefield;
+namespace {
+constexpr int protocol=lanProtocol;
+constexpr std::size_t chunkSize=16384,maxMapBytes=1024*1024;
+std::uint64_t hashBytes(const std::string& data){std::uint64_t h=14695981039346656037ull;for(unsigned char c:data){h^=c;h*=1099511628211ull;}return h;}
+bool safeText(const std::string& value,std::size_t limit){return !value.empty()&&value.size()<=limit&&std::all_of(value.begin(),value.end(),[](unsigned char c){return c>=32&&c<=126;});}
+bool safeName(const std::string& value){return safeText(value,32)&&value.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")==std::string::npos;}
+void putSettings(std::ostream& out,const MatchSettings& settings){for(int n:settings.stock)out<<' '<<n;out<<' '<<settings.fog;}
+bool getSettings(std::istream& in,MatchSettings& settings){for(int& n:settings.stock)if(!(in>>n)||n<0||n>10000)return false;int fog;if(!(in>>fog)||fog<0||fog>1)return false;settings.fog=fog;return true;}
+std::ostringstream writer(){std::ostringstream o;o.imbue(std::locale::classic());o<<std::setprecision(std::numeric_limits<float>::max_digits10);return o;}
+std::istringstream reader(const std::string& line){std::istringstream i(line);i.imbue(std::locale::classic());return i;}
+bool end(std::istream& i){i>>std::ws;return i.eof();}
+bool contains(const std::vector<std::uint8_t>& teams,int t){return t>=0&&t<neutralTeam&&std::find(teams.begin(),teams.end(),t)!=teams.end();}
+void putInput(std::ostream& o,const Vehicles::Input& x){o<<' '<<x.throttle<<' '<<x.turn<<' '<<x.aim<<' '<<x.fire<<' '<<x.aimChanged;}
+bool getInput(std::istream& i,Vehicles::Input& x){int fire,changed;if(!(i>>x.throttle>>x.turn>>x.aim>>fire>>changed)||!std::isfinite(x.throttle)||!std::isfinite(x.turn)||!std::isfinite(x.aim)||std::abs(x.throttle)>1||std::abs(x.turn)>1||std::abs(x.aim)>360||fire<0||fire>1||changed<0||changed>1)return false;x.fire=fire;x.aimChanged=changed;return true;}
+void putRequest(std::ostream& o,const Request& r){o<<' '<<int(r.kind)<<' '<<r.a<<' '<<r.b<<' '<<r.aim;}
+bool getRequest(std::istream& i,Request& r){int kind;if(!(i>>kind>>r.a>>r.b>>r.aim)||kind<0||kind>2||!std::isfinite(r.aim)||std::abs(r.aim)>360)return false;r.kind=Request::Kind(kind);
+    if(r.kind==Request::Action)return r.a>=0&&r.a<=int(Action::SecondaryTurret); // local-only passenger test forbidden
+    if(r.kind==Request::Build)return r.a>=0&&r.a<maxMapSize*maxMapSize;
+    return r.a>=int(Object::PistolSoldier)&&r.a<=int(Object::PhantomSoldier)&&(r.b==0||(r.b>=int(Object::LightTank)&&r.b<=int(Object::MammothTank)));
+}
+void putMap(std::ostream& o,const MapData& m){o<<' '<<m.width()<<' '<<m.height();for(int y=0;y<m.height();++y)for(int x=0;x<m.width();++x){const auto& c=m.at(x,y);o<<' '<<int(c.terrain)<<' '<<int(c.object)<<' '<<c.rotation<<' '<<c.solid<<' '<<c.offsetX<<' '<<c.offsetY<<' '<<c.sizePercent<<' '<<int(c.team)<<' '<<c.unmanned;}}
+MapData getMap(std::istream& i){int w,h;if(!(i>>w>>h)||w<minMapSize||w>maxMapSize||h<minMapSize||h>maxMapSize)throw std::runtime_error("Invalid LAN map size");MapData m(w,h);
+    for(int y=0;y<h;++y)for(int x=0;x<w;++x){int t,o,r,s,ox,oy,z,team,u;if(!(i>>t>>o>>r>>s>>ox>>oy>>z>>team>>u)||t<0||t>=int(terrainCatalog.size())||o<0||o>=int(objectCatalog.size())||r<0||r>3||s<0||s>1||ox<0||ox>=tile||oy<0||oy>=tile||z<50||z>200||team<0||team>neutralTeam||u<0||u>1)throw std::runtime_error("Invalid LAN map cell");Cell c;c.terrain=Terrain(t);c.object=Object(o);c.rotation=r;c.solid=s;c.offsetX=ox;c.offsetY=oy;c.sizePercent=z;c.team=std::uint8_t(team);c.unmanned=u;m.setCell(x,y,c);}
+    m.validateMatch();return m;}
+std::string serializeMap(const MapData& map){auto o=writer();putMap(o,map);return o.str();}
+std::string cacheName(std::uint64_t hash){std::ostringstream o;o<<"lan_"<<std::hex<<hash;return o.str();}
+bool getColors(std::istream& i,std::array<std::uint8_t,14>& colors){std::array<bool,14> used{};for(auto& c:colors){int v;if(!(i>>v)||v<0||v>=14||used[v])return false;used[v]=true;c=std::uint8_t(v);}return true;}
+void putColors(std::ostream& o,const std::array<std::uint8_t,14>& colors){for(auto c:colors)o<<' '<<int(c);}
+// A periodic diagnostic checksum of replicated gameplay state. No local UI or audio state.
+std::uint64_t stateDigest(const World& world){
+    std::uint64_t hash=14695981039346656037ull;
+    auto mix=[&](std::uint64_t v){hash^=v;hash*=1099511628211ull;};
+    auto real=[&](float v){std::uint32_t bits=0;if(v!=0.f)std::memcpy(&bits,&v,sizeof(bits));mix(bits);};
+    auto vec=[&](Vec p){real(p.x);real(p.y);};
+    auto ammo=[&](const Weapons::Ammunition& a){mix(a.loaded());mix(a.remaining());real(a.reloadProgress());};
+    mix(world.matchFinished());mix(world.winningTeam());mix(world.metrics().ticks);
+    for(int t=0;t<neutralTeam;++t){mix(world.teamEliminated(t));for(std::size_t i=0;i<Economy::resourceCount;++i)mix(world.resources(t,Economy::ResourceType(i)));}
+    for(PlayerId id=1;id<=Players::Roster::capacity;++id)if(world.hasPlayer(id)){
+        const auto& p=world.playerState(id);mix(id);mix(p.team);mix(p.infantry);mix(p.vehicle);mix(p.passenger);mix(p.awaitingDeployment);real(p.respawnRemaining);mix(p.sentry);mix(p.mines);mix(p.repairSelected);real(p.repairCredit);mix(p.repairTarget);mix(p.stats.kills);mix(p.stats.deaths);mix(p.stats.damage);mix(p.stats.vehiclesDestroyed);mix(p.stats.vehiclesCaptured);
+    }
+    for(const auto& u:world.units()){
+        mix(u.id);mix(int(u.type));mix(u.team);mix(u.health);vec(u.pos);real(u.heading);real(u.aim);real(u.cooldown);real(u.size);mix(u.controller);mix(u.aboard);mix(u.unmanned);mix(u.crew.driver());mix(u.crew.passenger());mix(int(u.crew.driverSlot()));mix(u.spreadSeed);mix(u.nextBarrel);ammo(u.ammo);ammo(u.rightBarrel);ammo(u.secondary.ammo);real(u.secondary.aim);real(u.secondary.targetAim);real(u.secondary.cooldown);mix(u.secondary.turning);real(u.passiveRepair);real(u.captureProgress);mix(u.capturingTeam);real(u.stillness);mix(u.camouflaged);
+    }
+    const auto& map=world.mapData();mix(map.width());mix(map.height());
+    for(int y=0;y<map.height();++y)for(int x=0;x<map.width();++x){const auto& c=map.at(x,y);mix(int(c.object));mix(c.team);mix(c.structureHealth);real(c.buildRemaining);real(c.captureProgress);mix(c.capturingTeam);}
+    for(const auto& shot:world.projectiles()){vec(shot.pos);real(shot.heading);real(shot.life);mix(shot.team);mix(shot.source);mix(shot.owner);mix(shot.damage);mix(int(shot.type));}
+    for(const auto& mine:world.mines()){vec(mine.pos);real(mine.armTime);mix(mine.team);mix(mine.active);mix(mine.owner);}
+    for(const auto& drop:world.salvage()){vec(drop.pos);mix(drop.amount);mix(int(drop.type));}
+    return hash;
+}
+}
+void Lan::close(){listener.close();server.close();for(auto& p:peers){p.tcp.close();p.team=0;p.id=0;p.ready=p.hello=p.installed=p.transferring=false;p.confirmed=p.sent=0;p.pingMs=-1;p.awaitingPing=false;p.pingToken=0;p.name.clear();p.silent=0;p.input={};p.requests.clear();}mode=State::Offline;available.clear();lobby.clear();local=1;tick=0;ownTeam=0;deployed=deploymentResolved=dirty=false;timer=serverSilent=accumulated=0;ownInput={};ownRequests.clear();frames.clear();status.clear();notice.clear();deploymentNotice.clear();std::iota(palette.begin(),palette.end(),0);Vehicles::assignTeamColors(palette);revision=mapHash=rulesRevision=totalBytes=0;width=height=0;mapBytes.clear();received.clear();installed=downloading=false;ownReady=false;options={};chatLines.clear();title="Team template";}
+void Lan::fail(const std::string& message){close();mode=State::Failed;status=message;}
+void Lan::prepareMap(const std::string& name){title=name;mapBytes=serializeMap(map);mapHash=hashBytes(mapBytes);totalBytes=mapBytes.size();width=map.width();height=map.height();++revision;++rulesRevision;installed=true;for(auto& p:peers){p.installed=p.transferring=p.ready=false;p.confirmed=p.sent=0;}dirty=true;}
+bool Lan::host(const MapData& m,unsigned short port){close();try{m.validateMatch();map=m;available=m.spawnTeams();ownTeam=available.front();prepareMap("Team template");}catch(const std::exception& e){fail(e.what());return false;}if(!listener.listen(port)){fail(listener.error());return false;}mode=State::HostLobby;status="Listening for LAN players";publishLobby();return true;}
+bool Lan::join(const std::string& address,unsigned short port){close();if(!server.connect(address,port)){fail(server.error());return false;}mode=State::ClientConnecting;status="Connecting to host...";auto o=writer();o<<"H "<<protocol<<' '<<std::quoted(playerName);server.send(o.str());return true;}
+bool Lan::setMap(const MapData& m,const std::string& name){if(mode!=State::HostLobby||!safeText(name,32))return false;try{m.validateMatch();}catch(const std::exception& e){status=e.what();return false;}map=m;available=m.spawnTeams();if(!contains(available,ownTeam))ownTeam=available.front();for(auto& p:peers)if(p.hello&&!contains(available,p.team))p.team=available.back();prepareMap(name);ownReady=false;status="Map changed; players must ready again";return true;}
+void Lan::setName(const std::string& name){if(safeText(name,24)){playerName=name;if(isHost())dirty=true;}}
+void Lan::chooseTeam(std::uint8_t team){if(!contains(available,team))return;if(mode==State::HostLobby){ownTeam=team;ownReady=false;dirty=true;}else if(mode==State::ClientLobby)server.send("T "+std::to_string(team));}
+bool Lan::selectColor(std::uint8_t& team,int color){if(color<0||color>=14)return false;auto match=std::find(palette.begin(),palette.end(),color);auto target=std::uint8_t(match-palette.begin());if(contains(available,target)){team=target;return true;} // Unassigned colors can claim a vacant map team.
+    for(auto t:available){bool occupied=ownTeam==t&& &team!=&ownTeam;for(auto& p:peers)if(p.hello&&p.tcp.open()&&p.team==t&& &team!=&p.team)occupied=true;if(!occupied){std::swap(palette[t],palette[target]);team=t;return true;}}return false;}
+void Lan::chooseColor(std::uint8_t color){if(mode==State::HostLobby){if(selectColor(ownTeam,color)){ownReady=false;dirty=true;}}else if(mode==State::ClientLobby)server.send("U "+std::to_string(color));}
+void Lan::setReady(bool value){if(mode==State::HostLobby){ownReady=value;dirty=true;}else if(mode==State::ClientLobby&&(!value||installed))server.send(std::string("R ")+(value?"1":"0")+" "+std::to_string(rulesRevision));}
+void Lan::swapColor(std::uint8_t team){if(mode!=State::HostLobby||!contains(available,team))return;auto it=std::find(available.begin(),available.end(),team);auto other=available[(it-available.begin()+1)%available.size()];std::swap(palette[team],palette[other]);auto swapTeam=[&](std::uint8_t& t){if(t==team)t=other;else if(t==other)t=team;};swapTeam(ownTeam);for(auto& p:peers){swapTeam(p.team);p.ready=false;}ownReady=false;++rulesRevision;dirty=true;}
+void Lan::randomColors(){if(mode!=State::HostLobby)return;auto old=palette;std::vector<std::uint8_t> colors;for(auto t:available)colors.push_back(palette[t]);std::mt19937 rng(std::random_device{}());std::shuffle(colors.begin(),colors.end(),rng);for(std::size_t i=0;i<available.size();++i)palette[available[i]]=colors[i];auto remap=[&](std::uint8_t& t){if(contains(available,t))t=std::uint8_t(std::find(palette.begin(),palette.end(),old[t])-palette.begin());};remap(ownTeam);for(auto& p:peers){remap(p.team);p.ready=false;}ownReady=false;++rulesRevision;dirty=true;}
+bool Lan::setSpawnColors(const std::array<std::uint8_t,14>& colors){
+    if(mode!=State::HostLobby)return false;
+    auto old=palette;std::array<bool,14> used{};
+    for(auto c:colors){if(c>=14||used[c])return false;used[c]=true;}
+    for(auto t:available){auto target=std::find(colors.begin(),colors.end(),old[t]);if(!contains(available,int(target-colors.begin())))return false;}
+    palette=colors;
+    auto remap=[&](std::uint8_t& t){if(contains(available,t))t=std::uint8_t(std::find(palette.begin(),palette.end(),old[t])-palette.begin());};
+    remap(ownTeam);for(auto& p:peers){remap(p.team);p.ready=false;}ownReady=false;++rulesRevision;dirty=true;return true;
+}
+void Lan::setSettings(const MatchSettings& value){if(mode!=State::HostLobby)return;for(int n:value.stock)if(n<0||n>10000)return;options=value;++rulesRevision;ownReady=false;for(auto& p:peers)p.ready=false;dirty=true;}
+void Lan::addChat(const std::string& name,const std::string& message){chatLines.push_back({name,message});if(chatLines.size()>50)chatLines.erase(chatLines.begin());}
+void Lan::sendChat(const std::string& message){if(!safeText(message,160))return;auto o=writer();if(mode==State::HostLobby){addChat(playerName,message);o<<"J "<<std::quoted(playerName)<<' '<<std::quoted(message);broadcast(o.str());}else if(mode==State::ClientLobby){o<<"J "<<std::quoted(message);server.send(o.str());}}
+void Lan::findLocalMap(){auto tryMap=[&](const MapData& candidate){if(hashBytes(serializeMap(candidate))!=mapHash)return false;map=candidate;installed=true;return true;};if(!tryMap(MapData::teamScenario())&&!mapDirectory.empty()){MapFile files(mapDirectory);std::vector<std::string> candidates{title,cacheName(mapHash)};try{for(const auto& name:files.list())if(std::find(candidates.begin(),candidates.end(),name)==candidates.end())candidates.push_back(name);}catch(const std::exception&){}for(const auto& name:candidates)if(safeName(name)){try{if(tryMap(files.load(name)))break;}catch(const std::exception&){} }}if(installed)server.send("V "+std::to_string(revision)+" "+std::to_string(mapHash));}
+void Lan::downloadMap(){if(mode!=State::ClientLobby||installed||downloading)return;received.clear();downloading=true;server.send("Q "+std::to_string(revision));status="Downloading map from host";}
+void Lan::sendChunk(Peer& p){if(!p.transferring||p.confirmed>=mapBytes.size())return;auto bytes=mapBytes.substr(p.confirmed,chunkSize);auto o=writer();o<<"M "<<revision<<' '<<p.confirmed<<' '<<std::quoted(bytes);p.sent=p.confirmed+bytes.size();p.tcp.send(o.str());}
+void Lan::broadcast(const std::string& line){for(auto& p:peers)if(p.hello&&p.tcp.open())p.tcp.send(line);}
+void Lan::publishLobby(){lobby={{1,ownTeam,ownReady,100,playerName,0}};for(auto& p:peers)if(p.hello&&p.tcp.open())lobby.push_back({p.id,p.team,p.ready,p.installed?100:p.transferring?std::min(99,int(p.confirmed*100/totalBytes)):-1,p.name,p.pingMs});for(auto& p:peers)if(p.hello&&p.tcp.open()){auto o=writer();o<<"L "<<protocol<<' '<<p.id<<' '<<available.size();for(auto t:available)o<<' '<<int(t);putColors(o,palette);o<<' '<<revision<<' '<<mapHash<<' '<<totalBytes<<' '<<width<<' '<<height<<' '<<std::quoted(title);putSettings(o,options);o<<' '<<rulesRevision<<' '<<lobby.size();for(auto s:lobby)o<<' '<<s.id<<' '<<int(s.team)<<' '<<s.ready<<' '<<s.mapPercent<<' '<<std::quoted(s.name)<<' '<<s.pingMs;p.tcp.send(o.str());}dirty=false;}
+bool Lan::canStart()const{if(mode!=State::HostLobby||!ownReady)return false;std::vector<std::uint8_t> occupied{ownTeam};unsigned count=1;for(const auto& p:peers)if(p.hello&&p.tcp.open()){if(!p.ready||!p.installed)return false;++count;occupied.push_back(p.team);}if(count<2)return false;for(auto t:available)if(!contains(occupied,t))return false;return true;}
+bool Lan::start(World& world){if(!canStart())return false;std::vector<std::uint8_t> teams{ownTeam};unsigned id=1;for(auto& p:peers)if(p.hello&&p.tcp.open()){p.id=++id;teams.push_back(p.team);}try{Vehicles::assignTeamColors(palette);World candidate=world;candidate.startLanMatch(map,teams,1);candidate.setInitialResources(options.stock);world=std::move(candidate);}catch(const std::exception& e){status=e.what();return false;}
+    for(auto& p:peers)if(p.hello&&p.tcp.open()){auto o=writer();o<<"S "<<protocol<<' '<<p.id<<' '<<teams.size();for(auto t:teams)o<<' '<<int(t);putColors(o,palette);o<<' '<<revision<<' '<<mapHash;putSettings(o,options);p.tcp.send(o.str());}
+    for(auto& p:peers)if(!p.hello)p.tcp.close();
+    listener.close();mode=State::HostMatch;local=1;tick=0;accumulated=0;status="LAN match started";return true;
+}
+void Lan::receivePeer(Peer& p,const std::string& line){auto i=reader(line);char tag;if(!(i>>tag)){p.tcp.close();return;}if(tag=='K'&&end(i))return;
+    if(tag=='P'&&p.hello){unsigned token;if((i>>token)&&end(i)){if(p.awaitingPing&&token==p.pingToken){p.pingMs=int(std::clamp<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-p.pingSent).count(),0,30000));p.awaitingPing=false;dirty=true;}return;}p.tcp.close();return;}
+    if(!p.hello){int v;std::string name;if(mode==State::HostLobby&&tag=='H'&&(i>>v>>std::quoted(name))&&v==protocol&&safeText(name,24)&&end(i)){p.hello=true;p.team=available.back();p.name=name;p.ready=false;p.installed=false;dirty=true;return;}p.tcp.close();return;}
+    if(mode==State::HostLobby){
+        if(tag=='J'){std::string message;if((i>>std::quoted(message))&&end(i)&&safeText(message,160)){addChat(p.name,message);auto o=writer();o<<"J "<<std::quoted(p.name)<<' '<<std::quoted(message);broadcast(o.str());return;}}
+        if(tag=='Q'||tag=='A'||tag=='V'||tag=='X'){std::uint64_t rev,value=0;if(!(i>>rev)||(tag!='Q'&&tag!='X'&&!(i>>value))||!end(i)){p.tcp.close();return;}if(rev!=revision)return; // Ignore acknowledgements for a replaced map.
+            if(tag=='X'){p.transferring=p.installed=p.ready=false;p.confirmed=p.sent=0;dirty=true;return;}
+            if(tag=='Q'&&!p.installed&&!p.transferring){p.confirmed=p.sent=0;p.transferring=true;p.ready=false;sendChunk(p);dirty=true;return;}
+            if(tag=='A'&&p.transferring&&value==p.sent&&value>p.confirmed){p.confirmed=std::size_t(value);sendChunk(p);dirty=true;return;}
+            if(tag=='V'&&value==mapHash){p.installed=true;p.transferring=false;p.confirmed=totalBytes;dirty=true;return;}
+            return;
+        }
+        if(tag=='R'){int value;std::uint64_t rule;if(!(i>>value>>rule)||!end(i)||(value!=0&&value!=1)){p.tcp.close();return;}if(rule==rulesRevision){p.ready=value&&p.installed;dirty=true;}return;}
+        int v;if(!(i>>v)||!end(i)){p.tcp.close();return;}if(tag=='T'&&contains(available,v)){p.team=std::uint8_t(v);p.ready=false;dirty=true;return;}if(tag=='U'){if(selectColor(p.team,v)){p.ready=false;dirty=true;}return;}p.tcp.close();return;
+    }
+    if(mode==State::HostMatch){if(tag=='J'){std::string value;if((i>>std::quoted(value))&&end(i))return;}if(tag=='R'){int value;std::uint64_t rule;if((i>>value>>rule)&&end(i))return;}if(tag=='T'||tag=='U'){int value;if((i>>value)&&end(i))return;}if(tag=='I'){Vehicles::Input input;if(getInput(i,input)&&end(i)){p.input=input;return;}}else if(tag=='C'){Request r;if(getRequest(i,r)&&end(i)&&p.requests.size()<32){p.requests.push_back(r);return;}}}p.tcp.close();
+}
+void Lan::receiveServer(World& world,const std::string& line){auto i=reader(line);char tag;if(!(i>>tag))throw std::runtime_error("Invalid host message");if(tag=='K'&&end(i))return;
+    if(tag=='E'&&mode==State::ClientConnecting)throw std::runtime_error("LAN lobby is full (12 players)");
+    if(tag=='P'){unsigned token;if((i>>token)&&end(i)){server.send("P "+std::to_string(token));return;}throw std::runtime_error("Invalid ping");}
+    if(tag=='L'&&(mode==State::ClientConnecting||mode==State::ClientLobby)){int v,n,id;if(!(i>>v>>id>>n)||v!=protocol||id<2||id>maxPlayers||n<2||n>maxPlayers)throw std::runtime_error("Incompatible LAN lobby");std::vector<std::uint8_t> teams;for(int j=0;j<n;++j){int t;if(!(i>>t)||t<0||t>=14||contains(teams,t))throw std::runtime_error("Invalid lobby team");teams.push_back(std::uint8_t(t));}
+        std::uint64_t rev,hash;std::size_t bytes;int w,h;std::string name;MatchSettings next;
+        if(!getColors(i,palette)||!(i>>rev>>hash>>bytes>>w>>h>>std::quoted(name))||rev==0||bytes==0||bytes>maxMapBytes||w<minMapSize||w>maxMapSize||h<minMapSize||h>maxMapSize||!safeText(name,32)||!getSettings(i,next)||!(i>>rulesRevision>>n)||n<2||n>maxPlayers)throw std::runtime_error("Invalid lobby metadata");
+        std::vector<Slot> slots;std::array<bool,maxPlayers+1> used{};for(int j=0;j<n;++j){int p,t,r,percent,ping;std::string player;if(!(i>>p>>t>>r>>percent>>std::quoted(player)>>ping)||p<1||p>maxPlayers||used[p]||!contains(teams,t)||r<0||r>1||percent< -1||percent>100||ping< -1||ping>30000||!safeText(player,24))throw std::runtime_error("Invalid lobby slot");used[p]=true;slots.push_back({unsigned(p),std::uint8_t(t),bool(r),percent,player,ping});}if(!end(i)||!used[id])throw std::runtime_error("Invalid lobby data");local=unsigned(id);available=std::move(teams);lobby=std::move(slots);options=next;mode=State::ClientLobby;
+        if(revision!=rev||mapHash!=hash){revision=rev;mapHash=hash;totalBytes=bytes;width=w;height=h;title=name;installed=downloading=false;received.clear();findLocalMap();status=installed?"Map installed":"Map required - click Download map";}return;
+    }
+    if(tag=='M'&&mode==State::ClientLobby){std::uint64_t rev;std::size_t offset;std::string bytes;if(!(i>>rev>>offset>>std::quoted(bytes))||!end(i))throw std::runtime_error("Invalid map chunk");if(rev!=revision)return;if(!downloading||offset!=received.size()||bytes.empty()||bytes.size()>chunkSize||offset+bytes.size()>totalBytes)throw std::runtime_error("Invalid map transfer");received+=bytes;server.send("A "+std::to_string(revision)+" "+std::to_string(received.size()));if(received.size()==totalBytes){if(hashBytes(received)!=mapHash)throw std::runtime_error("Map checksum mismatch");auto stream=reader(received);auto candidate=getMap(stream);if(!end(stream)||candidate.width()!=width||candidate.height()!=height||candidate.spawnTeams()!=available)throw std::runtime_error("Invalid downloaded map");if(!mapDirectory.empty()){try{MapFile(mapDirectory).save(cacheName(mapHash),candidate);}catch(const std::exception& e){downloading=false;received.clear();status=std::string("Cannot save map: ")+e.what();server.send("X "+std::to_string(revision));return;}}map=std::move(candidate);installed=true;downloading=false;received.clear();server.send("V "+std::to_string(revision)+" "+std::to_string(mapHash));status="Map installed";}return;}
+    if(tag=='J'&&mode==State::ClientLobby){std::string name,message;if((i>>std::quoted(name)>>std::quoted(message))&&end(i)&&safeText(name,24)&&safeText(message,160)){addChat(name,message);return;}throw std::runtime_error("Invalid chat");}
+    if(tag=='S'&&mode==State::ClientLobby){int v,id,n;if(!(i>>v>>id>>n)||v!=protocol||n<2||n>maxPlayers||id<2||id>n)throw std::runtime_error("Invalid match start");std::vector<std::uint8_t> teams;for(int j=0;j<n;++j){int t;if(!(i>>t)||!contains(available,t))throw std::runtime_error("Invalid match team");teams.push_back(std::uint8_t(t));}std::uint64_t rev,hash;if(!getColors(i,palette)||!(i>>rev>>hash)||!getSettings(i,options)||!end(i)||!installed||rev!=revision||hash!=mapHash)throw std::runtime_error("Match map not installed");Vehicles::assignTeamColors(palette);World candidate=world;candidate.startLanMatch(map,teams,unsigned(id));candidate.setInitialResources(options.stock);world=std::move(candidate);local=unsigned(id);mode=State::ClientMatch;tick=0;status="LAN match started";return;}
+    if((tag=='F'||tag=='D')&&mode==State::ClientMatch&&frames.size()<600){frames.push_back(line);return;}throw std::runtime_error("Unexpected host message");
+}
+void Lan::poll(World& world,float dt){if(mode==State::Offline||mode==State::Failed)return;timer+=dt;bool heartbeat=timer>=1.f;if(heartbeat)timer=0;
+    if(isHost()){
+        if(mode==State::HostLobby)for(unsigned j=0;j<peers.size();++j){auto& p=peers[j];if(!p.tcp.open()&&listener.accept(p.tcp)){p.id=j+2;p.hello=p.ready=p.installed=p.transferring=false;p.confirmed=p.sent=0;p.pingMs=-1;p.awaitingPing=false;p.pingToken=0;p.name.clear();p.silent=0;p.requests.clear();p.input={};}}
+        if(mode==State::HostLobby&&std::all_of(peers.begin(),peers.end(),[](const auto& p){return p.tcp.open();})){
+            Tcp extra;
+            if(listener.accept(extra)){std::vector<std::string> ignored;extra.send("E");extra.poll(ignored);extra.close();}
+        }
+        for(auto& p:peers){if(!p.tcp.open()){if(p.hello){if(mode==State::HostMatch&&!world.matchFinished()){fail("A player disconnected; LAN match ended");return;}p.hello=false;dirty=true;}continue;}std::vector<std::string> messages;p.silent+=dt;if(!p.tcp.poll(messages)||p.silent>15.f){p.tcp.close();if(mode==State::HostMatch&&!world.matchFinished()){fail("A player disconnected; LAN match ended");return;}p.hello=false;dirty=true;continue;}if(!messages.empty())p.silent=0;for(auto& m:messages){receivePeer(p,m);if(!p.tcp.open())break;}if(!p.tcp.open()&&mode==State::HostMatch&&!world.matchFinished()){fail("Invalid or disconnected LAN peer");return;}if(heartbeat&&p.hello){p.tcp.send("K");if(mode==State::HostLobby){++p.pingToken;p.awaitingPing=true;p.pingSent=std::chrono::steady_clock::now();p.tcp.send("P "+std::to_string(p.pingToken));}}}
+        if(mode==State::HostLobby&&dirty)publishLobby();
+    }else{
+        if(!server.open()&&mode==State::ClientMatch&&world.matchFinished())return;
+        std::vector<std::string> messages;serverSilent+=dt;const bool connected=server.poll(messages)&&serverSilent<=15.f;
+        if(!messages.empty())serverSilent=0;
+        try{for(auto& m:messages)receiveServer(world,m);}catch(const std::exception& e){fail(e.what());return;}
+        if(!connected){if(mode==State::ClientMatch&&!frames.empty())advance(world,0);if(mode==State::ClientMatch&&world.matchFinished()){server.close();return;}auto why=server.error();fail(why.empty()?"Host connection timed out":why);return;}
+        if(heartbeat&&server.ready())server.send("K");
+    }
+}
+void Lan::updateInput(Vehicles::Input input){if(!inMatch())return;input.aim=std::remainder(input.aim,360.f);ownInput=input;if(mode==State::ClientMatch){auto o=writer();o<<'I';putInput(o,input);server.send(o.str());}}
+void Lan::request(Request r){if(!inMatch())return;r.aim=std::remainder(r.aim,360.f);auto o=writer();o<<'C';putRequest(o,r);if(mode==State::ClientMatch)server.send(o.str());else if(ownRequests.size()<32)ownRequests.push_back(r);}
+std::string Lan::frame(){auto o=writer();unsigned n=1;for(auto& p:peers)if(p.hello&&p.tcp.open())++n;o<<"F "<<tick+1<<' '<<n;auto add=[&](unsigned id,Vehicles::Input input,std::vector<Request>& requests){o<<' '<<id;putInput(o,input);o<<' '<<requests.size();for(auto r:requests)putRequest(o,r);requests.clear();};add(1,ownInput,ownRequests);for(auto& p:peers)if(p.hello&&p.tcp.open())add(p.id,p.input,p.requests);return o.str();}
+bool Lan::apply(World& world,const std::string& line){auto i=reader(line);char tag;unsigned sequence,n;if(!(i>>tag>>sequence>>n)||tag!='F'||sequence!=tick+1||n!=world.playerCount())return false;struct Batch{PlayerId id;Vehicles::Input input;std::vector<Request> requests;};std::vector<Batch> batches;std::array<bool,maxPlayers+1> used{};
+    for(unsigned j=0;j<n;++j){Batch b{};unsigned count;if(!(i>>b.id)||b.id<1||b.id>maxPlayers||used[b.id]||!world.hasPlayer(b.id)||!getInput(i,b.input)||!(i>>count)||count>32)return false;used[b.id]=true;for(unsigned k=0;k<count;++k){Request r;if(!getRequest(i,r))return false;b.requests.push_back(r);}batches.push_back(std::move(b));}if(!end(i))return false;
+    std::vector<PlayerInput> inputs;for(auto& b:batches){for(auto r:b.requests){const char* result=nullptr;switch(r.kind){case Request::Action:result=world.command(b.id,Action(r.a),r.aim);break;case Request::Build:result=world.startConstruction(b.id,r.a);break;case Request::Deploy:result=world.deployPlayer(b.id,Object(r.a),Object(r.b));break;}if(b.id==local){
+            if(r.kind==Request::Deploy){deploymentResolved=true;deployed=!result;deploymentNotice=result?result:"Deployment complete";}
+            else notice=result?result:"Construction started";
+        }}inputs.push_back({b.id,b.input});}world.stepPlayers(inputs,Engine::FixedStep::interval);++tick;return true;
+}
+unsigned Lan::advance(World& world,float dt){
+    unsigned count=0;
+    if(mode==State::HostMatch){
+        if(world.matchFinished())return 0;
+        accumulated+=std::clamp(dt,0.f,.1f);
+        while(accumulated>=Engine::FixedStep::interval&&!world.matchFinished()){
+            auto line=frame();if(!apply(world,line)){fail("Host frame validation failed");return count;}
+            broadcast(line);
+            if(tick%60==0||world.matchFinished())broadcast("D "+std::to_string(tick)+" "+std::to_string(stateDigest(world)));
+            accumulated-=Engine::FixedStep::interval;++count;
+        }
+    }else if(mode==State::ClientMatch){
+        // Move the queue out so error handling may safely clear the session.
+        auto queued=std::move(frames);frames.clear();
+        for(const auto& line:queued){
+            if(!line.empty()&&line.front()=='D'){
+                auto i=reader(line);char tag;unsigned sequence;std::uint64_t digest;
+                if(!(i>>tag>>sequence>>digest)||!end(i)||sequence!=tick||digest!=stateDigest(world)){fail("LAN simulation desynchronized; use identical game builds and assets");return count;}
+            }else{if(!apply(world,line)){fail("LAN simulation frame mismatch");return count;}++count;}
+        }
+    }
+    return count;
+}
+}

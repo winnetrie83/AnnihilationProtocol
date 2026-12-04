@@ -6,11 +6,12 @@
 namespace Economy {
 enum class ResourceType : unsigned char { Credits, Metal, Electronics, Fuel, Count };
 inline constexpr std::size_t resourceCount=static_cast<std::size_t>(ResourceType::Count);
-inline constexpr std::array<const char*,resourceCount> names{{"Credits","Metal","Electronics","Fuel"}};
-inline constexpr std::array<const char*,resourceCount> shortNames{{"CR","ME","EL","FU"}};
+inline constexpr std::array<const char*,resourceCount> names{{"Credits","Metal","Electronics","Oil"}};
+inline constexpr std::array<const char*,resourceCount> shortNames{{"CR","ME","EL","OIL"}};
 constexpr std::size_t index(ResourceType t){return static_cast<std::size_t>(t);}
 using ResourceCost=std::array<int,resourceCount>;
 inline constexpr ResourceCost initialStock{{100,20,25,20}};
+inline constexpr ResourceCost sandboxStock{{10000,10000,10000,10000}};
 inline bool free(const ResourceCost& cost){for(int n:cost)if(n!=0)return false;return true;}
 inline std::string costLabel(const ResourceCost& cost){
     std::string result;
@@ -27,7 +28,8 @@ public:
     }
     bool spend(const ResourceCost& cost){if(!canAfford(cost))return false;for(std::size_t i=0;i<stock.size();++i)stock[i]-=cost[i];return true;}
     void add(ResourceType type,int value){if(index(type)>=resourceCount||value<=0)return;auto& n=stock[index(type)];n+=std::min(value,999999-n);}
-    void reset(){stock=initialStock;}
+    void resetTo(const ResourceCost& values){stock=values;}
+    void reset(bool sandbox=false){stock=sandbox?sandboxStock:initialStock;}
 private:
     ResourceCost stock=initialStock;
 };

@@ -26,13 +26,28 @@ World::World():map(MapData::training()),originalMap(map){resetBattlefield();}
 World::World(const Physics::MaskCatalog& masks):spriteMasks(&masks),map(MapData::training()),originalMap(map){resetBattlefield();}
 void World::loadMap(const MapData& newMap,int playerNumber){
     newMap.spawnPosition(playerNumber); // Validate before changing the current match.
-    localSpawnSlot=playerNumber;originalMap=newMap;
+    localPlayerId=1;competitive=false;localSpawnSlot=playerNumber;originalMap=newMap;
     auto old=players.contains(1)?players.at(1):Players::PlayerState{};
     old.team=newMap.spawnTeam(playerNumber);
     players.clear();players.add(old);resetBattlefield();
 }
-void World::loadMatch(const MapData& newMap,int playerNumber){newMap.validateMatch();loadMap(newMap,playerNumber);setPlayerTeam(newMap.spawnTeam(playerNumber));}
+void World::loadMatch(const MapData& newMap,int playerNumber){newMap.validateMatch();loadMap(newMap,playerNumber);competitive=true;setPlayerTeam(newMap.spawnTeam(playerNumber));}
 void World::loadTraining(){loadMap(MapData::training());}
+void World::startLanMatch(const MapData& newMap,const std::vector<std::uint8_t>& teams,PlayerId localId){
+    newMap.validateMatch();
+    if(teams.size()<2||teams.size()>Players::Roster::capacity||localId<1||localId>teams.size())throw std::runtime_error("Invalid LAN roster");
+    const auto available=newMap.spawnTeams();
+    for(auto t:teams)if(std::find(available.begin(),available.end(),t)==available.end())throw std::runtime_error("Team has no HQ");
+    // Identical initial state and entity IDs on every replica, independent of previous training/editor sessions.
+    players.clear();registry.resetMatch();originalMap=newMap;localSpawnSlot=1;localPlayerId=1;
+    Players::PlayerState host;host.team=teams.front();players.add(host);
+    competitive=true;resetBattlefield();
+    for(PlayerId id=2;id<=teams.size();++id)if(!addPlayer(id,int(id),teams[id-1]))throw std::runtime_error("LAN spawn area blocked");
+    for(PlayerId id=1;id<=teams.size();++id)beginDeployment(id);
+    localPlayerId=localId;
+}
+
+
 unsigned World::playerCount() const {
     unsigned n=0;for(PlayerId id=1;id<=Players::Roster::capacity;++id)if(players.contains(id))++n;
     return n;
@@ -43,13 +58,13 @@ bool World::addPlayer(PlayerId id,int spawnSlot,std::uint8_t team,Object infantr
     // No ID collision with the local seat test.
     for(PlayerId other=1;other<=Players::Roster::capacity;++other)
         if(players.contains(other)&&players.at(other).spawnSlot==spawnSlot)return false;
-    const Vec spawn=originalMap.spawnPosition(spawnSlot);
+    const Vec spawn{};
     const auto cost=Players::classCost(infantryClass);
     if(!teamResources[team].canAfford(cost))return false;
     CombatUnit unit{infantryClass,spawn,team};
     unit.health=unitSpec(unit.type).health;
     unit.controller=id;
-    if(blockedUnit(unit,spawn,0))return false;
+    if(!findSpawn(team,unit))return false;
     Players::PlayerState player;player.id=id;player.team=team;player.spawnSlot=spawnSlot;
     for(int i=0;i<5;++i)player.ammo[i]=Weapons::Ammunition(unitSpec(Object(int(Object::PistolSoldier)+i)).projectile);
     player.infantry=addUnit(unit);
@@ -66,8 +81,9 @@ void World::resetBattlefield(){
     map=originalMap;
     grid.reset(map.width()*tile,map.height()*tile);
     for(auto& stock:teamResources)stock.reset();
+    for(auto& income:passiveIncome) income.fill(0.f);
     pickups.clear();
-    beams.clear();orders.clear();incomeTime=0;incomeRemainder={};serviceTime=0;
+    beams.clear();
     shots.clear();
     activeImpacts.clear();
     minesPlaced.clear();
@@ -75,16 +91,19 @@ void World::resetBattlefield(){
     counters={};
     lastMetrics={};
     fired=destroyed=0;
+    matchEnded=false;winner=-1;eliminated.fill(false);
     objectHits.assign(std::size_t(map.width()*map.height()),0);
-    collisionPadding=2;
+    collisionPadding=3;
+    structureCells.clear();
     for(int y=0;y<map.height();++y)for(int x=0;x<map.width();++x){
-        auto c=map.at(x,y); if(isBuilding(c.object)){
-            c.building.health=c.buildSite&&!c.solid?0:Building::maxHealth(c.object); c.building.wreckAge=30.f; map.setCell(x,y,c);
-            auto h=c.objectHalfExtents();collisionPadding=std::max(collisionPadding,int(std::ceil(std::max(h.x,h.y)/tile))+1);
-        }
+        auto c=map.at(x,y);if(!isStructure(c.object))continue;
+        c.structureHealth=isFunctionalStructure(c.object)?structureSpec(c.object).health:0;
+        c.buildRemaining=c.captureProgress=0;c.capturingTeam=neutralTeam;c.solid=true;
+        map.setCell(x,y,c);structureCells.push_back(y*map.width()+x);
     }
-    if(!addPlayer(1,localSpawnSlot,team))throw std::runtime_error("Local spawn is blocked");
+    refreshStructureCounts();
     spawnUnits();
+    if(!addPlayer(1,localSpawnSlot,team))throw std::runtime_error("Main Building spawn area blocked");
     for(const auto& player:previous)if(player.id!=1)addPlayer(player.id,player.spawnSlot,player.team);
 }
 EntityId World::addUnit(CombatUnit unit) {
@@ -95,17 +114,19 @@ EntityId World::addUnit(CombatUnit unit) {
 }
 void World::setPlayerTeam(std::uint8_t team) {
     if(!inTank()&&infantry().alive()) {
+        if(!teamHasStructure(team,Object::MainBuilding))return;
         local().team=team%14;
         soldier(local()).team=local().team;
     }
 }
 Physics::Collider World::objectCollider(const Cell& c,int x,int y) const {
     const Vec pos{float(x*tile+c.offsetX),float(y*tile+c.offsetY)};
+    if(isTurretPlatform(c.object)){CombatUnit u{baseStructure(c.object),pos,c.team,90.f*c.rotation,90.f*c.rotation,0,c.sizePercent/100.f};return collider(u,pos,u.heading);}
     if(isCombatUnit(c.object)){
         CombatUnit unit{c.object,pos,c.team,90.f*c.rotation,90.f*c.rotation,0,c.sizePercent/100.f};
         return collider(unit);
     }
-    if(isBuilding(c.object)&&c.building.constructionRemaining>0)return Physics::rectangle(pos,c.objectHalfExtents());
+    // Lege, actieve en afgewerkte bouwplaatsen gebruiken hetzelfde alpha-masker.
     if(spriteMasks){
         const auto& mask=spriteMasks->objects.at(int(c.object));
         if(mask){auto size=c.objectSize();return Physics::spriteCollider(*mask,pos,{size.x/mask->width,size.y/mask->height},90.f*c.rotation);}
@@ -114,7 +135,7 @@ Physics::Collider World::objectCollider(const Cell& c,int x,int y) const {
 }
 Physics::Collider World::collider(const CombatUnit& unit,Vec p,float angle) const {
     if(spriteMasks){
-        const auto& mask=spriteMasks->units.at(unitIndex(unit.type)).at(unit.team);
+        const auto& mask=spriteMasks->units.at(unitIndex(unit.type)).at((isDefenseTurret(unit.type)||unit.team==neutralTeam)?0:Vehicles::colorForTeam(unit.team));
         if(mask){
             const bool infantry=(unit.type>=Object::PistolSoldier&&unit.type<=Object::HeavyRobot)||unit.type==Object::CombatRobot;
             const float scale=unitSpec(unit.type).scale*unit.size;
@@ -190,6 +211,13 @@ void World::damageUnit(CombatUnit& unit,int damage,PlayerId attacker){
     if(!unit.alive())return;
     if(attacker&&players.contains(attacker))players.at(attacker).stats.damage+=unsigned(std::min(unit.health,damage));
     unit.health=std::max(0,unit.health-damage);if(unit.health)return;
+    if(isTurret(unit.type)&&unit.turretSite>=0){
+        const int x=unit.turretSite%map.width(),y=unit.turretSite/map.width();
+        auto c=map.at(x,y);c.object=platformFor(unit.type);c.team=neutralTeam;c.solid=true;
+        c.offsetX=int(unit.pos.x)-x*tile;c.offsetY=int(unit.pos.y)-y*tile;
+        c.rotation=(int(std::lround(unit.heading/90.f))%4+4)%4;c.sizePercent=int(std::lround(unit.size*100));
+        map.setCell(x,y,c);unit.turretSite=-1;
+    }
     if(attacker&&players.contains(attacker)){
         auto& stats=players.at(attacker).stats;
         ++stats.kills;if(isTank(unit.type))++stats.vehiclesDestroyed;
@@ -318,7 +346,7 @@ void World::step(Input input,float dt,PassengerInput passenger){
     stepPlayers({{1,input}},dt,passenger);
 }
 void World::stepPlayers(const std::vector<PlayerInput>& inputs,float dt,PassengerInput testPassenger) {
-    if(!std::isfinite(dt)||dt<=0)return;
+    if(matchEnded||!std::isfinite(dt)||dt<=0)return;
     dt=std::min(dt,.05f);counters={};counters.ticks=lastMetrics.ticks+1;
     // Vereiste 49: 49. useful usage of a lambda function — input lookup for the current tick.
     auto read=[&](PlayerId id){
@@ -356,7 +384,7 @@ void World::stepPlayers(const std::vector<PlayerInput>& inputs,float dt,Passenge
         advanceTracks(u,old,oldHeading);
         grid.move(u.id,old,u.pos);
     }
-    stepCapture(dt);stepBuildings(dt);stepProduction(dt);stepUnits(dt);stepMines(dt);stepShots(dt);stepResources(dt);
+    stepUnits(dt);stepMines(dt);stepShots(dt);stepStructures(dt);stepResources(dt);checkMatchResult();
     for(auto& impact:activeImpacts)impact.age+=dt;
     activeImpacts.erase(std::remove_if(activeImpacts.begin(),activeImpacts.end(),[](const Impact& i) {
         return i.age>=.35f;
@@ -364,6 +392,7 @@ void World::stepPlayers(const std::vector<PlayerInput>& inputs,float dt,Passenge
     lastMetrics=counters;
 }
 const char* World::command(PlayerId id,Action action,float aim){
+    if(matchFinished())return "Match finished";
     if(!players.contains(id))return "Unknown local player";
     auto& player=players.at(id);
     if(player.awaitingDeployment)return "Select a class to deploy";

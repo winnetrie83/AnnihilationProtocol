@@ -1,3 +1,4 @@
+#include "ui_text.hpp"
 #include "map_editor.hpp"
 #include "menus.hpp"
 #include <algorithm>
@@ -9,24 +10,24 @@ void Editor::sizeControls() {
     float x=200, y=49;
     int width=map.width(), height=map.height();
     bool enabled=!contextOpen && !editingName;
-    DrawText(TextFormat("W %d",width),int(x),int(y+5),16,RAYWHITE);
+    UI::drawText(TextFormat("W %d",width),int(x),int(y+5),16,RAYWHITE);
     if (skin.button("-",{x+61,y,27,25},enabled && width>minMapSize)) width=std::max(minMapSize,width-8);
     if (skin.button("+",{x+91,y,27,25},enabled && width<maxMapSize)) width=std::min(maxMapSize,width+8);
     x+=130;
-    DrawText(TextFormat("H %d",height),int(x),int(y+5),16,RAYWHITE);
+    UI::drawText(TextFormat("H %d",height),int(x),int(y+5),16,RAYWHITE);
     if (skin.button("-",{x+61,y,27,25},enabled && height>minMapSize)) height=std::max(minMapSize,height-8);
     if (skin.button("+",{x+91,y,27,25},enabled && height<maxMapSize)) height=std::min(maxMapSize,height+8);
     x+=130;
     if (skin.button("Fit",{x,y,44,25},enabled)) { editorZoom=1; pan={}; }
     x+=52;
-    DrawText(TextFormat("Slots: %d/8",map.playerCapacity()),int(x),int(y+5),15,RAYWHITE);
+    UI::drawText(TextFormat("Teams: %d",int(map.spawnTeams().size())),int(x),int(y+5),15,RAYWHITE);
     x+=90;
     if (!map.hasSpawn(playtestPlayer)) {
         playtestPlayer=1;
         while (playtestPlayer<maxPlayers && !map.hasSpawn(playtestPlayer)) ++playtestPlayer;
         if (!map.hasSpawn(playtestPlayer)) playtestPlayer=1;
     }
-    if (skin.button(TextFormat("Test P%d",playtestPlayer),{x,y,85,25},enabled)) {
+    if (skin.button(TextFormat("Test T%d",map.hasSpawn(playtestPlayer)?int(map.spawnTeam(playtestPlayer))+1:1),{x,y,85,25},enabled)) {
         for (int i=0; i<maxPlayers; ++i) {
             playtestPlayer=playtestPlayer%maxPlayers+1;
             if (map.hasSpawn(playtestPlayer)) break;

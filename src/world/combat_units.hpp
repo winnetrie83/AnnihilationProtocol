@@ -84,9 +84,13 @@ struct CombatUnit {
     // Wreck lifetime is simulation time; keep entity IDs stable for player references.
     static constexpr float wreckHold=25.f, wreckFade=5.f;
     float wreckAge=0.f;
+    float passiveRepair=0.f;
+    int turretSite=-1; // map index for rebuildable defense turrets; never for sentries
+    float captureProgress=0.f;
+    std::uint8_t capturingTeam=neutralTeam;
     void ageWreck(float dt) { if(!alive()&&isTank(type))wreckAge=std::min(wreckHold+wreckFade,wreckAge+dt); }
     float wreckOpacity() const {
-        return !alive()&&isTank(type)?std::clamp((wreckHold+wreckFade-wreckAge)/wreckFade,0.f,1.f):1.f;
+        return !alive()&&isDefenseTurret(type)?0.f:!alive()&&isTank(type)?std::clamp((wreckHold+wreckFade-wreckAge)/wreckFade,0.f,1.f):1.f;
     }
     bool alive() const { return health>0; }
     bool present() const { return aboard==0; }

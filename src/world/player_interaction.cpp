@@ -15,7 +15,7 @@ const CombatUnit* World::nearbyTank(const Players::PlayerState& player,bool allo
         const auto& u=registry.at(id);
         if(!u.present()||!u.alive()||!isTank(u.type))return;
         const bool canDrive=u.unmanned&&!u.controller&&canDriveVehicles(s.type)&&
-            (u.team==player.team||canHackVehicles(s.type));
+            (u.team==player.team||u.team==neutralTeam||canHackVehicles(s.type));
         const bool canRide=allowPassenger&&u.type==Object::MammothTank&&u.controller&&u.team==player.team&&
             u.crew.driver()&&!u.crew.passenger();
         if(!canDrive&&!canRide)return;

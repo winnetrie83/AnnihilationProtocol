@@ -14,9 +14,9 @@ void drawTurret(const Battlefield::CombatUnit& unit,const GameAssets& assets,Veh
     const auto layout=turretLayout(type,slot);
     const float aim=slot==TurretSlot::Main?unit.aim:unit.secondary.aim;
     const auto center=turretPosition(unit.pos,unit.heading,unit.size,type,slot);
-    const auto barrel=slot==TurretSlot::Main?assets.unitWeapons[Battlefield::unitIndex(unit.type)][unit.team]
-                                           :assets.mammothSecondaryBarrels[unit.team];
-    drawPart(assets.tankTurretBases[unit.team],center,layout.baseScale*unit.size,aim,.5f,tint);
+    const auto barrel=slot==TurretSlot::Main?assets.unitWeapon(unit.type,unit.team)
+                                           :assets.secondaryBarrel(unit.team);
+    drawPart(assets.tankBase(unit.team),center,layout.baseScale*unit.size,aim,.5f,tint);
     const auto dir=AnnihilationProtocol::forward(aim);
     for(int i=0;i<layout.barrels;++i){
         const float recoil=slot==TurretSlot::Main?(i==0?unit.recoil:unit.rightRecoil)/.16f:unit.secondary.recoil/.08f;
@@ -28,7 +28,7 @@ void drawTurret(const Battlefield::CombatUnit& unit,const GameAssets& assets,Veh
 }
 }
 void drawTreads(const Battlefield::CombatUnit& unit,const GameAssets& assets,Color tint){
-    const auto t=assets.unitBodies[Battlefield::unitIndex(unit.type)][unit.team];
+    const auto t=assets.unitBody(unit.type,unit.team);
     const float scale=Battlefield::unitSpec(unit.type).scale*unit.size;
     // The Kenney body already includes tracks. Animate small tread bars inside
     // their straight outer strips; never change the silhouette or collider.
@@ -47,7 +47,7 @@ void drawTreads(const Battlefield::CombatUnit& unit,const GameAssets& assets,Col
 void drawTank(const Battlefield::CombatUnit& unit,const GameAssets& assets,Color tint) {
     const auto& spec=Battlefield::unitSpec(unit.type);
     RenderQueue parts;
-    parts.add(Layer::Units,0,[&]{drawPart(assets.unitBodies[Battlefield::unitIndex(unit.type)][unit.team],unit.pos,
+    parts.add(Layer::Units,0,[&]{drawPart(assets.unitBody(unit.type,unit.team),unit.pos,
              spec.scale*unit.size,unit.heading+180.f,.5f,tint);if(unit.alive())drawTreads(unit,assets,tint);});
     if(unit.type==Battlefield::Object::MammothTank)
         parts.add(Layer::Weapons,0,[&]{drawTurret(unit,assets,Vehicles::TurretSlot::Secondary,tint);});

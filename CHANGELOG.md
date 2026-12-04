@@ -1,3 +1,103 @@
+## 0.2.47 - Black & Orange UI
+- Apply the exact user-selected base palette to the shared Kenney theme and LAN lobby: background #18191C, panels #353438, integrated headers #A94E27, edges #776A60, rows #262529, text #F9F4EB, muted text #C2B9AE, standard buttons #5D5651, Ready #328C5E, Start #D87B2B, Download #398DAD, hover #FFA459 at 45% strength. Preserve sprite shading, alpha and nine-patch geometry.
+- Centralise palette constants in ui_theme.hpp; retain action button hue during hover, keep status and team colors distinct, and align shared menu/HUD outlines and text. Keep Kenney Future and existing layout.
+- UI-only change: LAN protocol 46, 12-player capacity, map format v12 and gameplay unchanged. Native graphics not verified.
+
+## 0.2.46 - Warm Command Lobby / 12 players
+- Rework the shared Kenney UI colors: warm bronze title areas, warm steel-grey panel surfaces, distinct green/blue/amber actions, stronger hover glow, pressed button depth and focus outlines. Preserve Kenney Future, icons, cursor and sounds.
+- Draw each lobby window from a complete Kenney large-header panel, with its title band integrated via an asymmetric nine-patch. Use rounded gloss textures for actual progress bars, not separators. Use alternating roster backgrounds, shorter upper panels, wider/taller chat with adaptive visible line count and mouse-wheel history, and a separate match control panel.
+- Increase LAN capacity to 12 total (host + 11 clients), using the shared map/player capacity in roster storage and packet validation. Reject excess connections. Bump LAN protocol to 46, retain map format v12 and 14 color choices.
+- Actual loopback tests: 12 connected players, reject player 13, ready/start, 12 deployments, 65 synchronized ticks; existing three-player map download/chat/settings/combat regression passed. Changed UI/network/map/application translation units passed warning-as-error C++17 syntax checks with temporary raylib declarations. Native graphical rendering and multi-PC play not verified.
+
+## 0.2.45 - Kenney UI Theme
+- Introduce a shared dark Kenney skin for the lobby, menus, editor, HUD and deployment. Use actual nine-sliced Kenney panel and button sprites, gloss progress bars, ready checkboxes and existing icons. Remove opaque rectangular overrides in the lobby.
+- Centralise all font drawing and measurement around the user-supplied Kenney Future font, with fallback if missing. Add the Kenney pointer and UI click/switch sounds; respect master volume and mute.
+- Keep existing gameplay, map format and LAN protocol 44 unchanged. Modified C++ translation units syntax-checked with temporary raylib declarations; native raylib visuals/audio not verified.
+
+## 0.2.44 - LAN Command Lobby
+- Replace the small text lobby with a full-screen dark sci-fi command interface using existing Kenney UI panels, actual map and unit sprites, and 15 provided Kenney CC0 game icons in `assets/Lobby/`.
+- Show eight slots with player names, color-only team selection, measured RTT, map status/progress and readiness. Add host-relayed lobby chat and editable display names.
+- Advertise map metadata/content hash before any data; detect matching local maps, lock missing-map preview and Ready until explicit Download Map, acknowledge bounded chunks, validate and save the complete map under a safe hash-based filename. Reuse cached maps and reset stale transfer/readiness on map changes. Share the editor custom map directory with a writable packaged-build fallback. Keep map format v12.
+- Add separate host Game Settings dialog with editable starting resources, visual fog-of-war, manual spawn-color swaps and random spawn assignments. Applying settings keeps player colors, resets readiness, and synchronizes match options. Start references the verified map; preserve existing HQ deployment, gameplay lockstep and checksums. LAN protocol 44 is incompatible with 43.
+- Three-peer real TCP headless regression test passed (download/cache/progress, map change, chat, ping, settings, team colors, gameplay synchronization, disconnect). Changed core and new UI syntax checks passed with warnings as errors; UI checked with temporary raylib declarations only. Native Windows/raylib rendering and multi-PC play still unverified.
+
+## 0.2.43 - HQ deployment and LAN match foundation
+- Expand deployment to infantry plus optional tank with atomic shared-resource debit, driver eligibility, full collider validation and conservative safe separation inside the 300 px operational HQ radius. No separate spawn platform or new assets. Living infantry can redeploy at nearby HQs; occupied vehicles must be exited first. Initial undeployed placeholders are not living units.
+- Add rebindable F5 Deployment (settings v6 migration), combined costs and class/vehicle stats. HQ inspection shows deployment access and active bonuses. Main Buildings produce 5 CR/s each with the existing five-stack cap.
+- Add nonblocking TCP host/join lobby (up to 8 players, port 27643), saved-map selection/transfer, logical team-to-color permutation, random colors, readiness and deterministic shared match initialization. Host orders validated requests and fixed 60 Hz simulation frames; clients replay them. Add periodic state checksums and disconnect handling; no automatic recovery, late join or Internet hosting. No local pause or simulated passenger controls in LAN matches.
+- Keep existing single raylib CMake target, map v12, scenery ownership cleanup, building/defense gameplay and assets. Link Winsock on Windows. Include a headless TCP smoke test; core warning-as-error build, three-player loopback and settings migration tests passed. Graphical syntax checked with temporary raylib declarations; native Windows/raylib build, actual visual layout, sprite-mask runtime and multi-PC play not verified.
+
+## 0.2.42a - Editor ownership cleanup
+- Show N/T labels and owner controls only for units, buildings, platforms and defenses. Ignore legacy owner assignments on scenery without changing map format, sprites or collision.
+- Targeted map/ownership tests; native editor rendering not tested.
+
+## 0.2.42 - Numbered teams, neutral defenses and match victory
+- Increase HQ spawn radius to 300 and HQ health to 5000.
+- Move static defenses to Bases, add three neutral-by-default turret platforms and neutral captureable defenses. Captured defenses keep ownership; sentries disappear on destruction, while turrets restore their neutral build platform. Retain class-deployed sentries, construction immunity and existing energy boosts.
+- Derive neutral art and concrete turret platforms once from installed sprites, preserving alpha; share the turret body collider. No new PNGs or changed existing assets required.
+- Separate stable logical team IDs from color presentation, add editor N/T1–T14 labels and neutral previews, map v12 and v11 owner migration. Prepare validated team-color mapping for a future lobby; no actual lobby.
+- Require HQs for participating teams in normal matches. End the match when only one team remains after HQ and combat-unit elimination; support draw and result screen. Add limited AI structure targeting.
+- Core C++17 regression tests and mock-raylib syntax checks passed; native Windows/raylib rendering unverified. No changed maps or GitHub writes.
+
+## 0.2.41 - Strategic capture, construction and HQ deployment
+- Add neutral platform variants in Retina and Default size, preserving building alpha masks; editor Bases palette defaults platforms to Neutral and permits explicit ownership. Prebuilt team structures start operational at full health.
+- Add validated capture, contested progress, atomic build costs, invulnerable non-cancellable construction, progress rendering, enemy projectile damage and neutral platform restoration on destruction. Only completed structures contribute effects.
+- Centralize provisional parameters in structure_specs.hpp; cap numerical effects at five per team per structure type. Energy boosts respawn and turret fire rate by 20% per plant, up to 100%; refinery movement bonus and all income/healing effects stack.
+- Replace old spawn markers with operational team Main Buildings, 220-pixel safe spawn search and visible team-colored spawn circles. Require two HQ teams for normal matches, one for training/playtest. Map v11 preserves object IDs and drops legacy spawn markers on import. Existing editor maps need team HQs before play.
+- Keep existing colored assets, resource stockpile, infantry/vehicle combat and Engineer unit repair. New optional live deployment menu, upgrades, LAN and victory rules remain pending.
+- Linked C++17 simulation tests, neutral PNG alpha validation and all-translation-unit warning-as-error syntax checks (temporary raylib declarations) passed; native Windows/raylib rendering remains unverified.
+
+## 0.2.40 - Structure scale, mounting and concrete platforms
+- Double the world-space size of all eight RTS Sci-fi buildings and matching platforms, preserving native PNG size and editor scale percentages. Expand collision search and spawn search to accommodate the larger footprint.
+- Mount the separate radar antenna on the white roof rectangle using the original sprite coordinates and a uniform 60% overlay scale. Apply the same transform in the world, editor and placement preview. Keep the antenna above units and outside collision masks.
+- Rebuild all eight platform textures as neutral concrete slabs with bevels, panel joints, anchoring sockets and team-color details, in all 14 team colors and both resolutions. Preserve exact original Retina alpha channels; each platform shares the corresponding building's CPU collision mask.
+- Fix missing CPU mask registration, prevent empty platforms from granting building benefits, apply the existing energy-plant fire-rate bonus to actual stationary defense turrets, and preserve removal of old building IDs when importing map v7–v9. No changes to v10 object IDs or resource balance.
+- Core linked tests and all-translation-unit warning-as-error syntax checks passed (temporary raylib declarations for graphics). Native graphical build/runtime not tested.
+
+## 0.2.39 - RTS Sci-fi structures foundation
+- Add eight new strategic RTS Sci-fi building types plus eight matching colored build-platform objects: Radar Station (04), Oil Refinery (05), Vehicle Repair Center (06), Hospital (07), Electronics Plant (08), Metal Processing Plant (09), Main Building (10) and Energy Plant (11). Keep the antenna (12) as a separate colored overlay rendered above units on the Radar Station only.
+- Generate the new RTS Sci-fi structure and platform textures in all 14 existing team-color folders and load them directly from a new `assets/RTS Sci-fi/PNG/.../colors/<team>/` path.
+- Extend the editor object palette so appended non-combat objects still appear under Props, with correct team-colored thumbnails.
+- Use team-owned Main Buildings as respawn reference points, with safe ring-based placement around the building and automatic fallback to the original spawn slot if no Main Building exists.
+- Add passive structure effects: Radar Station unlocks minimap/tactical map; Metal/Electronics/Oil buildings generate passive Metal/Electronics/Fuel income; Hospital and Vehicle Repair Center provide 1% passive regeneration and 2% in-range support regeneration; Oil Refinery gives vehicles +10% speed; Energy Plant speeds respawns up by 50% and gives defense turrets +50% fire rate.
+- Preserve map format v10 and existing spawn slots; old maps still load. Native Windows/raylib runtime not verified in this environment.
+
+## 0.2.38 - Building system reset
+- Remove all strategic building, construction site and resource node types, textures, animation handling, building collision and damage state, production, capture, services, passive building income and related UI/AI logic.
+- Keep tank and infantry combat, defense turrets, Engineer unit repair with Metal cost, resource stockpiles, deployment and salvage, fog, audio and effects.
+- Replace production.cpp with repair.cpp; remove building_menu.cpp/.hpp and their CMake entries.
+- Keep the two-team spawn template without buildings and match validation without required sites.
+- Map v10 removes the site field; legacy v7–v9 maps clear removed object IDs 48–60 without altering other object IDs, terrain or spawn data. Older map formats remain supported.
+- Settings v5 migrates existing v1–v4 bindings, drops production/construction controls and preserves the fog test key.
+- Core linked tests and all-translation-unit syntax checks passed (temporary raylib declarations for graphics); native Windows/raylib build not tested. No assets, maps or GitHub changes included.
+
+## 0.2.37a - Metal mine & smelter animation pass
+- Reworked the Metal Mine & Smelter resource node with a full building base sprite instead of the earlier partial pieces.
+- Added separate in-game animation layers for the excavator crane, ore conveyor, vent flaps, furnace window and hot chimney stacks.
+- Placed the excavator on the central pedestal so it digs from the ore pit and swings toward the conveyor path.
+- Kept the new node compatible with the independent resource-node object system from v0.2.37.
+
+## 0.2.37 - Resource node correction
+- Restore complete resource facility bases and separately registered animation overlays; use a fixed 512 × 512 canvas and larger 160–176 world-pixel footprints.
+- Add four independent node IDs, a Resource Nodes palette with complete thumbnails, and independent rotation; migrate legacy v8 rotation-coded resource nodes to map format v9.
+- Preserve resource-specific income, capture contesting and fog memory; adapt capture distance to the footprint and validate node placement.
+- Keep sandbox resources at 10,000 each, and regular match stock unchanged. Update version and documentation; retain existing other building textures.
+- Linked C++17 simulation/map tests passed; visual asset composites checked. Native graphics and Windows runtime not tested.
+
+## 0.2.36a - Building art fixes
+- Fix the refreshed strategic building textures so they render at the correct scale without huge transparent margins.
+- Remove the accidental extra command-center radar dish overlay.
+- Rebuild the construction pad and crane overlays with a more stable composition.
+- Rebuild the four strategic resource node assets with corrected scale and cleaner animation frames.
+
+## 0.2.36 - Building art refresh and strategic resource nodes
+- Replace the Command Center, Power Plant, Repair Facility and Hospital art with new consistent sci-fi building sprites.
+- Replace the construction platform art and add animated crane overlay frames during active construction.
+- Add four dedicated capturable resource node visuals and income types: Credits, Metal, Electronics and Fuel.
+- Make editor playtests and training maps start with 10 000 of every resource for faster testing; normal matches keep the regular starting stockpile.
+- Add asset loading fallback so building art can use a shared base folder without duplicating all 14 team variant folders.
+- Keep the existing strategic-building logic and map format intact; only changed and new files are included in this ZIP.
+
 ## 0.2.35 - Strategic bases and resource control
 - Replace free Engineer construction with fixed team-owned typed sites, contextual cursor and construction sidebar for infantry. Pay at start; no cancellation or refund on destruction. Construction is vulnerable, grows HP while preserving damage, activates only when finished, and can be rebuilt after destruction. Ruins hold for 25 seconds and fade for 5 seconds.
 - Add Command Center, Power Plant, Helipad, Repair Facility, Hospital and capturable Resource Nodes, new procedural modular sprites, damage states and team variants. Reuse fan animations and add helipad beacon effects; aircraft remain planned.

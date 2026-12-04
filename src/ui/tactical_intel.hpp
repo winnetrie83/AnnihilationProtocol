@@ -56,6 +56,7 @@ public:
     enum class FogMode { Normal, ExploredOnly, Disabled };
     FogMode fogMode() const { return mode; }
     bool fullReveal() const { return mode==FogMode::Disabled; }
+    void setFogEnabled(bool enabled){mode=enabled?FogMode::Normal:FogMode::Disabled;if(width&&height)refreshFog();}
     void cycleFog() {
         mode=mode==FogMode::Normal?FogMode::ExploredOnly:mode==FogMode::ExploredOnly?FogMode::Disabled:FogMode::Normal;
         if(width&&height)refreshFog();
@@ -74,7 +75,6 @@ public:
             exploration.assign(n,0);current.assign(n,0);alpha.assign(n,255);
         }
         for(auto& v:tiles)if(v==Visibility::Visible)v=Visibility::Explored;
-        for(auto& c:memory)if(isBuilding(c.object)&&c.building.health==0)c.building.wreckAge=std::min(30.f,c.building.wreckAge+elapsed);
         previousObservers.swap(observers);
         observers.clear();
         auto reveal=[&](AnnihilationProtocol::Vec p,float range){
@@ -101,21 +101,8 @@ public:
             }
         };
         for(const auto& unit:units)if(friendly(unit))reveal(unit.pos,sensorRange(unit,localControlled));
-        for(int y=0;y<height;++y)for(int x=0;x<width;++x){
-            const auto& c=map.at(x,y);if(!isBuilding(c.object)||c.team!=team||c.building.health<=0||c.building.constructionRemaining>0)continue;
-            auto size=c.objectSize();
-            const float range=c.object==Object::RadarStation&&c.building.stage(c.object)<2?600.f*map.teamEfficiency(team):std::hypot(size.x,size.y)*.5f+30.f;
-            reveal({float(x*tile+c.offsetX),float(y*tile+c.offsetY)},range);
-        }
-        // A building can be seen at its edge while its anchor cell is still hidden.
-        // Refresh only the object memory; the fine fog mask still hides unseen terrain.
-        for(int y=0;y<height;++y)for(int x=0;x<width;++x){
-            const auto& c=map.at(x,y);
-            if(!isBuilding(c.object)&&c.object!=Object::ResourceNode)continue;
-            const auto h=c.objectHalfExtents();
-            const float cx=float(x*tile+c.offsetX),cy=float(y*tile+c.offsetY);
-            if(seesFootprint({cx,cy},h))memory[y*width+x]=c;
-        }
+        // Friendly owned sites remain visible to their team, even when no player is nearby.
+        for(int y=0;y<height;++y)for(int x=0;x<width;++x){const auto& c=map.at(x,y);if(Battlefield::isStructure(c.object)&&c.team==localTeam)reveal({float(x*tile+c.offsetX),float(y*tile+c.offsetY)},160.f);}
         // Preserve only actually observed wrecks. Debug visibility never writes intel.
         for(auto& entry:wrecks)entry.second.ageWreck(elapsed);
         for(const auto& unit:units) {
@@ -147,13 +134,6 @@ public:
             if(dx*dx+dy*dy<=range*range)return true;
         }
         return false;
-    }
-    bool seesFootprint(AnnihilationProtocol::Vec pos,AnnihilationProtocol::Vec half)const{
-        for(const auto& observer:observers){
-            const float dx=std::max(0.f,std::abs(observer.pos.x-pos.x)-half.x);
-            const float dy=std::max(0.f,std::abs(observer.pos.y-pos.y)-half.y);
-            if(dx*dx+dy*dy<=observer.range*observer.range)return true;
-        }return false;
     }
     bool detects(const Battlefield::CombatUnit& unit) const {
         if(!unit.present()||!unit.alive())return false;

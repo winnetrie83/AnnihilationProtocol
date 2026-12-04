@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(AnnihilationProtocol VERSION 0.2.35 LANGUAGES C CXX)
+project(AnnihilationProtocol VERSION 0.2.47 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -24,10 +24,16 @@ add_executable(AnnihilationProtocol
     src/economy/resource_stockpile.hpp
     src/players/deployment.hpp
     src/ui/deployment_menu.hpp
+    src/world/structures.cpp
+    src/world/structure_specs.hpp
+    src/network/tcp.hpp
+    src/network/tcp.cpp
+    src/network/lan.hpp
+    src/network/lan.cpp
+    src/ui/lan_lobby.hpp
+    src/ui/lan_lobby.cpp
     src/world/deployment.cpp
-    src/world/production.cpp
-    src/ui/building_menu.hpp
-    src/ui/building_menu.cpp
+    src/world/repair.cpp
     src/players/player_state.hpp
     src/players/player_roster.hpp
     src/engine/game_events.hpp
@@ -58,6 +64,7 @@ add_executable(AnnihilationProtocol
     src/map/map_data.hpp
     src/map/map_file.cpp
     src/map/map_file.hpp
+    src/map/map_paths.hpp
     src/editor/map_editor.cpp
     src/editor/map_editor.hpp
     src/rendering/game_assets.cpp
@@ -90,6 +97,8 @@ add_executable(AnnihilationProtocol
     src/ui/scroll_region.hpp
     src/ui/tactical_map.hpp
     src/ui/tactical_map.cpp
+    src/ui/ui_theme.hpp
+    src/ui/ui_text.hpp
     src/ui/ui_skin.hpp
     src/ui/ui_skin.cpp
     src/weapons/weapon_balance.hpp
@@ -110,11 +119,11 @@ add_executable(AnnihilationProtocol
     src/world/world.hpp
 )
 target_include_directories(AnnihilationProtocol PRIVATE
-    src/application src/common src/rendering src/tanks src/ui src/weapons src/world src/map src/editor src/entities src/players src/engine src/physics src/infantry src/resources src/settings src/economy
+    src/application src/common src/rendering src/tanks src/ui src/weapons src/world src/map src/editor src/entities src/players src/engine src/physics src/infantry src/resources src/settings src/economy src/network
 )
 target_link_libraries(AnnihilationProtocol PRIVATE raylib)
 if(WIN32)
-    target_link_libraries(AnnihilationProtocol PRIVATE user32)
+    target_link_libraries(AnnihilationProtocol PRIVATE user32 ws2_32)
 endif()
 target_compile_definitions(AnnihilationProtocol PRIVATE ANNIHILATION_PROTOCOL_MAPS="${CMAKE_CURRENT_SOURCE_DIR}/maps" ANNIHILATION_PROTOCOL_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/assets")
 add_custom_command(TARGET AnnihilationProtocol POST_BUILD

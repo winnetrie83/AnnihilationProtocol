@@ -19,6 +19,12 @@ public:
         SetTextureFilter(t,TEXTURE_FILTER_BILINEAR);SetTextureWrap(t,TEXTURE_WRAP_CLAMP);
         try{loaded.emplace(key,t);}catch(...){UnloadTexture(t);throw;}return t;
     }
+    Texture2D derived(const std::string& key,Image image){
+        const auto name="derived:"+key;auto found=loaded.find(name);if(found!=loaded.end())return found->second;
+        auto t=LoadTextureFromImage(image);if(!t.id)throw std::runtime_error("Cannot create texture: "+key);
+        SetTextureFilter(t,TEXTURE_FILTER_POINT);SetTextureWrap(t,TEXTURE_WRAP_CLAMP);
+        try{loaded.emplace(name,t);}catch(...){UnloadTexture(t);throw;}return t;
+    }
     const std::string& sourcePath(Texture2D texture) const {
         for(const auto& item:loaded)if(item.second.id==texture.id)return item.first;
         throw std::runtime_error("Texture source not in cache");

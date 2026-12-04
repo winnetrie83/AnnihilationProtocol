@@ -27,7 +27,7 @@ inline constexpr TrackStyle trackStyle(Battlefield::Object type){
 // Cosmetic only. Does not alter health, collision or authoritative simulation.
 class ParticleSystem {
 public:
-    void clear(){particles.clear();groundTracks.clear();trackOrigins.clear();sampleTime=0;buildingSample=0;}
+    void clear(){particles.clear();groundTracks.clear();trackOrigins.clear();sampleTime=0;}
     void update(float dt){
         for(auto& p:particles){p.age+=dt;p.pos.x+=p.velocity.x*dt;p.pos.y+=p.velocity.y*dt;}
         particles.erase(std::remove_if(particles.begin(),particles.end(),[](const Particle& p){return p.age>=p.lifetime;}),particles.end());
@@ -74,21 +74,9 @@ public:
             }
         }
     }
-    void observeBuildings(const Battlefield::MapData& map,float dt){
-        buildingSample+=dt;if(buildingSample<.35f)return;buildingSample=0;
-        const int points[3][2][2]={{{260,103},{364,103}},{{268,120},{356,120}},{{155,130},{468,130}}};
-        for(int y=0;y<map.height();++y)for(int x=0;x<map.width();++x){
-            const auto& c=map.at(x,y);if(!Battlefield::isBuilding(c.object)||c.building.health<=0||c.building.constructionRemaining>0)continue;
-            int b=Battlefield::buildingIndex(c.object),stage=c.building.stage(c.object);
-            if(b>=3)continue;
-            AnnihilationProtocol::Transform2D t{{float(x*Battlefield::tile+c.offsetX),float(y*Battlefield::tile+c.offsetY)},90.f*c.rotation,c.objectSize().x/627.f};
-            for(const auto& p:points[b])add({t.point({p[0]-313.5f,313.5f-p[1]}),{5,-12},0,1.2f,stage?14.f:7.f,ParticleKind::Smoke,0,stage?0u:1u});
-        }
-    }
     const std::vector<Particle>& all() const{return particles;}
     const std::vector<Particle>& tracks() const{return groundTracks;}
 private:
-    float buildingSample=0;
     struct TrackOrigin {AnnihilationProtocol::Vec pos;float heading=0,carry=0;};
     void stampTracks(const Battlefield::CombatUnit& u){
         auto inserted=trackOrigins.emplace(u.id,TrackOrigin{u.pos,u.heading,0});

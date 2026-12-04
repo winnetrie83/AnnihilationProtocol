@@ -42,12 +42,12 @@ void drawTacticalMap(const Battlefield::World& world,const TacticalIntel& intel,
     // Draw obstacles after all terrain, so wide objects cannot be overwritten by the next tile.
     for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x){
         const auto& c=intel.fullReveal()?map.at(x,y):intel.remembered(x,y);
-        if(intel.at(x,y)==TacticalIntel::Visibility::Unknown&&!isBuilding(c.object)&&c.object!=Object::ResourceNode)continue;
+        if(intel.at(x,y)==TacticalIntel::Visibility::Unknown)continue;
         // Never leak live obstacle changes outside sensor range.
-        if(c.object!=Object::None&&!isCombatUnit(c.object)&&(c.blocks()||isBuilding(c.object)||c.object==Object::ResourceNode)){
+        if(c.object!=Object::None&&!isCombatUnit(c.object)&&c.blocks()){
             const auto center=p.point({float(x*tile+c.offsetX),float(y*tile+c.offsetY)});
             const auto half=c.objectHalfExtents();
-            DrawRectangleRec({center.x-half.x*p.scale,center.y-half.y*p.scale,2*half.x*p.scale,2*half.y*p.scale},isBuilding(c.object)?(c.building.health==0?DARKGRAY:c.team==world.team()?friendly:hostile):c.object==Object::ResourceNode?(c.building.nodeOwner<0?GOLD:c.building.nodeOwner==world.team()?friendly:hostile):Color{42,59,39,255});
+            DrawRectangleRec({center.x-half.x*p.scale,center.y-half.y*p.scale,2*half.x*p.scale,2*half.y*p.scale},Color{42,59,39,255});
         }
     }
     // Wreck markers are part of remembered terrain, not live unit intelligence.
@@ -75,7 +75,7 @@ void drawTacticalMap(const Battlefield::World& world,const TacticalIntel& intel,
             DrawRectangleLinesEx({pos.x-radius-1,pos.y-radius-1,2*radius+2,2*radius+2},1.5f,parked);
             continue;
         }
-        const Color color=u.team==world.team()?friendly:hostile;
+        const Color color=u.team==neutralTeam?GRAY:u.team==world.team()?friendly:hostile;
         if(isTank(u.type)||TacticalIntel::isStructure(u.type))
             DrawRectangleRec({pos.x-radius,pos.y-radius,2*radius,2*radius},color);
         else DrawCircleV(pos,radius,color);
@@ -93,7 +93,7 @@ void drawTacticalMap(const Battlefield::World& world,const TacticalIntel& intel,
                      {pos.x-f.x*s*.6f+side.x*s*.65f,pos.y-f.y*s*.6f+side.y*s*.65f},WHITE);
     }
     EndScissorMode();
-    DrawRectangleLinesEx(inner,1,{100,119,119,255});
+    DrawRectangleLinesEx(inner,1,Theme::edge);
 }
 bool drawTacticalScreen(const Battlefield::World& world,const TacticalIntel& intel,const Skin& skin,
                         int width,int height,Camera2D camera,Rectangle field,TacticalView& view,const char* mapKey,const Rendering::FogOverlay* fog){

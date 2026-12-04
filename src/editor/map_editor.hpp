@@ -15,15 +15,15 @@ public:
     Action draw(const Rendering::GameAssets& assets, Battlefield::World& world);
 private:
     const UI::Skin& skin;
-    enum class Mode { Select, Terrain, Object, Spawn, Move };
+    enum class Mode { Select, Terrain, Object, Move };
     Mode mode = Mode::Select;
     bool snap = true;
     bool painting = false;
     int brushSize=1;
     std::uint8_t activeTeam=0;
-    bool showObjects=true,showUnits=true,showSpawns=true;
+    bool showObjects=true,showUnits=true,showSpawns=false;
     bool layerVisible(const Battlefield::Cell& cell) const {
-        return cell.spawn?showSpawns:Battlefield::isCombatUnit(cell.object)?showUnits:showObjects;
+        return Battlefield::isMobileUnit(cell.object)?showUnits:showObjects;
     }
     bool browserOpen = false;
     int browserPage = 0;
@@ -37,10 +37,9 @@ private:
     void loadChosen(const std::string& chosen);
     void beginMove();
     Battlefield::Cell placement(int x, int y, Vector2 mouse, Rectangle area, float scale) const;
-    bool footprintClear(int x,int y,const Battlefield::Cell& candidate) const;
     bool canPlace(int x, int y) const;
     void pick(float wx, float wy);
-    int paletteTab = 1; // 0 terrain, 1 objects, 2 combat units
+    int paletteTab = 1; // 0 terrain, 1 props, 2 units, 3 bases
     int page = 0, terrainId = 0;
     Battlefield::Cell brush;
     std::optional<Battlefield::Cell> clipboard;
