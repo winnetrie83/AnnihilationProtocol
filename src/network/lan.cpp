@@ -58,7 +58,10 @@ std::uint64_t stateDigest(const World& world){
     }
     const auto& map=world.mapData();mix(map.width());mix(map.height());
     for(int y=0;y<map.objectRows();++y)for(int x=0;x<map.width();++x){const auto& c=map.at(x,y);mix(int(c.object));mix(c.linkGroup);mix(c.team);mix(c.structureHealth);real(c.buildRemaining);real(c.captureProgress);mix(c.capturingTeam);}
-    for(const auto& shot:world.projectiles()){vec(shot.pos);real(shot.heading);real(shot.life);mix(shot.team);mix(shot.source);mix(shot.owner);mix(shot.damage);mix(int(shot.type));vec(shot.beamStart);}
+    for(const auto& shot:world.projectiles()){vec(shot.pos);real(shot.heading);real(shot.life);mix(shot.team);mix(shot.source);mix(shot.owner);mix(shot.damage);mix(int(shot.type));vec(shot.beamStart);real(shot.speed);real(shot.beamRange);real(shot.beamWidth);real(shot.beamAge);real(shot.beamDuration);
+        for(const auto& ray:shot.rays){real(ray.length);mix(ray.stopped);}
+        mix(shot.hitUnits.size());for(auto id:shot.hitUnits)mix(id);
+        mix(shot.hitObjects.size());for(auto id:shot.hitObjects)mix(id);}
     for(const auto& mine:world.mines()){vec(mine.pos);real(mine.armTime);mix(mine.team);mix(mine.active);mix(mine.owner);}
     for(const auto& drop:world.salvage()){vec(drop.pos);mix(drop.amount);mix(int(drop.type));}
     return hash;

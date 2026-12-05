@@ -180,7 +180,7 @@ private:
     bool unitBlocked(const Physics::Collider& shape,EntityId ignore=0,EntityId ignore2=0) const;
     bool unitPathClear(const CombatUnit& unit,Vec from,Vec to,float angle,EntityId ignore=0) const;
     bool advanceShot(Shot& shot,Vec from,Vec to,std::vector<EntityId>* hitUnits=nullptr,std::vector<int>* hitObjects=nullptr);
-    void fireAreaBeam(Shot shot,Vec origin,float range);
+    void fireAreaBeam(Shot shot,Vec origin,float range,float width);
     void launchShot(Shot shot,Vec origin);
     void stepShots(float dt); void stepMines(float dt); void stepUnits(float dt);
     void stepInfantry(Players::PlayerState& player,Input input,float dt);

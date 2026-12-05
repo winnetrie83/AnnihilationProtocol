@@ -5,8 +5,27 @@
 namespace Weapons {
 // Provisional gameplay tuning; no directional armor zones.
 inline constexpr bool areaBeam(ProjectileType t){return t==ProjectileType::Flame||t==ProjectileType::Microwave;}
-inline constexpr float flameHalfAngle=22.f, microwaveHalfWidth=36.f, beamLifetime=.15f;
-inline constexpr int beamRays=9;
+inline constexpr float flameHalfAngle=22.f;
+inline constexpr float flameSpeed=310.f, microwaveSpeed=720.f, microwaveRange=520.f;
+inline constexpr float flameDuration=.14f, microwaveDuration=.18f;
+inline float beamStrength(ProjectileType t,float distance,float range){
+    if(t!=ProjectileType::Microwave||range<=0)return 1.f;
+    return std::clamp(1.f-distance/range,0.f,1.f);
+}
+inline float laneFraction(int i){return (2.f*i+1.f)/beamRays-1.f;}
+inline float laneHeading(const Shot& s,int i){
+    return s.heading+(s.type==ProjectileType::Flame?laneFraction(i)*flameHalfAngle:0.f);
+}
+inline AnnihilationProtocol::Vec laneStart(const Shot& s,int i){
+    const auto side=AnnihilationProtocol::forward(s.heading+90.f);
+    const float offset=s.type==ProjectileType::Microwave?laneFraction(i)*s.beamWidth*.5f:0.f;
+    return {s.beamStart.x+side.x*offset,s.beamStart.y+side.y*offset};
+}
+inline AnnihilationProtocol::Vec lanePoint(const Shot& s,int i,float distance){
+    auto p=laneStart(s,i);const auto d=AnnihilationProtocol::forward(laneHeading(s,i));
+    return {p.x+d.x*distance,p.y+d.y*distance};
+}
+inline float beamTail(const Shot& s){return std::max(0.f,(s.beamAge-s.beamDuration)*s.speed);}
 inline constexpr bool explosive(ProjectileType t){return t==ProjectileType::CannonShell||t==ProjectileType::TurretRocket||t==ProjectileType::BazookaRocket;}
 inline constexpr float splashRadius(ProjectileType t){return t==ProjectileType::CannonShell?28.f:t==ProjectileType::TurretRocket?38.f:t==ProjectileType::BazookaRocket?24.f:0.f;}
 inline constexpr float spreadDegrees(ProjectileType t,bool moving){

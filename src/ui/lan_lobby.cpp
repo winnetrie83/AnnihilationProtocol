@@ -154,7 +154,7 @@ bool LanLobby::draw(Network::Lan& lan,Battlefield::World& world,const Skin& skin
     if(button(skin,{actions.x+14+aw,ay,aw,49},hosting?"START MATCH":"HOST STARTS",Play,Theme::start,free&&hosting&&lan.canStart()))lan.start(world);
     if(button(skin,{actions.x+20+aw*2,ay,aw,49},"BACK",Left,muted,free)||(free&&IsKeyPressed(KEY_ESCAPE))){lan.close();return true;}
     text(feedback.empty()?(hosting?"All teams need players; everyone must be ready":lan.message()):feedback,{actions.x+9,ay+55,actions.width-18,32},14,muted,true);
-    skin.field({0,h-24,w,24});text(std::string(hosting?(lan.singleplayer()?"SINGLEPLAYER  |  LOCAL MATCH":"HOST  |  TCP 27643  |  ipconfig for local IP"):"CONNECTED  |  "+address+":27643"),{m,h-24,w*.60f,24},13,muted);text(TextFormat("LAN PROTOCOL %d  /  v0.2.55",Network::lanProtocol),{w*.66f,h-24,w*.34f-m,24},13,cyan,true);
+    skin.field({0,h-24,w,24});text(std::string(hosting?(lan.singleplayer()?"SINGLEPLAYER  |  LOCAL MATCH":"HOST  |  TCP 27643  |  ipconfig for local IP"):"CONNECTED  |  "+address+":27643"),{m,h-24,w*.60f,24},13,muted);text(TextFormat("LAN PROTOCOL %d  /  v0.2.57",Network::lanProtocol),{w*.66f,h-24,w*.34f-m,24},13,cyan,true);
     if(!free){if(settingsOpen)drawSettings(lan,skin,sw,sh);else if(colorsOpen)drawColors(lan,skin,sw,sh);}
     return false;
 }

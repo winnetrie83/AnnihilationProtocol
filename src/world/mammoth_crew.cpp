@@ -60,7 +60,7 @@ bool World::fireTankWeapon(CombatUnit& u,TurretSlot slot,float interval,float sp
     const auto projectile=slot==TurretSlot::Secondary?Weapons::ProjectileType::Mag:unitSpec(u.type).projectile;
     const auto shooter=slot==TurretSlot::Secondary&&u.crew.passenger()?u.crew.passenger():u.controller;
     Shot shot{muzzle,aim+Weapons::nextSpread(u.spreadSeed,Weapons::spreadDegrees(projectile,u.moving)),range/speed,speed,u.team,damage,u.controller!=0,projectile,u.id,shooter};
-    if(Weapons::areaBeam(projectile))fireAreaBeam(shot,origin,range);else launchShot(shot,origin);
+    if(Weapons::areaBeam(projectile))fireAreaBeam(shot,origin,range,layout.barrelWidth*layout.barrelScale*u.size);else launchShot(shot,origin);
     if(u.controller)++fired;
     emit(Engine::EventType::WeaponFired,muzzle,u.id,shooter,projectile,aim);
     if(ammo.reloading())emit(Engine::EventType::WeaponReloaded,origin,u.id,shooter,projectile);

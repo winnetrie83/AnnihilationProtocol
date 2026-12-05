@@ -344,13 +344,16 @@ bool World::advanceShot(Shot& shot,Vec from,Vec to,std::vector<EntityId>* hitUni
         if(target&&hitUnits){if(std::find(hitUnits->begin(),hitUnits->end(),target)!=hitUnits->end())return false;hitUnits->push_back(target);}
         if(object>=0&&hitObjects){if(std::find(hitObjects->begin(),hitObjects->end(),object)!=hitObjects->end())return false;hitObjects->push_back(object);}
         if(!Weapons::areaBeam(shot.type))emit(Engine::EventType::ProjectileImpact,shot.pos,target,0,shot.type);
+        const float strength=Weapons::beamStrength(shot.type,distance(shot.beamStart,shot.pos),shot.beamRange);
         if(object>=0){const auto& cell=at(object%map.width(),object/map.width());int amount=shot.damage;
             if(isFunctionalStructure(cell.object)&&!Weapons::explosive(shot.type))amount=std::max(1,amount/3);
-            damageObject(object,amount,shot.team);
+            amount=int(std::lround(amount*strength));
+            if(amount>0)damageObject(object,amount,shot.team);
         }
         else if(target) {
             auto& u=registry.at(target);
-            damageUnit(u,damageAgainst(shot.type,u.type,shot.damage),shot.owner);
+            const int amount=int(std::lround(damageAgainst(shot.type,u.type,shot.damage)*strength));
+            if(amount>0)damageUnit(u,amount,shot.owner);
         }
         const float splash=Weapons::splashRadius(shot.type);
         if(splash>0){
@@ -385,34 +388,52 @@ void World::launchShot(Shot shot,Vec origin){
     // or letting a protruding muzzle shoot through it.
     if(advanceShot(shot,origin,shot.pos))shots.push_back(shot);
 }
-void World::fireAreaBeam(Shot shot,Vec origin,float range){
-    // Nine collision-tested rays form a cone or broad parallel beam. Damage is applied
-    // immediately and at most once per target per pulse; the saved rays are visuals only.
-    std::vector<EntityId> hitUnits;std::vector<int> hitObjects;
-    const auto side=AnnihilationProtocol::forward(shot.heading+90.f);
+void World::fireAreaBeam(Shot shot,Vec origin,float range,float width){
+    // The front moves in fixed simulation ticks; the tail follows after one
+    // pulse interval. Shared hit lists prevent damage from overlapping lanes.
+    shot.beamStart=shot.pos;shot.beamRange=range;shot.beamWidth=width;
+    shot.beamDuration=shot.type==Weapons::ProjectileType::Microwave?Weapons::microwaveDuration:Weapons::flameDuration;
+    shot.life=range/shot.speed+shot.beamDuration;
     for(int i=0;i<Weapons::beamRays;++i){
-        const float fraction=2.f*i/(Weapons::beamRays-1)-1.f;
-        Shot ray=shot;
-        if(ray.type==Weapons::ProjectileType::Flame)ray.heading+=fraction*Weapons::flameHalfAngle;
-        else {ray.pos.x+=side.x*fraction*Weapons::microwaveHalfWidth;ray.pos.y+=side.y*fraction*Weapons::microwaveHalfWidth;}
-        const Vec start=ray.pos;
-        if(!advanceShot(ray,origin,start,&hitUnits,&hitObjects))continue;
-        const auto d=AnnihilationProtocol::forward(ray.heading);
-        // Clip the line along its original direction at the map edge, not separately per axis.
-        float length=range;
-        if(d.x>0)length=std::min(length,(map.width()*tile-start.x)/d.x);
-        if(d.x<0)length=std::min(length,-start.x/d.x);
-        if(d.y>0)length=std::min(length,(map.height()*tile-start.y)/d.y);
-        if(d.y<0)length=std::min(length,-start.y/d.y);
-        advanceShot(ray,start,{start.x+d.x*length,start.y+d.y*length},&hitUnits,&hitObjects);
-        ray.beamStart=start;ray.life=Weapons::beamLifetime;ray.speed=0;
-        shots.push_back(ray);
+        Shot ray=shot;ray.beamStart=Weapons::laneStart(shot,i);
+        if(!advanceShot(ray,origin,ray.beamStart,&shot.hitUnits,&shot.hitObjects))shot.rays[i].stopped=true;
     }
+    shots.push_back(std::move(shot));
 }
 void World::stepShots(float dt){
     for(auto& shot:shots){
         float elapsed=std::min(dt,shot.life);if(elapsed<=0)continue;
-        if(Weapons::areaBeam(shot.type)){shot.life-=elapsed;continue;}
+        if(Weapons::areaBeam(shot.type)){
+            shot.beamAge+=elapsed;
+            const float front=std::min(shot.beamRange,shot.beamAge*shot.speed);
+            float longest=0;
+            for(int i=0;i<Weapons::beamRays;++i){
+                auto& lane=shot.rays[i];
+                if(!lane.stopped&&front>lane.length){
+                    const Vec start=Weapons::laneStart(shot,i);
+                    const Vec from=Weapons::lanePoint(shot,i,lane.length);
+                    // Clip at the world boundary, so visuals stay within the map.
+                    const auto d=AnnihilationProtocol::forward(Weapons::laneHeading(shot,i));
+                    float end=front;
+                    if(d.x>0)end=std::min(end,(map.width()*tile-start.x)/d.x);
+                    if(d.x<0)end=std::min(end,-start.x/d.x);
+                    if(d.y>0)end=std::min(end,(map.height()*tile-start.y)/d.y);
+                    if(d.y<0)end=std::min(end,-start.y/d.y);
+                    end=std::max(lane.length,end);
+                    Shot ray;ray.type=shot.type;ray.team=shot.team;ray.damage=shot.damage;
+                    ray.source=shot.source;ray.owner=shot.owner;ray.playerShot=shot.playerShot;
+                    ray.beamStart=start;ray.beamRange=shot.beamRange;
+                    const bool clear=advanceShot(ray,from,Weapons::lanePoint(shot,i,end),&shot.hitUnits,&shot.hitObjects);
+                    lane.length=std::min(end,distance(start,ray.pos));
+                    lane.stopped=!clear||end<front||end>=shot.beamRange;
+                }
+                longest=std::max(longest,lane.length);
+            }
+            shot.pos=Weapons::lanePoint(shot,Weapons::beamRays/2,longest);
+            shot.life-=elapsed;
+            if(Weapons::beamTail(shot)>=longest&&shot.beamAge>=shot.beamDuration)shot.life=0;
+            continue;
+        }
         auto dir=AnnihilationProtocol::forward(shot.heading);
         Vec from=shot.pos,to{from.x+dir.x*shot.speed*elapsed,from.y+dir.y*shot.speed*elapsed};
         if(advanceShot(shot,from,to))shot.life-=elapsed;

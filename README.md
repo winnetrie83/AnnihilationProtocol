@@ -1,6 +1,14 @@
-# Annihilation Protocol v0.2.55 — Custom Object Editing
+# Annihilation Protocol v0.2.57 — Fire Asset Fix
 
 ## Current release
+
+Install over v0.2.56, retaining the existing assets, maps, custom objects and settings. Map format remains 16; LAN protocol is 56 because the weapon simulation changed.
+
+The specialist weapons now emit travelling pulses rather than instant full-length traces. The microwave stream has a width derived from `specialBarrel5_outline` and its actual turret scale (32 × 52/76 × 1.08 = approximately 23.65 world pixels at 100% tank size). It starts immediately, travels at 720 world pixels/s, and has a range of 520 pixels (approximately 0.72 s to full reach). Successive pulses overlap in time while firing; the tail continues travelling after release. Linear distance falloff controls both the visual intensity and the effective damage, after armor modifiers, rounded to integer HP. The base damage at the muzzle remains 8 HP against infantry and 18 against armor. The flamethrower uses moving, expanding, tinted `fire_01` / `fire_02` textures and existing smoke frames; its stream travels at 310 pixels/s with the existing 180-pixel range and 0.12 s pulse interval. The existing microwave 0.16 s pulse interval, ammunition, costs and HP remain unchanged. Both still respect solid cover, BarrierBlocks and the one-hit-per-target-per-pulse rule. There is no lingering burn damage or EMP effect. The two original fire PNGs are included in the update. If either is missing or fails to load, the renderer uses the existing muzzle/fire texture as a fallback.
+
+Headless C++ tests verify delayed contact, barrel-width geometry, decreasing damage with distance, range, barrier blocking, continuous stream coverage, pulse cleanup and TCP synchronization. The projectile renderer was syntax-checked with temporary raylib declarations; the actual visual effect has not been tested in a native raylib window.
+
+### Custom Object Editing (v0.2.55)
 
 Install over v0.2.54 and preserve assets, maps, custom object files, settings and .git. Map format 16 and LAN protocol 55 retain a separate editor-only prefab ID for each placed custom object, its terrain tiles and BarrierBlocks. These IDs are independent of gameplay destruction links. Existing maps and custom object definitions can still be loaded; old placed compositions were flattened without an ID, so re-stamp them from the Custom library or select their loose object parts and use **Group selected objects**. The latter does not automatically recover old terrain or BarrierBlocks.
 

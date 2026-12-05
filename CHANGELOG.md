@@ -1,3 +1,13 @@
+## 0.2.57 - Fire Asset Fix
+- Include the original CC0 fire_01 and fire_02 transparent PNGs from the supplied Particle Pack. These files were not included with v0.2.56.
+- Make these cosmetic textures optional at startup, falling back to the existing heavy muzzle texture or the first fire texture if needed. No gameplay changes; map format 16 and LAN protocol 56 unchanged.
+
+## 0.2.56 - Specialist Weapon Effects
+- Replace instant full-length specialist weapon traces with travelling, collision-tested pulse fronts and following tails. Preserve shared per-pulse hit history and include new state in LAN synchronization checks.
+- Microwave: use the actual turret barrel width (approximately 23.65 world pixels at normal scale, not 72), 720 px/s propagation, 520 px maximum reach, continuous held-fire stream, linear fade and distance-based damage after armor modifiers. No firing wind-up; full reach takes approximately 0.72 s. Existing ammo, cost and fire interval unchanged.
+- Flamethrower: moving and expanding hot-core flame sprites, two existing Kenney fire textures and smoke; travel speed 310 px/s, range 180 px, unchanged base damage and ammo. No added persistent burn effect.
+- Headless tests cover delayed contact, beam width, falloff, obstacles, range, continuous held-fire coverage, cleanup and TCP synchronization. Renderer syntax checked using temporary declarations; native visual/audio effects not verified. Map format 16 unchanged, LAN protocol 56. No new assets.
+
 ## 0.2.55 - Custom Object Editing
 - Retain separate instance IDs for prefab objects, terrain and barriers in map format 16 and LAN protocol 55, independent of linked destruction. Older maps and prefab source files remain loadable.
 - Click and drag a placed custom object as one group, including terrain and BarrierBlocks; reject invalid moves atomically. Free movement for non-terrain groups, 64 px alignment for groups containing terrain. Preserve unrelated objects. Former terrain resets to grass.

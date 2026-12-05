@@ -159,7 +159,13 @@ GameAssets::GameAssets() {
             crosshairs[i]=loadAsset(std::string("Crosshair Pack/PNG/Light/crosshair-")+crosshairNames[i]+".png");
         auto particle=[&](const char* name){return loadAsset(std::string("Particle Pack/PNG (Transparent)/")+name+".png");};
         muzzleSmall=particle("muzzle_01");muzzleHeavy=particle("muzzle_03");spark=particle("spark_03");
-        flame=particle("fire_01");dust=particle("dirt_01");casing=particle("trace_01");burst=particle("star_04");
+        // Decorative fire textures are optional upgrades, not startup requirements.
+        auto optionalParticle=[&](const char* name,Texture2D fallback){
+            try{return particle(name);}catch(const std::runtime_error&){return fallback;}
+        };
+        flame=optionalParticle("fire_01",muzzleHeavy);
+        flameAlt=optionalParticle("fire_02",flame);
+        dust=particle("dirt_01");casing=particle("trace_01");burst=particle("star_04");
         for(std::size_t i=0;i<smokeFrames.size();++i){
             const int frame=int(i)*5;
             smokeFrames[i]=loadAsset(std::string("Smoke Particles/PNG/Black smoke/blackSmoke")+(frame<10?"0":"")+std::to_string(frame)+".png");

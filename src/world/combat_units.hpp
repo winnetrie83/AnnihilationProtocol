@@ -1,6 +1,7 @@
 #pragma once
 #include "map_data.hpp"
 #include "projectile.hpp"
+#include "weapon_balance.hpp"
 #include "ammunition.hpp"
 #include "turret_layout.hpp"
 #include <array>
@@ -34,8 +35,8 @@ inline constexpr std::array<UnitSpec,17> unitSpecs{{
     {"towerDefense_tile181","towerDefense_tile205", 0,510,1.6f,380,26,30, 420,125,1, .5f,.5f,60.f/128.f, Weapons::ProjectileType::TurretRocket},
     {"barricadeMetal","specialBarrel3_outline", 0,230,.22f,580,12,19, 120,10,1, .50f,.34f,Vehicles::specialBarrelMount, Weapons::ProjectileType::Gatling, .50f},
     {"robot1_gun","", 90,270,.35f,560,12,16, 145,18,1, .6f,0,0, Weapons::ProjectileType::Rifle},
-    {"tankBody_darkLarge_outline","specialBarrel7_outline", 200,180,.12f,10000,23,33, 460,14,1, 52.f/76.f,.50f,.80f, Weapons::ProjectileType::Flame,.5f,{200,150,.12f,180.f,"Flamethrower tank"}},
-    {"heavy_{color}_outline","specialBarrel5_outline", 135,340,.16f,10000,32,36, 700,12,1, 52.f/76.f,.56f,.80f, Weapons::ProjectileType::Microwave,.5f,{135,95,.16f,340.f,"Microwave tank"}},
+    {"tankBody_darkLarge_outline","specialBarrel7_outline", 200,180,.12f,Weapons::flameSpeed,23,33, 460,14,1, 52.f/76.f,.50f,.80f, Weapons::ProjectileType::Flame,.5f,{200,150,.12f,180.f,"Flamethrower tank"}},
+    {"heavy_{color}_outline","specialBarrel5_outline", 135,Weapons::microwaveRange,.16f,Weapons::microwaveSpeed,32,36, 700,12,1, 52.f/76.f,.56f,.80f, Weapons::ProjectileType::Microwave,.5f,{135,95,.16f,Weapons::microwaveRange,"Microwave tank"}},
 }};
 inline const UnitSpec& unitSpec(Object type) { return unitSpecs.at(unitIndex(type)); }
 inline constexpr Vehicles::TankType tankTypeFor(Object object) {
