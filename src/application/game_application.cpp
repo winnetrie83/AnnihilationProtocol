@@ -140,7 +140,7 @@ int GameApplication::run() {
                 if (!online && settings.pressed(KeyAction::Passenger)) { notice=commandLocal(Battlefield::Action::Passenger); noticeTime=2.5f; }
                 bool structureClick=false;
                 if(const auto* c=world.structureCell(selectedStructure);c){
-                    const Vec p{float(selectedStructure%world.mapData().width()*Battlefield::tile+c->offsetX),float(selectedStructure/world.mapData().width()*Battlefield::tile+c->offsetY)};
+                    const Vec p{float(selectedStructure%world.mapData().width()*Battlefield::tile+c->offsetX),float(world.mapData().physicalY(selectedStructure/world.mapData().width())*Battlefield::tile+c->offsetY)};
                     if(!intel.sees(p)&&c->team!=world.team())selectedStructure=-1;
                 }
                 const bool overPanel=selectedStructure>=0&&CheckCollisionPointRec(mouse,structurePanel);
@@ -331,7 +331,7 @@ int GameApplication::run() {
 // Een fout bij het laden van assets wordt gelogd; daarna sluiten audio en venster.
 int GameApplication::execute() {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE|FLAG_VSYNC_HINT);
-    InitWindow(1280,800,"Annihilation Protocol v0.2.50");
+    InitWindow(1280,800,"Annihilation Protocol v0.2.53");
     SetWindowMinSize(800,600);
     SetExitKey(KEY_NULL);
     SetTargetFPS(60);

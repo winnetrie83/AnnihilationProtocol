@@ -93,10 +93,10 @@ void World::resetBattlefield(){
     lastMetrics={};
     fired=destroyed=0;
     matchEnded=false;winner=-1;eliminated.fill(false);
-    objectHits.assign(std::size_t(map.width()*map.height()),0);
+    objectHits.assign(std::size_t(map.width()*map.objectRows()),0);
     collisionPadding=3;
     structureCells.clear();
-    for(int y=0;y<map.height();++y)for(int x=0;x<map.width();++x){
+    for(int y=0;y<map.objectRows();++y)for(int x=0;x<map.width();++x){
         auto c=map.at(x,y);if(!isStructure(c.object))continue;
         c.structureHealth=isFunctionalStructure(c.object)?structureSpec(c.object).health:0;
         c.buildRemaining=c.captureProgress=0;c.capturingTeam=neutralTeam;c.solid=true;
@@ -121,7 +121,7 @@ void World::setPlayerTeam(std::uint8_t team) {
     }
 }
 Physics::Collider World::objectCollider(const Cell& c,int x,int y) const {
-    const Vec pos{float(x*tile+c.offsetX),float(y*tile+c.offsetY)};
+    const Vec pos{float(x*tile+c.offsetX),float(map.physicalY(y)*tile+c.offsetY)};
     if(isTurretPlatform(c.object)){CombatUnit u{baseStructure(c.object),pos,c.team,90.f*c.rotation,90.f*c.rotation,0,c.sizePercent/100.f};return collider(u,pos,u.heading);}
     if(isCombatUnit(c.object)){
         CombatUnit unit{c.object,pos,c.team,90.f*c.rotation,90.f*c.rotation,0,c.sizePercent/100.f};
@@ -166,14 +166,35 @@ bool World::outside(const Physics::Collider& shape) const{
 int World::blockingObject(Vec p,float r) const{return blockingObject(Physics::circle(p,r));}
 int World::blockingObject(const Physics::Collider& shape) const{
     auto p=shape.center;float r=Physics::extent(shape);
-    for(int y=std::max(0,int((p.y-r)/tile)-collisionPadding);y<=std::min(map.height()-1,int((p.y+r)/tile)+collisionPadding);++y)
+    for(const auto& b:map.barriers())if(Physics::overlaps(shape,barrierCollider(b)))return -2;
+    for(int layer=0;layer<map.layers();++layer)for(int py=std::max(0,int((p.y-r)/tile)-collisionPadding);py<=std::min(map.height()-1,int((p.y+r)/tile)+collisionPadding);++py)
         for(int x=std::max(0,int((p.x-r)/tile)-collisionPadding);x<=std::min(map.width()-1,int((p.x+r)/tile)+collisionPadding);++x) {
+            const int y=py+layer*map.height();
             const auto& c=at(x,y);
             if(!c.blocks())continue;
             ++counters.collisionChecks;
             if(Physics::overlaps(shape,objectCollider(c,x,y)))return y*map.width()+x;
         }
     return -1;
+}
+bool World::concealed(Vec p) const {
+    for(int layer=0;layer<map.layers();++layer)for(int py=std::max(0,int(p.y/tile)-objectSearchPadding);py<=std::min(map.height()-1,int(p.y/tile)+objectSearchPadding);++py)for(int x=std::max(0,int(p.x/tile)-objectSearchPadding);x<=std::min(map.width()-1,int(p.x/tile)+objectSearchPadding);++x){int y=py+layer*map.height();const auto& c=at(x,y);if(c.overhead()&&Physics::overlaps(Physics::circle(p,1),objectCollider(c,x,y)))return true;}
+    return false;
+}
+float World::surfaceSpeed(Vec p) const {
+    float speed=1.f;
+    for(int layer=0;layer<map.layers();++layer)for(int py=std::max(0,int(p.y/tile)-objectSearchPadding);py<=std::min(map.height()-1,int(p.y/tile)+objectSearchPadding);++py)for(int x=std::max(0,int(p.x/tile)-objectSearchPadding);x<=std::min(map.width()-1,int(p.x/tile)+objectSearchPadding);++x){int y=py+layer*map.height();const auto& c=at(x,y);if(c.object!=Object::None&&c.movementMode()==WalkMode::OnTop&&(c.sticky||c.slippery)&&Physics::overlaps(Physics::circle(p,1),objectCollider(c,x,y)))speed=std::min(speed,c.sticky?.55f:1.f);}
+    return speed;
+}
+bool World::slipperySurface(Vec p) const {
+    for(int layer=0;layer<map.layers();++layer)for(int py=std::max(0,int(p.y/tile)-objectSearchPadding);py<=std::min(map.height()-1,int(p.y/tile)+objectSearchPadding);++py)for(int x=std::max(0,int(p.x/tile)-objectSearchPadding);x<=std::min(map.width()-1,int(p.x/tile)+objectSearchPadding);++x){int y=py+layer*map.height();const auto& c=at(x,y);if(c.object!=Object::None&&c.movementMode()==WalkMode::OnTop&&c.slippery&&Physics::overlaps(Physics::circle(p,1),objectCollider(c,x,y)))return true;}
+    return false;
+}
+Vec World::surfaceMotion(CombatUnit& u,Vec desired,float dt) const {
+    float speed=surfaceSpeed(u.pos);desired.x*=speed;desired.y*=speed;
+    float alpha=slipperySurface(u.pos)?std::min(1.f,dt*3.f):1.f;
+    u.surfaceVelocity.x+=(desired.x-u.surfaceVelocity.x)*alpha;u.surfaceVelocity.y+=(desired.y-u.surfaceVelocity.y)*alpha;
+    return {u.surfaceVelocity.x*dt,u.surfaceVelocity.y*dt};
 }
 bool World::unitBlocked(const Physics::Collider& shape,EntityId ignore,EntityId ignore2) const{
     bool hit=false;
@@ -189,11 +210,11 @@ bool World::unitBlocked(const Physics::Collider& shape,EntityId ignore,EntityId 
 bool World::blocked(Vec p,float r,EntityId ignore,EntityId ignore2) const{
     if(!std::isfinite(p.x)||!std::isfinite(p.y)||!std::isfinite(r)||r<0)return true;
     auto shape=Physics::circle(p,r);
-    return outside(shape)||blockingObject(shape)>=0||unitBlocked(shape,ignore,ignore2);
+    return outside(shape)||blockingObject(shape)!=-1||unitBlocked(shape,ignore,ignore2);
 }
 bool World::blockedUnit(const CombatUnit& unit,Vec p,float angle,EntityId ignore) const{
     auto shape=collider(unit,p,angle);
-    return outside(shape)||blockingObject(shape)>=0||unitBlocked(shape,unit.id,ignore);
+    return outside(shape)||blockingObject(shape)!=-1||unitBlocked(shape,unit.id,ignore);
 }
 bool World::unitPathClear(const CombatUnit& unit,Vec from,Vec to,float angle,EntityId ignore) const {
     // Interaction clearance uses the same physical shape, not an oversized circle.
@@ -214,8 +235,10 @@ void World::signal(Vec p,std::uint8_t team,float radius,bool distress,bool headq
     signals.push_back({p,team,radius,tick,distress,headquarters});
 }
 bool World::clearShot(Vec from,Vec to,int targetSite) const {
-    for(int y=std::max(0,int(std::min(from.y,to.y)/tile)-collisionPadding);y<=std::min(map.height()-1,int(std::max(from.y,to.y)/tile)+collisionPadding);++y)
+    for(const auto& b:map.barriers())if(std::isfinite(Physics::raycast(from,to,barrierCollider(b))))return false;
+    for(int layer=0;layer<map.layers();++layer)for(int py=std::max(0,int(std::min(from.y,to.y)/tile)-collisionPadding);py<=std::min(map.height()-1,int(std::max(from.y,to.y)/tile)+collisionPadding);++py)
         for(int x=std::max(0,int(std::min(from.x,to.x)/tile)-collisionPadding);x<=std::min(map.width()-1,int(std::max(from.x,to.x)/tile)+collisionPadding);++x){
+            const int y=py+layer*map.height();
             if(y*map.width()+x==targetSite||!at(x,y).blocks())continue;
             if(std::isfinite(Physics::raycast(from,to,objectCollider(at(x,y),x,y))))return false;
         }
@@ -235,7 +258,7 @@ void World::damageUnit(CombatUnit& unit,int damage,PlayerId attacker){
     if(isTurret(unit.type)&&unit.turretSite>=0){
         const int x=unit.turretSite%map.width(),y=unit.turretSite/map.width();
         auto c=map.at(x,y);c.object=platformFor(unit.type);c.team=neutralTeam;c.solid=true;
-        c.offsetX=int(unit.pos.x)-x*tile;c.offsetY=int(unit.pos.y)-y*tile;
+        c.offsetX=int(unit.pos.x)-x*tile;c.offsetY=int(unit.pos.y)-map.physicalY(y)*tile;
         c.rotation=(int(std::lround(unit.heading/90.f))%4+4)%4;c.sizePercent=int(std::lround(unit.size*100));
         map.setCell(x,y,c);unit.turretSite=-1;
     }
@@ -287,8 +310,10 @@ bool World::advanceShot(Shot& shot,Vec from,Vec to){
     float best=std::numeric_limits<float>::infinity();
     int object=-1;
     EntityId target=0;
-    for(int y=std::max(0,int((std::min(from.y,to.y)-3)/tile)-collisionPadding);y<=std::min(map.height()-1,int((std::max(from.y,to.y)+3)/tile)+collisionPadding);++y)
+    for(const auto& b:map.barriers()){float t=Physics::raycast(from,to,barrierCollider(b));if(t<best){best=t;object=-2;}}
+    for(int layer=0;layer<map.layers();++layer)for(int py=std::max(0,int((std::min(from.y,to.y)-3)/tile)-collisionPadding);py<=std::min(map.height()-1,int((std::max(from.y,to.y)+3)/tile)+collisionPadding);++py)
         for(int x=std::max(0,int((std::min(from.x,to.x)-3)/tile)-collisionPadding);x<=std::min(map.width()-1,int((std::max(from.x,to.x)+3)/tile)+collisionPadding);++x) {
+            const int y=py+layer*map.height();
             const auto& c=at(x,y);
             if(!c.blocks())continue;
             ++counters.collisionChecks;
@@ -336,7 +361,7 @@ bool World::advanceShot(Shot& shot,Vec from,Vec to){
                     for(int i=1;i<5;++i){
                         const float t=i/5.f;
                         Vec sample{shot.pos.x+(u.pos.x-shot.pos.x)*t,shot.pos.y+(u.pos.y-shot.pos.y)*t};
-                        if(blockingObject(sample,0)>=0)return;
+                        if(blockingObject(sample,1)!=-1)return;
                     }
                 }
                 const int amount=std::max(1,int(shot.damage*.5f*(1.f-gap/splash)));

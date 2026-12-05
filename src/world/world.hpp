@@ -115,6 +115,12 @@ public:
     const std::vector<Engine::Event>& events() const{return pendingEvents;}
     const std::vector<CombatSignal>& combatSignals() const {return signals;}
     bool clearShot(Vec from,Vec to,int targetSite=-1) const;
+    bool concealed(Vec p) const;
+    float surfaceSpeed(Vec p) const;
+    bool slipperySurface(Vec p) const;
+    Vec surfaceMotion(CombatUnit& u,Vec desired,float dt) const;
+    static Physics::Collider barrierCollider(const BarrierBlock& b){return Physics::rectangle({b.x+b.w*.5f,b.y+b.h*.5f},{b.w*.5f,b.h*.5f},0);}
+
     void clearEvents(){pendingEvents.clear();}
 private:
     const Physics::MaskCatalog* spriteMasks=nullptr; // GameAssets outlives World.

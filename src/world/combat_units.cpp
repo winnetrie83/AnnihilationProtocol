@@ -12,10 +12,10 @@ bool visible(const CombatUnit& u,const CombatUnit& observer) {
 }
 }
 void World::spawnUnits(){
-    for(int y=0;y<map.height();++y)for(int x=0;x<map.width();++x) {
+    for(int y=0;y<map.objectRows();++y)for(int x=0;x<map.width();++x) {
         Cell c=map.at(x,y);
         if(!isCombatUnit(c.object))continue;
-        CombatUnit u{c.object,{float(x*tile+c.offsetX),float(y*tile+c.offsetY)},c.team,90.f*c.rotation,90.f*c.rotation,0,c.sizePercent/100.f,unitSpec(c.object).health,c.solid,c.unmanned};
+        CombatUnit u{c.object,{float(x*tile+c.offsetX),float(map.physicalY(y)*tile+c.offsetY)},c.team,90.f*c.rotation,90.f*c.rotation,0,c.sizePercent/100.f,unitSpec(c.object).health,c.solid,c.unmanned};
         if(isDefenseTurret(c.object))u.solid=true;
         if(isTurret(c.object)){u.turretSite=y*map.width()+x;structureCells.push_back(u.turretSite);}
         if(c.team==neutralTeam&&isTank(c.object))u.unmanned=true;
@@ -55,7 +55,7 @@ void World::stepUnits(float dt){
             const auto& other=registry.at(id);
             if(!other.present()||!other.alive()||other.team==u.team||other.team==neutralTeam)return;
             ++counters.targetChecks;
-            if(!visible(other,u)||(spec.speed==0&&!clearShot(u.pos,other.pos)))return;
+            if(concealed(other.pos)||!visible(other,u)||(spec.speed==0&&!clearShot(u.pos,other.pos)))return;
             float d=distance(u.pos,other.pos);
             if(d<closest||(found&&d==closest&&id<bestId)) {
                 closest=d;
@@ -68,7 +68,7 @@ void World::stepUnits(float dt){
         if(!found)for(int index:structureCells){
             const auto* c=structureCell(index);
             if(!c||!isFunctionalStructure(c->object)||c->team==u.team||c->structureHealth<=0)continue;
-            const Vec p{float(index%map.width()*tile+c->offsetX),float(index/map.width()*tile+c->offsetY)};
+            const Vec p{float(index%map.width()*tile+c->offsetX),float(map.physicalY(index/map.width())*tile+c->offsetY)};
             const float d=distance(u.pos,p);if(d<closest&&(spec.speed!=0||clearShot(u.pos,p,index))){closest=d;target=p;found=true;targetSite=index;}
         }
         if(!found) {
@@ -85,7 +85,7 @@ void World::stepUnits(float dt){
         if(spec.speed>0&&closest>spec.range*.72f) {
             float angle=bearing(u.pos,target);
             auto dir=AnnihilationProtocol::forward(angle);
-            const float moveSpeed=spec.speed*(isTank(u.type)?vehicleSpeedMultiplier(u.team):1.f);
+            const float moveSpeed=spec.speed*surfaceSpeed(u.pos)*(isTank(u.type)?vehicleSpeedMultiplier(u.team):1.f);
             Vec next{u.pos.x+dir.x*moveSpeed*dt,u.pos.y+dir.y*moveSpeed*dt};
             if(blockedUnit(u,next,angle)){
                 for(float offset:{45.f,-45.f,90.f,-90.f}){

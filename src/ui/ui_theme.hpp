@@ -21,6 +21,7 @@ inline constexpr Color error{245,95,85,255};
 inline constexpr float glowStrength = .45f;
 inline constexpr const char* name="Black & Orange";
 inline constexpr const char* assetFolder="UITheme";
+inline constexpr const char* mainMenuBackground="main_menu_background.png";
 inline constexpr int panelBorder=20, buttonBorder=10, fieldBorder=8;
 inline constexpr int headerLeft=10,headerTop=35,headerRight=10,headerBottom=9;
 inline constexpr int hoverRadius=6, pressedOffset=2;

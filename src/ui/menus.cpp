@@ -7,6 +7,7 @@ void centered(const char* text, int y, int size, Color color) {
     Skin::label(text,{8.f,float(y),float(GetScreenWidth()-16),float(size+4)},size,color,true);
 }
 MenuAction mainMenu(const Skin& skin,int sw,int sh,std::string& commander) {
+    skin.drawMainMenuBackground(sw,sh);
     static bool editing=false;
     const float w=std::min(500.f,float(sw-40)),x=(sw-w)/2,h=std::min(48.f,(sh-190)/7.f),total=135+5*(h+8),y=(sh-total)/2;
     skin.header({x,y,w,total});
@@ -25,6 +26,7 @@ MenuAction mainMenu(const Skin& skin,int sw,int sh,std::string& commander) {
 // Volume en pauzestatus worden via referentie rechtstreeks in de applicatie aangepast.
 bool settingsMenu(const Skin& skin,int sw,int sh,Settings::GameSettings& settings,SettingsPage& state) {
     using namespace Settings;
+    skin.drawMainMenuBackground(sw,sh);
     const float w=std::min(640.f,float(sw-32)),h=std::min(440.f,float(sh-40));
     const float x=std::floor((sw-w)/2),y=std::floor((sh-h)/2);
     skin.panel({x,y,w,h});

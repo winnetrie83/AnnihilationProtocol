@@ -50,15 +50,16 @@ Action Editor::draw(const Rendering::GameAssets& assets, World& world) {
     UI::Skin::label(modeName,{left+18+2*tabWidth,10,viewport.width-24-2*tabWidth,30},14,LIGHTGRAY);
     if (IsKeyPressed(KEY_ESCAPE)) { cancelTool(); editingName=false; }
     palette(assets,sh);
-    if (skin.button(snap?"Snap: on":"Snap: off",{12,float(sh-154),sidebar-16,30})) snap=!snap;
+    if (skin.button(snap?"Object snap: on":"Free object move",{12,float(sh-154),sidebar-16,30})) snap=!snap;
     sizeControls();
     const bool layerEnabled=!editingName;
-    const float bw=(viewport.width-24)/5;
+    const float bw=(viewport.width-28)/6;
     if(skin.button(showObjects?"Objects: on":"Objects: off",{left+4,82,bw,30},layerEnabled)){showObjects=!showObjects;cancelTool();}
     if(skin.button(showUnits?"Units: on":"Units: off",{left+8+bw,82,bw,30},layerEnabled)){showUnits=!showUnits;cancelTool();}
     if(skin.button(showSpawns?"Radii: on":"Radii: off",{left+12+2*bw,82,bw,30},layerEnabled)){showSpawns=!showSpawns;cancelTool();}
     if(skin.button(TextFormat("Brush %dx%d",brushSize,brushSize),{left+16+3*bw,82,bw,30},layerEnabled))brushSize=brushSize==5?1:brushSize+2;
     if(skin.button(TextFormat("Grid: %d",gridStep),{left+20+4*bw,82,bw,30},layerEnabled))gridStep=gridStep==tile?tile/2:tile;
+    if(skin.button("Barriers",{left+24+5*bw,82,bw,30},layerEnabled)){cancelTool();mode=Mode::Barrier;}
     if(!creator&&skin.button("Team template",{12,float(sh-82),sidebar-16,27},layerEnabled)){remember();map=MapData::teamScenario();cancelTool();dirty=true;editorZoom=1;pan={};message="Two-team Main Building template generated";}
     if (skin.button(confirmNew ? "Confirm new" : creator?"New object":"New map",{12,float(sh-118),sidebar-16,30})) {
         if (!dirty || confirmNew) { reset(); confirmNew = false; }
@@ -74,13 +75,14 @@ Action Editor::draw(const Rendering::GameAssets& assets, World& world) {
     camera.offset = {area.x,area.y}; camera.zoom = scale;
     BeginMode2D(camera);
     Rendering::drawMap(map,assets,false,showSpawns,&camera,&viewport,showObjects,showUnits);
-    if(creator)for(int yy=0;yy<map.height();++yy)for(int xx=0;xx<map.width();++xx){const auto& c=map.at(xx,yy);if(!c.prefabTerrain&&c.terrain==Terrain::Grass&&!c.occupied())DrawRectangle(xx*tile,yy*tile,tile,tile,Fade(UI::Theme::background,.88f));}
+    if(showBarriers)for(auto b:map.barriers())DrawRectangle(b.x,b.y,b.w,b.h,BLACK);
+
     for(int yy=0;yy<=map.height()*tile;yy+=gridStep)DrawLine(0,yy,map.width()*tile,yy,Fade(BLACK,.3f));
     for(int xx=0;xx<=map.width()*tile;xx+=gridStep)DrawLine(xx,0,xx,map.height()*tile,Fade(BLACK,.3f));
     EndMode2D();
-    for(int y=0;y<map.height();++y)for(int x=0;x<map.width();++x){
+    for(int y=0;y<map.objectRows();++y)for(int x=0;x<map.width();++x){
         const auto& c=map.at(x,y);if(!c.occupied()||(!supportsTeamOwnership(c.object)&&!c.linkGroup)||!layerVisible(c))continue;
-        const float cx=area.x+(x*tile+c.offsetX)*scale,cy=area.y+(y*tile+c.offsetY+c.objectHalfExtents().y)*scale;
+        const float cx=area.x+(x*tile+c.offsetX)*scale,cy=area.y+(map.physicalY(y)*tile+c.offsetY+c.objectHalfExtents().y)*scale;
         if(cx<viewport.x-20||cx>viewport.x+viewport.width+20||cy<viewport.y-20||cy>viewport.y+viewport.height)continue;
         std::string owner;if(supportsTeamOwnership(c.object))owner=c.team==neutralTeam?"N":TextFormat("T%d",int(c.team)+1);if(c.linkGroup){if(!owner.empty())owner+=" / ";owner+="L"+std::to_string(c.linkGroup);}
         const int w=UI::measureText(owner.c_str(),12);DrawRectangle(int(cx)-w/2-2,int(cy)+1,w+4,15,Fade(BLACK,.8f));UI::drawText(owner.c_str(),int(cx)-w/2,int(cy)+2,12,RAYWHITE);
@@ -103,7 +105,7 @@ Action Editor::draw(const Rendering::GameAssets& assets, World& world) {
             if (std::filesystem::exists(path) && !confirmSave) {
                 confirmSave = true; message = "Click Overwrite? to replace this map.";
             } else {
-                if(creator){bool any=false;for(int y=0;y<map.height();++y)for(int x=0;x<map.width();++x){const auto& c=map.at(x,y);any|=c.occupied()||c.prefabTerrain||c.terrain!=Terrain::Grass;}if(!any)throw std::runtime_error("Add at least one tile or object");}
+                if(creator){bool any=false;for(int y=0;y<map.objectRows();++y)for(int x=0;x<map.width();++x){const auto& c=map.at(x,y);any|=c.occupied()||c.prefabTerrain||c.terrain!=Terrain::Grass;}if(!any)throw std::runtime_error("Add at least one tile or object");}
                 store.save(name,map);refreshPrefabs();dirty=false;confirmSave=false;message="Saved: "+name+".json";
             }
             confirmLoad = confirmNew = false;

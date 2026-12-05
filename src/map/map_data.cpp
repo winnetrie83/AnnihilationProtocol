@@ -13,7 +13,7 @@ std::size_t cellCount(int width, int height) {
 }
 }
 std::size_t MapData::index(int x, int y) const {
-    if (x < 0 || x >= columns || y < 0 || y >= rows)
+    if (x < 0 || x >= columns || y < 0 || y >= objectRows())
         throw std::out_of_range("Map coordinates outside world");
     return static_cast<std::size_t>(y * columns + x);
 }
@@ -24,24 +24,45 @@ MapData::MapData(int width, int height)
     : columns(width), rows(height), cells(cellCount(width,height)) {}
 MapData::MapData(int width, int height, const std::vector<Cell>& cells)
     : columns(width), rows(height), cells(cells) {
-    if (cells.size() != cellCount(width,height)) throw std::invalid_argument("Incorrect map size");
+    if (cells.size()<cellCount(width,height)||cells.size()%cellCount(width,height)||cells.size()>cellCount(width,height)*maxObjectLayers) throw std::invalid_argument("Incorrect map size");
     for(auto& cell:this->cells) if(!supportsTeamOwnership(cell.object)) cell.team=neutralTeam;
 }
 const Cell& MapData::at(int x, int y) const { return cells.at(index(x, y)); }
 void MapData::setCell(int x, int y, Cell cell) {
     if(!supportsTeamOwnership(cell.object)) cell.team=neutralTeam;
+    if(y>=rows){cell.terrain=Terrain::Grass;cell.prefabTerrain=false;}
     cells.at(index(x, y)) = cell;
 }
 
+void MapData::ensureLayers(int count){if(count<1||count>maxObjectLayers)throw std::runtime_error("Object layer limit");if(count>layers())cells.resize(std::size_t(columns)*rows*count);}
+int MapData::freeObjectRow(int x,int y) const {int top=-1;for(int layer=0;layer<layers();++layer)if(at(x,y+layer*rows).occupied())top=layer;if(top+1<maxObjectLayers)return y+(top+1)*rows;for(int layer=0;layer<layers();++layer)if(!at(x,y+layer*rows).occupied())return y+layer*rows;return -1;}
+int MapData::placeObject(int x,int y,Cell c){int slot=freeObjectRow(x,y);if(slot<0)return -1;ensureLayers(slot/rows+1);const auto old=at(x,slot);c.terrain=old.terrain;c.prefabTerrain=old.prefabTerrain;setCell(x,slot,c);return slot;}
+void MapData::addBarrier(BarrierBlock b){
+    if(b.x<0||b.y<0||b.w<1||b.h<1||b.w>128||b.h>128||b.x>columns*tile-b.w||b.y>rows*tile-b.h)throw std::runtime_error("Invalid barrier");
+    if(!barrierBlocks.empty()){const auto& a=barrierBlocks.back();if(a.x==b.x&&a.y==b.y&&a.w==b.w&&a.h==b.h)return;}
+    if(barrierBlocks.size()>=maxBarrierBlocks)throw std::runtime_error("Barrier limit reached");
+    barrierBlocks.push_back(b);
+}
+void MapData::eraseBarrier(BarrierBlock b){
+    // Cut out only the brush area; keep the unaffected portions of each rectangle.
+    std::vector<BarrierBlock> result;result.reserve(barrierBlocks.size());
+    for(auto a:barrierBlocks){int l=std::max(a.x,b.x),r=std::min(a.x+a.w,b.x+b.w),t=std::max(a.y,b.y),d=std::min(a.y+a.h,b.y+b.h);
+        if(l>=r||t>=d){result.push_back(a);continue;}
+        auto keep=[&](int x,int y,int w,int h){if(w>0&&h>0)result.push_back({x,y,w,h});};
+        keep(a.x,a.y,a.w,t-a.y);keep(a.x,d,a.w,a.y+a.h-d);keep(a.x,t,l-a.x,d-t);keep(r,t,a.x+a.w-r,d-t);
+    }if(result.size()>maxBarrierBlocks)throw std::runtime_error("Barrier limit reached");barrierBlocks.swap(result);
+}
 void MapData::resize(int width, int height) {
     MapData resized(width,height);
-    for (int y=0; y<rows; ++y)
+    resized.ensureLayers(layers());
+    for (int y=0; y<objectRows(); ++y)
         for (int x=0; x<columns; ++x) {
             const Cell& cell=at(x,y);
-            if (x<width && y<height) resized.setCell(x,y,cell);
+            if (x<width && physicalY(y)<height) resized.setCell(x,physicalY(y)+(y/rows)*height,cell);
             else if (cell.object!=Object::None || cell.spawn || cell.terrain!=Terrain::Grass)
                 throw std::runtime_error("Resize would remove edited tiles or objects");
         }
+    for(auto b:barrierBlocks)resized.addBarrier(b);
     *this=resized;
 }
 std::vector<std::uint8_t> MapData::spawnTeams() const {
@@ -54,6 +75,7 @@ int MapData::playerCapacity() const {return spawnTeams().empty()?0:maxPlayers;}
 void MapData::validate() const {
     for(const auto& c:cells){
         if(int(c.terrain)>=int(terrainCatalog.size())||int(c.object)>=int(objectCatalog.size())||c.rotation<0||c.rotation>3||c.offsetX<0||c.offsetX>=tile||c.offsetY<0||c.offsetY>=tile||c.sizePercent<50||c.sizePercent>200||c.team>neutralTeam||(c.team==neutralTeam&&isFunctionalStructure(c.object))) throw std::runtime_error("Invalid map object or owner");
+        if(int(c.walkMode)>3||c.lootType<0||c.lootType>3||c.lootAmount<0||c.lootAmount>1000)throw std::runtime_error("Invalid object properties");
         if(c.linkGroup<0||c.linkGroup>maxMapSize*maxMapSize||(c.object==Object::None&&c.linkGroup))throw std::runtime_error("Invalid link group");
         if(c.unmanned&&!isTank(c.object))throw std::runtime_error("Only tanks can be unmanned");
     }
@@ -77,7 +99,7 @@ MapData MapData::teamScenario(){
 }
 AnnihilationProtocol::Vec MapData::spawnPosition(int player) const {
     validate();auto team=spawnTeam(player);
-    for(int y=0;y<rows;++y)for(int x=0;x<columns;++x){const auto& c=at(x,y);if(c.object==Object::MainBuilding&&c.team==team)return {float(x*tile+c.offsetX),float(y*tile+c.offsetY)};}
+    for(int y=0;y<objectRows();++y)for(int x=0;x<columns;++x){const auto& c=at(x,y);if(c.object==Object::MainBuilding&&c.team==team)return position(x,y,c);}
     throw std::runtime_error("Missing Main Building");
 }
 MapData MapData::training() {

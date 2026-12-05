@@ -1,3 +1,17 @@
+## 0.2.53 - Settings Background
+- Reuse the cached battlefield illustration behind the Settings screen (from the main menu or in-game pause menu), with the same centered cover scaling and theme fallback. No additional texture load or new assets. Controls, Audio and Display tabs unchanged. Map format 14 and LAN protocol 51 unchanged. Native rendering not tested.
+
+## 0.2.52 - Main Menu Background
+- Add the supplied original battlefield illustration behind the centered main menu. Preserve aspect ratio using centered cover cropping, with the existing theme color as fallback. Cache and release the texture through the shared UI Skin. Keep the Black & Orange controls and all gameplay unchanged. Map format 14 and LAN protocol 51 unchanged. Native rendering not tested.
+
+## 0.2.51 - Free Placement & BarrierBlocks
+- Keep 64/32 px grid and independent object snapping; free placement/movement at one world-pixel resolution for props, bases, units and custom object parts. Terrain remains grid-aligned. Allow 16 object anchors per original tile, including overlapping objects; Alt-click cycles overlapping selections. Custom assemblies preserve offsets, link groups and barrier rectangles.
+- Inspector gives scenery exactly one effective movement mode: Walk under (optional 45% canopy opacity when friendly units are underneath), Walk on top (sticky: 55% speed; slippery: velocity smoothing for player-controlled and commander units), or Block (optional explosion, one resource loot type/amount, indestructibility). Preserve existing unit/building rules and legacy map defaults. Conceal enemies under canopy from rendering, tactical markers and AI targeting; allied unit information remains available. This is concealment, not projectile immunity. Legacy props retain original behavior until edited.
+- New explicit Block props use existing crate/barrel hit thresholds or 3 hits for generic scenery; explosions have up to 100 damage over a 96 px radius with falloff and cover checks, can chain to nearby explosive props. Indestructible props cannot be destroyed directly or by links. Loot defaults to off for new explicit objects.
+- Add 524 Topdown Shooter tiles as terrain and as freely placeable props, stable numeric IDs from existing asset filenames. Reuse installed PNGs under assets/Topdown Shooter/PNG/Tiles; no duplicate assets included.
+- Add independent BarrierBlocks brush, size 1–128 world pixels, continuous square strokes, right-button eraser, per-stroke undo and editor visibility toggle. Barriers block movement and shots, are not rendered in gameplay and are considered by AI navigation when observed. 65,535 rectangles maximum; dense maps need performance testing.
+- Map format v14, LAN protocol 51. Tested overlapping positions, serialization/resize, canopy/surface mechanics, barriers, explosive chains and loot, linked destruction, three-peer LAN map transfer, commander AI, 12-player lockstep and LAN discovery/lobby. Native graphical editor, actual sprite alpha rendering and large-map performance remain unverified; raylib dependency unavailable in test environment.
+
 ## 0.2.50 - Editor Workshop
 - Add equal editor sidebars, central viewport, larger category tabs, 20-item palette pages, persistent right inspector and right-click deletion by layer.
 - Add Ctrl multi-selection, marquee selection, drag previews and atomic group movement, batch inspector edits, 64/32 placement grid and independent creator/map drafts.

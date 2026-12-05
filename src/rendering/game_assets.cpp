@@ -67,12 +67,13 @@ GameAssets::GameAssets() {
     assetRoot=std::filesystem::path(GetApplicationDirectory())/"assets";
     if (!std::filesystem::exists(assetRoot)) assetRoot=ANNIHILATION_PROTOCOL_ASSETS;
     {
-        for (std::size_t i=0; i<terrain.size(); ++i) terrain[i]=load(std::string("tiles/")+Battlefield::terrainCatalog[i].sprite);
+        for (std::size_t i=0; i<terrain.size(); ++i) terrain[i]=i<Battlefield::shooterTerrainStart?load(std::string("tiles/")+Battlefield::terrainCatalog[i].sprite):loadAsset(std::string("Topdown Shooter/PNG/Tiles/")+Battlefield::terrainCatalog[i].sprite+".png");
         for (std::size_t i=1; i<std::size_t(Battlefield::Object::LightTank); ++i) {
             const auto object=Battlefield::Object(i);
             if(Battlefield::isStructure(object)) continue;
             objects[i]=load(std::string("map_objects/")+Battlefield::objectCatalog[i].sprite);
         }
+        for(std::size_t i=Battlefield::shooterObjectStart;i<objects.size();++i)objects[i]=terrain[Battlefield::shooterTerrainStart+i-Battlefield::shooterObjectStart];
         for (std::size_t i=0; i<Vehicles::teamColorNames.size(); ++i) {
             const std::string color=Vehicles::teamColorNames[i];
             tankTurretBases[i]=loadColoredAsset(color,"towerDefense_tile181");
@@ -137,6 +138,7 @@ GameAssets::GameAssets() {
             maskCache.emplace(texture.id,mask);return mask;
         };
         for(std::size_t i=1;i<std::size_t(Battlefield::Object::LightTank);++i)masks.objects[i]=makeMask(objects[i]);
+        for(std::size_t i=Battlefield::shooterObjectStart;i<objects.size();++i)masks.objects[i]=makeMask(objects[i]);
         // Identical alpha channels: one immutable mask per building/platform pair.
         for(int i=int(Battlefield::Object::RadarPlatform);i<=int(Battlefield::Object::EnergyPlantPlatform);++i){
             const auto building=Battlefield::baseStructure(Battlefield::Object(i));

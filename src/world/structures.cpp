@@ -2,11 +2,11 @@
 #include <cmath>
 namespace Battlefield {
 namespace {
-Vec center(const Cell& c,int index,int width){return {float(index%width*tile+c.offsetX),float(index/width*tile+c.offsetY)};}
+Vec center(const Cell& c,int index,int width,int height){return {float(index%width*tile+c.offsetX),float((index/width%height)*tile+c.offsetY)};}
 float distance(Vec a,Vec b){return std::hypot(a.x-b.x,a.y-b.y);}
 }
 const Cell* World::structureCell(int index) const {
-    if(index<0||index>=map.width()*map.height())return nullptr;
+    if(index<0||index>=map.width()*map.objectRows())return nullptr;
     const auto& c=map.at(index%map.width(),index/map.width());return isStructure(c.object)?&c:nullptr;
 }
 int World::structureAt(Vec p) const {
@@ -37,7 +37,7 @@ float World::energyMultiplier(std::uint8_t team) const {return 1.f+structureStac
 float World::vehicleSpeedMultiplier(std::uint8_t team) const {return 1.f+structureStacks(team,Object::OilRefinery)*structureSpec(Object::OilRefinery).effect;}
 int World::structuresInRange(std::uint8_t team,Object type,Vec p,float range) const {
     int count=0;
-    for(int index:structureCells){const auto* site=structureCell(index);if(!site)continue;const auto& c=*site;if(c.object==type&&c.team==team&&c.structureHealth>0&&distance(center(c,index,map.width()),p)<=range)++count;}
+    for(int index:structureCells){const auto* site=structureCell(index);if(!site)continue;const auto& c=*site;if(c.object==type&&c.team==team&&c.structureHealth>0&&distance(center(c,index,map.width(),map.height()),p)<=range)++count;}
     return count;
 }
 bool World::findSpawn(std::uint8_t team,CombatUnit& unit,const Vec* nearbyHQ) const {
@@ -57,7 +57,7 @@ bool World::findSpawn(std::uint8_t team,CombatUnit& unit,const Vec* nearbyHQ) co
     for(int index:structureCells){
         const auto* site=structureCell(index);if(!site)continue;const auto& c=*site;
         if(c.object!=Object::MainBuilding||c.team!=team||c.structureHealth<=0)continue;
-        const Vec origin=center(c,index,map.width());
+        const Vec origin=center(c,index,map.width(),map.height());
         if(nearbyHQ&&distance(*nearbyHQ,origin)>spawnRadius)continue;
         // Sample rings densely, including the outer edge. No fallback outside the HQ radius.
         for(float r=24.f;r<=spawnRadius+.01f;r=std::min(r+12.f,spawnRadius)){
@@ -88,13 +88,13 @@ void World::stepStructures(float dt){
             if(c.buildRemaining<=0){
                 c.object=baseStructure(c.object);
                 if(isTurret(c.object)){
-                    CombatUnit u{c.object,center(c,index,map.width()),c.team,90.f*c.rotation,90.f*c.rotation,0,c.sizePercent/100.f,unitSpec(c.object).health,true};
+                    CombatUnit u{c.object,center(c,index,map.width(),map.height()),c.team,90.f*c.rotation,90.f*c.rotation,0,c.sizePercent/100.f,unitSpec(c.object).health,true};
                     u.turretSite=index;u.linkGroup=c.linkGroup;addUnit(u);c.clearObject();
                 }else c.structureHealth=spec.health;
                 changed=true;
             }
         }else{
-            std::array<int,14> counts{};const auto p=center(c,index,map.width());
+            std::array<int,14> counts{};const auto p=center(c,index,map.width(),map.height());
             for(PlayerId id=1;id<=Players::Roster::capacity;++id){if(!players.contains(id))continue;const auto& player=players.at(id);if(player.awaitingDeployment||player.vehicle)continue;const auto& u=soldier(player);if(u.alive()&&u.present()&&distance(u.pos,p)<=captureRange)++counts[player.team];}
             int team=-1;bool contested=false;
             for(int t=0;t<neutralTeam;++t)if(counts[t]){if(team>=0)contested=true;team=t;}

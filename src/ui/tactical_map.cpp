@@ -40,12 +40,12 @@ void drawTacticalMap(const Battlefield::World& world,const TacticalIntel& intel,
         DrawRectangleRec({r.x+x*t,r.y+y*t,t,t},color);
     }
     // Draw obstacles after all terrain, so wide objects cannot be overwritten by the next tile.
-    for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x){
+    for(int l=0;l<map.layers();++l)for(int py=y0;py<y1;++py)for(int x=x0;x<x1;++x){int y=py+l*map.height();
         const auto& c=intel.fullReveal()?map.at(x,y):intel.remembered(x,y);
         if(intel.at(x,y)==TacticalIntel::Visibility::Unknown)continue;
         // Never leak live obstacle changes outside sensor range.
         if(c.object!=Object::None&&!isCombatUnit(c.object)&&c.blocks()){
-            const auto center=p.point({float(x*tile+c.offsetX),float(y*tile+c.offsetY)});
+            const auto center=p.point({float(x*tile+c.offsetX),float(map.physicalY(y)*tile+c.offsetY)});
             const auto half=c.objectHalfExtents();
             DrawRectangleRec({center.x-half.x*p.scale,center.y-half.y*p.scale,2*half.x*p.scale,2*half.y*p.scale},Color{42,59,39,255});
         }
@@ -69,7 +69,7 @@ void drawTacticalMap(const Battlefield::World& world,const TacticalIntel& intel,
     if(right>left&&bottom>top)DrawRectangleLinesEx({left,top,right-left,bottom-top},1,Fade(WHITE,.7f));
     const float radius=large?4.f:2.5f;
     for(const auto& u:world.units()){
-        if(u.id==world.controlled().id||!intel.detects(u))continue;
+        if(u.id==world.controlled().id||(u.team!=world.team()&&world.concealed(u.pos))||!intel.detects(u))continue;
         const auto pos=p.point(u.pos);
         if(u.unmanned&&isTank(u.type)){
             DrawRectangleLinesEx({pos.x-radius-1,pos.y-radius-1,2*radius+2,2*radius+2},1.5f,parked);

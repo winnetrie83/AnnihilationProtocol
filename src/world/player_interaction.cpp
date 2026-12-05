@@ -109,10 +109,11 @@ void World::stepInfantry(Players::PlayerState& player,Input input,float dt){
         m.y/=length;
     }
     const auto old=s.pos;
-    Vec p{s.pos.x+m.x*spec.speed*dt,s.pos.y};
-    if(!blockedUnit(s,p,s.heading))s.pos.x=p.x;
-    p={s.pos.x,s.pos.y+m.y*spec.speed*dt};
-    if(!blockedUnit(s,p,s.heading))s.pos.y=p.y;
+    auto movement=surfaceMotion(s,{m.x*spec.speed,m.y*spec.speed},dt);
+    Vec p{s.pos.x+movement.x,s.pos.y};
+    if(!blockedUnit(s,p,s.heading))s.pos.x=p.x;else s.surfaceVelocity.x=0;
+    p={s.pos.x,s.pos.y+movement.y};
+    if(!blockedUnit(s,p,s.heading))s.pos.y=p.y;else s.surfaceVelocity.y=0;
     if(!blockedUnit(s,s.pos,input.aim))s.aim=s.heading=input.aim;
     if(isStealth(s.type)&&length<=.01f&&!input.fire) {
         s.stillness=std::min(3.2f,s.stillness+dt);

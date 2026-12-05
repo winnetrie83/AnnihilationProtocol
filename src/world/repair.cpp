@@ -11,10 +11,12 @@ void World::repair(Players::PlayerState& player,float dt){
         const auto& u=registry.at(id);if(u.id==s.id||!u.present()||!u.alive())return;
         float t=Physics::raycast(from,to,collider(u));if(t<best){best=t;target=u.id;}
     });
-    for(int y=std::max(0,int(from.y/tile)-objectSearchPadding);y<std::min(map.height(),int(from.y/tile)+objectSearchPadding+1);++y)
+    for(int layer=0;layer<map.layers();++layer)for(int py=std::max(0,int(from.y/tile)-objectSearchPadding);py<std::min(map.height(),int(from.y/tile)+objectSearchPadding+1);++py)
         for(int x=std::max(0,int(from.x/tile)-objectSearchPadding);x<std::min(map.width(),int(from.x/tile)+objectSearchPadding+1);++x){
+            const int y=py+layer*map.height();
             const auto& c=map.at(x,y);if(!c.blocks())continue;float t=Physics::raycast(from,to,objectCollider(c,x,y));
             if(t<best){best=t;target=0;}}
+    for(const auto& b:map.barriers()){float t=Physics::raycast(from,to,barrierCollider(b));if(t<best){best=t;target=0;}}
     bool valid=false;
     if(target){const auto& u=registry.at(target);valid=u.team==player.team&&(isTank(u.type)||u.type>=Object::HeavyRobot)&&u.health<unitSpec(u.type).health;}
     valid=valid&&teamResources[player.team].amount(Economy::ResourceType::Metal)>0;

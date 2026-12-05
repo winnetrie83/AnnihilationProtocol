@@ -11,18 +11,20 @@ namespace Battlefield {
 constexpr int defaultCols = 24, defaultRows = 16, tile = 64;
 constexpr int minMapSize = 8, maxMapSize = 128, maxPlayers = 12, maxTeams = 4;
 // Vereiste 37: 37. 2 useful unsigned chars or other better usage of memory efficient type
-// Terrein en obstakel hebben elk maar een byte nodig per kaartcel.
-enum class Terrain : std::uint8_t { Grass, RoadX, RoadY, Crossing, Sand, Grass2, Sand2, GrassCornerUL, GrassCornerUR,
+// Terrein en obstakel gebruiken compacte 16-bit catalogus-ID’s voor meer dan 256 assets.
+enum class Terrain : std::uint16_t { Grass, RoadX, RoadY, Crossing, Sand, Grass2, Sand2, GrassCornerUL, GrassCornerUR,
     GrassCornerLL, GrassCornerLR, GrassSplitN, GrassSplitE, GrassSplitS, GrassSplitW,
     SandRoadX, SandRoadY, SandCrossing, SandCornerUL, SandCornerUR, SandCornerLL, SandCornerLR,
     GrassRoundCross, GrassRoadEndE, GrassRoadEndN, GrassRoadEndS, GrassRoadEndW, GrassDirtRoadE, GrassDirtRoadN, GrassDirtRoadS, GrassDirtRoadW, GrassTransitionE, GrassTransitionN, GrassTransitionS, GrassTransitionW, SandRoundCross, SandSplitN, SandSplitE, SandSplitS, SandSplitW };
-enum class Object : std::uint8_t { None, Sandbag, Tree, BeigeSandbag, OpenSandbag, GreenTreeSmall, BrownTreeLarge,
+enum class Object : std::uint16_t { None, Sandbag, Tree, BeigeSandbag, OpenSandbag, GreenTreeSmall, BrownTreeLarge,
     BrownTreeSmall, WoodCrate, MetalCrate, RedBarrel, GreenBarrel, BlackBarrel, RustBarrel,
     MetalBarricade, WoodBarricade, RedFence, YellowFence, LargeOilSpill, SmallOilSpill, GreenTwigs, BrownTwigs,
     BeigeOpenSandbag, CrookedWire, StraightWire, GreenLeaf, BrownLeaf, WoodCrateWreck, MetalCrateWreck, RedBarrelWreck, GreenBarrelWreck, BlackBarrelWreck, RustBarrelWreck, LightTank, MediumTank, HeavyTank, MammothTank, PistolSoldier, ShotgunSoldier, RifleSoldier, BazookaSoldier, PhantomSoldier, HeavyRobot, GatlingTurret, CannonTurret, RocketTurret, SentryGun, CombatRobot,
     RadarPlatform, OilRefineryPlatform, VehicleRepairPlatform, HospitalPlatform, ElectronicsPlatform, MetalPlantPlatform, MainBuildingPlatform, EnergyPlantPlatform,
     RadarStation, OilRefinery, VehicleRepairCenter, Hospital, ElectronicsPlant, MetalProcessingPlant, MainBuilding, EnergyPlant, GatlingPlatform, CannonPlatform, RocketPlatform };
-inline constexpr int objectSearchPadding=6;
+inline constexpr int objectSearchPadding=6, maxObjectLayers=16, maxBarrierBlocks=65535;
+enum class WalkMode : std::uint8_t { Legacy, Under, OnTop, Block };
+struct BarrierBlock { int x=0,y=0,w=1,h=1; };
 inline constexpr std::uint8_t neutralTeam=14;
 inline constexpr float spawnRadius=300.f;
 
@@ -57,7 +59,7 @@ inline constexpr Object baseStructure(Object object) {
 inline constexpr Object platformFor(Object object) {return isTurret(object)?Object(int(Object::GatlingPlatform)+int(object)-int(Object::GatlingTurret)):isFunctionalStructure(object)?Object(int(object)-8):object;}
 // Default placement collision; the editor can still override it.
 inline constexpr bool defaultSolid(Object object) {
-    return (object != Object::None && object < Object::LargeOilSpill) ||
+    return int(object)>=shooterObjectStart || (object != Object::None && object < Object::LargeOilSpill) ||
            object == Object::BeigeOpenSandbag || object == Object::CrookedWire ||
            object == Object::StraightWire || isCombatUnit(object) || isStructure(object);
 }
@@ -74,6 +76,11 @@ struct Cell {
     bool unmanned = false; // only tanks: no AI, available for friendly drivers
     int linkGroup=0; // 0 = independent; positive IDs are local to the map
     bool prefabTerrain=false; // Explicit terrain component in an Object Creator draft.
+    WalkMode walkMode=WalkMode::Legacy; // Legacy maps retain their original collision.
+    bool seeThrough=true, slippery=false, sticky=false, canExplode=false, indestructible=false;
+    int lootType=0, lootAmount=0; // 0 amount = no loot; resource index 0..3.
+    WalkMode movementMode() const { return isStructure(object)||isCombatUnit(object)?WalkMode::Block:walkMode==WalkMode::Legacy?(solid?WalkMode::Block:WalkMode::OnTop):walkMode; }
+    bool overhead() const { return object!=Object::None && movementMode()==WalkMode::Under; }
     // Match-only state; map files contain initial ownership and object type.
     int structureHealth=0;
     float buildRemaining=0, captureProgress=0;
@@ -91,7 +98,7 @@ struct Cell {
     }
     bool occupied() const { return object != Object::None || spawn != 0; }
     void clearObject() { const auto background = terrain; const bool painted=prefabTerrain; *this = Cell{}; terrain = background; prefabTerrain=painted; }
-    bool blocks() const { return object != Object::None && (solid || isStructure(object)); }
+    bool blocks() const { return object != Object::None && movementMode()==WalkMode::Block; }
 };
 
 class MapData {
@@ -104,6 +111,17 @@ public:
     int width() const { return columns; }
     int height() const { return rows; }
     void resize(int width, int height);
+    int layers() const {return int(cells.size())/(columns*rows);}
+    int objectRows() const {return rows*layers();}
+    int physicalY(int y) const {return y%rows;}
+    AnnihilationProtocol::Vec position(int x,int y,const Cell& c) const {return {float(x*tile+c.offsetX),float(physicalY(y)*tile+c.offsetY)};}
+    void ensureLayers(int count);
+    int freeObjectRow(int x,int y) const;
+    int placeObject(int x,int y,Cell cell);
+    const std::vector<BarrierBlock>& barriers() const {return barrierBlocks;}
+    void addBarrier(BarrierBlock b);
+    void eraseBarrier(BarrierBlock b);
+
     bool hasSpawn(int player) const;
     // Aantal unieke beschikbare spelersslots, ook voor toekomstige LAN-lobby.
     int playerCapacity() const;
@@ -126,5 +144,6 @@ private:
     std::size_t index(int x, int y) const;
     int columns, rows;
     std::vector<Cell> cells;
+    std::vector<BarrierBlock> barrierBlocks;
 };
 }

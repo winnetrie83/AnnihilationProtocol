@@ -11,6 +11,7 @@ public:
     ~Skin();
     bool button(const char* label,Rectangle bounds,bool enabled=true,const Rectangle* inputClip=nullptr) const;
     bool buttonFace(Rectangle bounds,Color accent,bool enabled=true,const Rectangle* inputClip=nullptr) const;
+    void drawMainMenuBackground(int width,int height) const;
     void panel(Rectangle bounds) const;
     void header(Rectangle bounds) const;
     void field(Rectangle bounds,bool focused=false) const;
@@ -27,7 +28,7 @@ public:
 private:
     Resources::TextureCache cache;
     Resources::AudioCache audio;
-    Texture2D normal{},hover{},positive{},primary{},danger{},surface{},outline{},heading{},track{},green{},red{},blue{},checked{},unchecked{},pointer{};
+    Texture2D normal{},hover{},positive{},primary{},danger{},surface{},outline{},heading{},track{},green{},red{},blue{},checked{},unchecked{},pointer{},menuBackground{};
     Font font{};
     Sound click{},change{};
     float uiVolume=.55f;

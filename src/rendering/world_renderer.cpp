@@ -57,18 +57,18 @@ void drawMap(const Battlefield::MapData& map,const GameAssets& assets,bool grid,
             sprite(assets.terrain[int(cell.terrain)],px,py,tile,tile);
         }
     }
-    for (int y=firstY; y<lastY; ++y) {
+    for(int l=0;l<map.layers();++l)for (int py=firstY; py<lastY; ++py) {
         for (int x=firstX; x<lastX; ++x) {
-            const auto& cell = map.at(x,y);
-            if(isMobileUnit(cell.object)?showUnits:showObjects){auto preview=cell;preview.team=neutralTeam;drawObject(preview,assets,x*tile+cell.offsetX,y*tile+cell.offsetY);}
-            if(showSpawns&&showObjects&&cell.object==Object::MainBuilding)DrawCircleLines(x*tile+cell.offsetX,y*tile+cell.offsetY,spawnRadius,GRAY);
-            if (grid) DrawRectangleLines(x*tile,y*tile,tile,tile,Fade(BLACK,.3f));
+            int y=py+l*map.height();const auto& cell = map.at(x,y);
+            if(isMobileUnit(cell.object)?showUnits:showObjects){auto preview=cell;preview.team=neutralTeam;drawObject(preview,assets,x*tile+cell.offsetX,py*tile+cell.offsetY);}
+            if(showSpawns&&showObjects&&cell.object==Object::MainBuilding)DrawCircleLines(x*tile+cell.offsetX,py*tile+cell.offsetY,spawnRadius,GRAY);
+            if (grid&&l==0) DrawRectangleLines(x*tile,py*tile,tile,tile,Fade(BLACK,.3f));
         }
     }
     // Antennae are a separate top layer, also in the editor.
-    if(showObjects)for(int y=firstY;y<lastY;++y)for(int x=firstX;x<lastX;++x){
-        const auto& cell=map.at(x,y);
-        auto preview=cell;preview.team=neutralTeam;drawObjectOverlay(preview,assets,float(x*tile+cell.offsetX),float(y*tile+cell.offsetY));
+    if(showObjects)for(int l=0;l<map.layers();++l)for(int py=firstY;py<lastY;++py)for(int x=firstX;x<lastX;++x){
+        int y=py+l*map.height();const auto& cell=map.at(x,y);
+        auto preview=cell;preview.team=neutralTeam;drawObjectOverlay(preview,assets,float(x*tile+cell.offsetX),float(py*tile+cell.offsetY));
     }
 }
 // Vereiste 56: 56. meaningful usage of a GUI
@@ -96,16 +96,18 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
         const auto& cell=world.at(x,y);
         sprite(assets.terrain[int(cell.terrain)],x*tile+tile/2.f,y*tile+tile/2.f,tile,tile);
     }
-    for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x) {
-        const auto& c=cellAt(x,y);
+    for(int l=0;l<world.mapData().layers();++l)for(int py=y0;py<y1;++py)for(int x=x0;x<x1;++x) {
+        int y=py+l*world.mapData().height();const auto& c=cellAt(x,y);
         if(!known(x,y))continue;
         if(c.object==Object::None)continue;
-        Vec pos{float(x*tile+c.offsetX),float(y*tile+c.offsetY)};
+        Vec pos{float(x*tile+c.offsetX),float(py*tile+c.offsetY)};
         auto h=c.objectHalfExtents();
         if(!visible(pos,std::hypot(h.x,h.y)+(c.object==Object::RadarStation?h.y*.25f:0.f)))continue;
         bool tree=c.object==Object::Tree||c.object==Object::GreenTreeSmall||c.object==Object::BrownTreeLarge||c.object==Object::BrownTreeSmall;
-        Layer layer=tree?Layer::Canopy:c.blocks()?Layer::Obstacles:Layer::Decals;
-        queue.add(layer,0,[&,pos,x,y]{drawObject(cellAt(x,y),assets,pos.x,pos.y);});
+        Layer layer=(c.overhead()||(tree&&c.walkMode==WalkMode::Legacy))?Layer::Canopy:c.blocks()?Layer::Obstacles:Layer::Decals;
+        Color tint=WHITE;
+        if(c.overhead()&&c.seeThrough){auto shape=world.objectCollider(c,x,y);for(const auto& u:world.units())if(u.team==world.team()&&u.alive()&&u.present()&&Physics::overlaps(Physics::circle(u.pos,1),shape)){tint=Fade(WHITE,.45f);break;}}
+        queue.add(layer,l,[&,pos,x,y,tint]{drawObject(cellAt(x,y),assets,pos.x,pos.y,tint);});
         if(isStructure(c.object)&&seen(pos))queue.add(Layer::Interface,0,[&,pos,x,y,h]{
             const auto& cell=world.at(x,y);if(!isStructure(cell.object))return;
             const auto& spec=structureSpec(cell.object);
@@ -148,6 +150,7 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
         if(!unit.present()||unit.wreckOpacity()<=0.f)continue;
         if(!unit.alive()&&intel&&!intel->fullReveal())continue;
         ++stats.total;if(!visible(unit.pos,160.f*unit.size))continue;
+        if(unit.team!=world.team()&&world.concealed(unit.pos))continue;
         if(intel && !intel->friendly(unit) && !seen(unit.pos))continue;
         ++stats.visible;
         const bool enemyHidden=unit.alive()&&unit.camouflaged&&unit.team!=world.team()&&(!intel||!intel->detects(unit));
@@ -267,7 +270,7 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
     // Blend a single world-aligned, bilinearly filtered texture over every layer.
     if(intel&&fog)fog->draw({0,0,float(world.mapData().width()*tile),float(world.mapData().height()*tile)});
     if(const auto* selected=world.structureCell(selectedStructure);selected&&selected->object==Object::MainBuilding){
-        const Vec p{float(selectedStructure%world.mapData().width()*tile+selected->offsetX),float(selectedStructure/world.mapData().width()*tile+selected->offsetY)};
+        const Vec p{float(selectedStructure%world.mapData().width()*tile+selected->offsetX),float(world.mapData().physicalY(selectedStructure/world.mapData().width())*tile+selected->offsetY)};
         if(seen(p)||selected->team==world.team())DrawCircleLines(int(p.x),int(p.y),spawnRadius,teamTint(selected->team));
     }
     EndMode2D();

@@ -16,11 +16,15 @@ public:
     Action draw(const Rendering::GameAssets& assets, Battlefield::World& world);
 private:
     const UI::Skin& skin;
-    enum class Mode { Select, Terrain, Object, Move, Prefab };
+    enum class Mode { Select, Terrain, Object, Move, Prefab, Barrier };
     Mode mode = Mode::Select;
     bool snap = true;
+    bool showBarriers=true, barrierStroke=false;
+    int barrierSize=16;
+    Vector2 previousBarrier{};
     int gridStep=Battlefield::tile;
     float sidebar=244;
+    float inspectorScroll=0, inspectorContent=0;
     using Coord=std::pair<int,int>;
     std::vector<Coord> selection;
     bool terrainSelection=false, dragging=false, marquee=false;
@@ -34,7 +38,7 @@ private:
     std::optional<Battlefield::MapData> prefabBrush;
     void switchCreator();
     void refreshPrefabs();
-    bool stamp(int x,int y,bool apply);
+    bool stamp(int x,int y,bool apply,int offsetX=0,int offsetY=0);
     bool prefabBounds(int& x0,int& y0,int& x1,int& y1) const;
     void eraseSelection();
     bool moveSelection(int dx,int dy);
@@ -64,7 +68,7 @@ private:
     void beginMove();
     Battlefield::Cell placement(int x, int y, Vector2 mouse, Rectangle area, float scale) const;
     bool canPlace(int x, int y) const;
-    void pick(float wx, float wy);
+    void pick(float wx, float wy,bool cycle=false);
     int paletteTab = 1; // 0 terrain, 1 props, 2 units, 3 bases
     int page = 0, terrainId = 0;
     Battlefield::Cell brush;

@@ -6,7 +6,7 @@ namespace Battlefield {
 namespace {
 float dist(Vec a,Vec b){return std::hypot(a.x-b.x,a.y-b.y);}
 float angle(Vec a,Vec b){return std::atan2(b.x-a.x,a.y-b.y)*180.f/AnnihilationProtocol::pi;}
-Vec center(const Cell& c,int i,int w){return {float(i%w*tile+c.offsetX),float(i/w*tile+c.offsetY)};}
+Vec center(const Cell& c,int i,int w,int h){return {float(i%w*tile+c.offsetX),float((i/w%h)*tile+c.offsetY)};}
 float range(const CombatUnit& u){return isTank(u.type)?unitSpec(u.type).driver.range:unitSpec(u.type).range;}
 constexpr int spacing=32;
 enum Goal {Explore,Capture,Attack,Investigate,Defend,Return,Repair,CollectSalvage,Mount};
@@ -14,13 +14,13 @@ enum Goal {Explore,Capture,Attack,Investigate,Defend,Return,Repair,CollectSalvag
 bool CommanderAI::Intel::sees(Vec p,float limit)const{for(auto s:sensors)if(dist(s.first,p)<=std::min(s.second,limit))return true;return false;}
 void CommanderAI::observe(const World& w,Intel& in,std::uint8_t team,unsigned tick){
     const auto& m=w.mapData();if(in.width==m.width()&&in.height==m.height()&&tick<in.tick+12&&in.tick)return;
-    if(in.width!=m.width()||in.height!=m.height()){in={};in.width=m.width();in.height=m.height();in.sites.resize(in.width*in.height);in.explored.resize(in.width*in.height);}
+    if(in.width!=m.width()||in.height!=m.height()){in={};in.width=m.width();in.height=m.height();in.sites.resize(m.width()*m.objectRows());in.explored.resize(in.sites.size());}
     in.tick=tick+1;in.sensors.clear();in.knownStructures.clear();
     for(auto& u:w.units())if(u.team==team&&u.alive()&&u.present())in.sensors.emplace_back(u.pos,sightRange(u));
-    for(int y=0;y<m.height();++y)for(int x=0;x<m.width();++x){const auto& c=m.at(x,y);if(isStructure(c.object)&&c.team==team)in.sensors.emplace_back(center(c,y*m.width()+x,m.width()),structureSight);}
+    for(int y=0;y<m.objectRows();++y)for(int x=0;x<m.width();++x){const auto& c=m.at(x,y);if(isStructure(c.object)&&c.team==team)in.sensors.emplace_back(center(c,y*m.width()+x,m.width(),m.height()),structureSight);}
     // Never refresh hidden cells with their live contents. Own structures are radio reports.
-    for(int i=0;i<int(in.sites.size());++i){auto& saved=in.sites[i];const auto& live=m.at(i%m.width(),i/m.width());Vec p=center(live,i,m.width());
-        if(in.sees({float(i%m.width()*tile+32),float(i/m.width()*tile+32)}))in.explored[i]=tick+1;
+    for(int i=0;i<int(in.sites.size());++i){auto& saved=in.sites[i];const auto& live=m.at(i%m.width(),i/m.width());Vec p=center(live,i,m.width(),m.height());
+        if(in.sees({float(i%m.width()*tile+32),float((i/m.width()%m.height())*tile+32)}))in.explored[i]=tick+1;
         saved.current=in.sees(p)||(isStructure(live.object)&&live.team==team);
         if(saved.current){saved={live,tick,true,true};in.explored[i]=tick+1;}
         else if(saved.known&&isStructure(saved.cell.object)&&saved.cell.team==team){ // ownership lost: no new enemy intel
@@ -30,7 +30,7 @@ void CommanderAI::observe(const World& w,Intel& in,std::uint8_t team,unsigned ti
     }
     for(auto& c:in.contacts)c.current=false;
     for(auto& u:w.units()){
-        if(u.team==team||!u.alive()||!u.present()||!in.sees(u.pos,u.camouflaged?stealthRevealRange:10000.f))continue;
+        if(u.team==team||w.concealed(u.pos)||!u.alive()||!u.present()||!in.sees(u.pos,u.camouflaged?stealthRevealRange:10000.f))continue;
         if(u.team==neutralTeam&&!isDefenseTurret(u.type)&&!(isTank(u.type)&&u.unmanned))continue;
         auto it=std::find_if(in.contacts.begin(),in.contacts.end(),[&](auto& c){return c.id==u.id;});
         Contact seen{u.id,u.pos,{},u.type,u.health,tick,true,u.team==neutralTeam,u.unmanned};
@@ -48,6 +48,7 @@ std::vector<Vec> CommanderAI::route(const World& w,const Intel& in,const CombatU
         for(int y=std::max(0,int((p.y-reach)/spacing));y<=std::min(rows-1,int((p.y+reach)/spacing));++y)
         for(int x=std::max(0,int((p.x-reach)/spacing));x<=std::min(cols-1,int((p.x+reach)/spacing));++x){int i=y*cols+x;if(!blocked[i]&&Physics::overlaps(Physics::circle(point(i),r),shape))blocked[i]=1;}
     };
+    for(const auto& b:w.mapData().barriers()){auto shape=w.barrierCollider(b);if(in.sees(shape.center))mark(shape);}
     for(int i=0;i<int(in.sites.size());++i)if(in.sites[i].known&&in.sites[i].cell.blocks())mark(w.objectCollider(in.sites[i].cell,i%in.width,i/in.width));
     // Static defenses and friendly parked tanks are known physical obstacles.
     for(auto& other:w.units())if(other.id!=u.id&&other.alive()&&other.present()&&other.team==u.team&&(other.unmanned||isDefenseTurret(other.type)))mark(w.collider(other));
@@ -85,7 +86,7 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick){
     const bool needsRecovery=low&&(!p.vehicle||w.structureStacks(p.team,Object::VehicleRepairCenter)>0);
     // Choose the closest friendly HQ, using only own team information.
     Vec hq{};float hqDist=1e9f;int hqSite=-1;
-    for(int i:in.knownStructures){auto& s=in.sites[i];if(s.cell.team==p.team&&s.cell.object==Object::MainBuilding){auto pos=center(s.cell,i,in.width);if(dist(pos,u.pos)<hqDist){hq=pos;hqDist=dist(pos,u.pos);hqSite=i;}}}
+    for(int i:in.knownStructures){auto& s=in.sites[i];if(s.cell.team==p.team&&s.cell.object==Object::MainBuilding){auto pos=center(s.cell,i,in.width,in.height);if(dist(pos,u.pos)<hqDist){hq=pos;hqDist=dist(pos,u.pos);hqSite=i;}}}
     if(tick>=b.nextPlan){
         b.nextPlan=tick+24;float best=-1e9f;Vec goal=u.pos;int kind=Explore,site=-1;EntityId enemy=0;
         auto offer=[&](float score,Vec pos,int k,int s=-1,EntityId e=0){score-=dist(u.pos,pos)*.055f;if(tick<b.avoidUntil&&dist(pos,b.avoided)<100&&k!=Return)score-=150;if(b.kind==k&&b.objective==s&&b.target==e&&dist(b.goal,pos)<80)score+=12;
@@ -105,7 +106,7 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick){
                 offer(score,c.pos,Attack,-1,c.id);}
             else offer(85-(tick-c.seen)*.10f,c.pos,Investigate,-1,c.id);
         }
-        for(int i:in.knownStructures){const auto& s=in.sites[i];const auto& c=s.cell;const auto pos=center(c,i,in.width);
+        for(int i:in.knownStructures){const auto& s=in.sites[i];const auto& c=s.cell;const auto pos=center(c,i,in.width,in.height);
             if(isStructurePlatform(c.object)&&c.buildRemaining<=0&&c.team!=p.team){if(!p.vehicle||!enemyNear){float score=(economic?170:105)+(baseStructure(c.object)==Object::MetalProcessingPlant?30:0);
                 if(dist(u.pos,pos)<190&&!enemyNear)score+=65;
                 if(p.vehicle)score-=45;

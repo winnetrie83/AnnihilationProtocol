@@ -1,8 +1,25 @@
-# Annihilation Protocol v0.2.50 — Editor Workshop
+# Annihilation Protocol v0.2.53 — Settings Background
 
 ## Current release
 
-Install over v0.2.49: extract into the project root and overwrite `src/`, `CMakeLists.txt`, README and CHANGELOG. Keep all existing assets, maps, settings and `.git/`. Clean and rebuild. LAN protocol 50 is required on all peers. Map format v13 loads older map versions and adds link IDs and explicit prefab terrain flags. No new assets are required.
+Install over v0.2.52. The shared UI Skin now draws the existing battlefield illustration behind the Settings screen as well, whether opened from the main menu or the in-game pause menu. All three settings tabs retain their existing layout and controls. The texture is reused without an additional load; aspect-ratio-preserving cover scaling and fallback remain unchanged. No new assets, map or LAN protocol changes. Native graphical rendering was not tested.
+
+### Main Menu Background (v0.2.52)
+
+Install over v0.2.51 by extracting the update into the project root. The supplied battlefield illustration is loaded once by the shared UI Skin, drawn behind the main menu, and center-cropped to fill the window without distortion. Missing or invalid background images fall back to the existing theme background. The original PNG is included at `assets/UITheme/main_menu_background.png`. Preserve all other assets and maps. Rebuild the project. LAN protocol 51 and map format 14 remain unchanged. Native graphical rendering was not tested.
+
+### Free Placement & BarrierBlocks (v0.2.51)
+
+Install over v0.2.50: extract into the project root and overwrite source files, CMakeLists.txt, README and CHANGELOG. Preserve existing assets, maps, settings and .git. Clean and rebuild. All LAN peers require protocol 51. Existing maps load; new saves use v14. The existing Topdown Shooter asset directory (524 PNGs in PNG/Tiles) must be present. No new asset files are included.
+
+- Keep 64/32 px grid and independent object snapping; free placement/movement at one world-pixel resolution for props, bases, units and custom object parts. Terrain remains grid-aligned. Allow 16 object anchors per original tile, including overlapping objects; Alt-click cycles overlapping selections. Custom assemblies preserve offsets, link groups and barrier rectangles.
+- Inspector gives scenery exactly one effective movement mode: Walk under (optional 45% canopy opacity when friendly units are underneath), Walk on top (sticky: 55% speed; slippery: velocity smoothing for player-controlled and commander units), or Block (optional explosion, one resource loot type/amount, indestructibility). Preserve existing unit/building rules and legacy map defaults. Conceal enemies under canopy from rendering, tactical markers and AI targeting; allied unit information remains available. This is concealment, not projectile immunity. Legacy props retain original behavior until edited.
+- New explicit Block props use existing crate/barrel hit thresholds or 3 hits for generic scenery; explosions have up to 100 damage over a 96 px radius with falloff and cover checks, can chain to nearby explosive props. Indestructible props cannot be destroyed directly or by links. Loot defaults to off for new explicit objects.
+- Add 524 Topdown Shooter tiles as terrain and as freely placeable props, stable numeric IDs from existing asset filenames. Reuse installed PNGs under assets/Topdown Shooter/PNG/Tiles; no duplicate assets included.
+- Add independent BarrierBlocks brush, size 1–128 world pixels, continuous square strokes, right-button eraser, per-stroke undo and editor visibility toggle. Barriers block movement and shots, are not rendered in gameplay and are considered by AI navigation when observed. 65,535 rectangles maximum; dense maps need performance testing.
+- Map format v14, LAN protocol 51. Tested overlapping positions, serialization/resize, canopy/surface mechanics, barriers, explosive chains and loot, linked destruction, three-peer LAN map transfer, commander AI, 12-player lockstep and LAN discovery/lobby. Native graphical editor, actual sprite alpha rendering and large-map performance remain unverified; raylib dependency unavailable in test environment.
+
+### Previous release notes
 
 ### Editor Workshop (v0.2.50)
 

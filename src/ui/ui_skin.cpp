@@ -26,6 +26,13 @@ Skin::Skin(const std::filesystem::path& assets) {
     surface=load("panel.png");outline=load("field.png");heading=load("header.png");
     track=load("bar_track.png");green=load("bar_green.png");red=load("bar_red.png");blue=load("bar_blue.png");
     checked=load("checked.png");unchecked=load("unchecked.png");pointer=load("cursor.png");
+    // Optional decoration: a missing background must not prevent the game from starting.
+    try {
+        const auto path=root/Theme::mainMenuBackground;
+        if(std::filesystem::is_regular_file(path))menuBackground=cache.load(path);
+    } catch(const std::exception& e) {
+        TraceLog(LOG_WARNING,"Main menu background unavailable: %s",e.what());
+    }
     if(IsAudioDeviceReady()){click=audio.load((root/"click.ogg").string());change=audio.load((root/"switch.ogg").string());}
     // Use the font from the user's original Kenney UIPack. It is not duplicated in the update ZIP.
     for(const auto& path:{assets/"UI Pack - Sci-fi/Font/Kenney Future.ttf",assets/"UI Pack/Font/Kenney Future.ttf",root/"Kenney Future.ttf"}){
@@ -105,6 +112,14 @@ bool Skin::button(const char* text,Rectangle r,bool enabled,const Rectangle* inp
     const bool hit=buttonFace(r,Theme::button,enabled,inputClip);
     label(text,{r.x+5,r.y+1,r.width-10,r.height-6},20,enabled?Theme::text:Theme::muted,true);
     return hit;
+}
+void Skin::drawMainMenuBackground(int width,int height) const {
+    if(!menuBackground.id||menuBackground.width<=0||menuBackground.height<=0||width<=0||height<=0)return;
+    // Cover the viewport without stretching the image; crop equally from opposite edges.
+    const float scale=std::max(float(width)/menuBackground.width,float(height)/menuBackground.height);
+    const float sourceWidth=width/scale,sourceHeight=height/scale;
+    const Rectangle source{(menuBackground.width-sourceWidth)*.5f,(menuBackground.height-sourceHeight)*.5f,sourceWidth,sourceHeight};
+    DrawTexturePro(menuBackground,source,{0,0,float(width),float(height)},{0,0},0,WHITE);
 }
 void Skin::panel(Rectangle r) const {sliced(surface,r,WHITE,Theme::panelBorder);}
 void Skin::header(Rectangle r) const {

@@ -6,7 +6,7 @@ namespace MapEditor {
 using namespace Battlefield;
 void Editor::drawSelection(Rectangle area,float scale,const Rendering::GameAssets& assets,Rectangle viewport) {
     float size=tile*scale;
-    for(auto [sx,sy]:selection){const auto& c=map.at(sx,sy);auto half=c.objectHalfExtents();float cx=area.x+(sx*tile+c.offsetX)*scale,cy=area.y+(sy*tile+c.offsetY)*scale;
+    for(auto [sx,sy]:selection){const auto& c=map.at(sx,sy);auto half=c.objectHalfExtents();float cx=area.x+(sx*tile+c.offsetX)*scale,cy=area.y+(map.physicalY(sy)*tile+c.offsetY)*scale;
         if(terrainSelection)DrawRectangleLinesEx({area.x+sx*size,area.y+sy*size,size,size},2,UI::Theme::glow);
         else{DrawRectangleLinesEx({cx-half.x*scale,cy-half.y*scale,half.x*2*scale,half.y*2*scale},2,UI::Theme::glow);if(c.object==Object::MainBuilding)DrawCircleLines(int(cx),int(cy),spawnRadius*scale,GRAY);if(dragging){float dx=dragEnd.x-dragStart.x,dy=dragEnd.y-dragStart.y;DrawRectangleLinesEx({cx-half.x*scale+dx,cy-half.y*scale+dy,half.x*2*scale,half.y*2*scale},2,UI::Theme::success);}}
     }
@@ -15,7 +15,7 @@ void Editor::drawSelection(Rectangle area,float scale,const Rendering::GameAsset
         if(snap||terrainSelection){int step=terrainSelection?tile:gridStep;dx=std::round(dx/step)*step;dy=std::round(dy/step)*step;}
         if(std::abs(dragEnd.x-dragStart.x)>4||std::abs(dragEnd.y-dragStart.y)>4){
             Camera2D camera{};camera.offset={area.x,area.y};camera.zoom=scale;BeginMode2D(camera);
-            for(auto [sx,sy]:selection){auto c=map.at(sx,sy);if(terrainSelection){auto t=assets.terrain[int(c.terrain)];DrawTexturePro(t,{0,0,float(t.width),float(t.height)},{sx*tile+dx,sy*tile+dy,float(tile),float(tile)},{0,0},0,Fade(WHITE,.7f));}else{c.team=neutralTeam;Rendering::drawObject(c,assets,sx*tile+c.offsetX+dx,sy*tile+c.offsetY+dy,Fade(WHITE,.7f));Rendering::drawObjectOverlay(c,assets,sx*tile+c.offsetX+dx,sy*tile+c.offsetY+dy,Fade(WHITE,.7f));}}
+            for(auto [sx,sy]:selection){auto c=map.at(sx,sy);if(terrainSelection){auto t=assets.terrain[int(c.terrain)];DrawTexturePro(t,{0,0,float(t.width),float(t.height)},{sx*tile+dx,sy*tile+dy,float(tile),float(tile)},{0,0},0,Fade(WHITE,.7f));}else{c.team=neutralTeam;Rendering::drawObject(c,assets,sx*tile+c.offsetX+dx,map.physicalY(sy)*tile+c.offsetY+dy,Fade(WHITE,.7f));Rendering::drawObjectOverlay(c,assets,sx*tile+c.offsetX+dx,map.physicalY(sy)*tile+c.offsetY+dy,Fade(WHITE,.7f));}}
             EndMode2D();
         }
     }
@@ -25,13 +25,15 @@ void Editor::drawSelection(Rectangle area,float scale,const Rendering::GameAsset
     if (!CheckCollisionPointRec(mouse,viewport) || !CheckCollisionPointRec(mouse,area)) return;
     int x=int((mouse.x-area.x)/size),y=int((mouse.y-area.y)/size);
     if (x<0||x>=map.width()||y<0||y>=map.height()) return;
+    if(mode==Mode::Barrier){if(showBarriers){float sz=barrierSize*scale;DrawRectangleRec({mouse.x-sz/2,mouse.y-sz/2,sz,sz},Fade(BLACK,.7f));}return;}
     if(mode==Mode::Prefab){
         int x0,y0,x1,y1;if(!prefabBounds(x0,y0,x1,y1))return;
-        bool valid=stamp(x,y,false);Color tint=Fade(valid?WHITE:RED,.55f);
+        int ox=snap?0:int((mouse.x-area.x)/scale)%tile,oy=snap?0:int((mouse.y-area.y)/scale)%tile;bool valid=stamp(x,y,false,ox,oy);Color tint=Fade(valid?WHITE:RED,.55f);
         Camera2D camera{};camera.offset={area.x,area.y};camera.zoom=scale;BeginMode2D(camera);
-        for(int b=y0;b<=y1;++b)for(int a=x0;a<=x1;++a){auto c=prefabBrush->at(a,b);int xx=x+a-x0,yy=y+b-y0;
+        for(int b=0;b<prefabBrush->objectRows();++b)for(int a=x0;a<=x1;++a){int py=prefabBrush->physicalY(b);if(py<y0||py>y1)continue;auto c=prefabBrush->at(a,b);int xx=x+a-x0,yy=y+py-y0;
             if(c.prefabTerrain||c.terrain!=Terrain::Grass){auto t=assets.terrain[int(c.terrain)];DrawTexturePro(t,{0,0,float(t.width),float(t.height)},{float(xx*tile),float(yy*tile),float(tile),float(tile)},{0,0},0,tint);}
-            if(c.occupied()){c.team=neutralTeam;Rendering::drawObject(c,assets,xx*tile+c.offsetX,yy*tile+c.offsetY,tint);Rendering::drawObjectOverlay(c,assets,xx*tile+c.offsetX,yy*tile+c.offsetY,tint);}}
+            if(c.occupied()){c.team=neutralTeam;Rendering::drawObject(c,assets,xx*tile+c.offsetX+ox,yy*tile+c.offsetY+oy,tint);Rendering::drawObjectOverlay(c,assets,xx*tile+c.offsetX+ox,yy*tile+c.offsetY+oy,tint);}}
+        if(showBarriers)for(auto b:prefabBrush->barriers())DrawRectangle(b.x+(x-x0)*tile+ox,b.y+(y-y0)*tile+oy,b.w,b.h,Fade(BLACK,.65f));
         EndMode2D();DrawRectangleLinesEx({area.x+x*size,area.y+y*size,(x1-x0+1)*size,(y1-y0+1)*size},3,valid?UI::Theme::success:UI::Theme::error);return;
     }
     Rectangle box{area.x+x*size,area.y+y*size,size,size};

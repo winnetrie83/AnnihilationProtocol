@@ -86,6 +86,7 @@ struct CombatUnit {
     float wreckAge=0.f;
     float passiveRepair=0.f;
     int linkGroup=0;
+    AnnihilationProtocol::Vec surfaceVelocity{};
     int turretSite=-1; // map index for rebuildable defense turrets; never for sentries
     float captureProgress=0.f;
     std::uint8_t capturingTeam=neutralTeam;

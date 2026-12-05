@@ -13,7 +13,7 @@ namespace Network {
 using namespace Battlefield;
 namespace {
 constexpr int protocol=lanProtocol;
-constexpr std::size_t chunkSize=16384,maxMapBytes=1024*1024;
+constexpr std::size_t chunkSize=16384,maxMapBytes=20*1024*1024;
 std::uint64_t hashBytes(const std::string& data){std::uint64_t h=14695981039346656037ull;for(unsigned char c:data){h^=c;h*=1099511628211ull;}return h;}
 bool safeText(const std::string& value,std::size_t limit){return !value.empty()&&value.size()<=limit&&std::all_of(value.begin(),value.end(),[](unsigned char c){return c>=32&&c<=126;});}
 bool commanderName(const std::string& value){return safeText(value,10)&&value.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_- ")==std::string::npos&&value.find_first_not_of(' ')!=std::string::npos;}
@@ -29,12 +29,13 @@ bool getInput(std::istream& i,Vehicles::Input& x){int fire,changed;if(!(i>>x.thr
 void putRequest(std::ostream& o,const Request& r){o<<' '<<int(r.kind)<<' '<<r.a<<' '<<r.b<<' '<<r.aim;}
 bool getRequest(std::istream& i,Request& r){int kind;if(!(i>>kind>>r.a>>r.b>>r.aim)||kind<0||kind>2||!std::isfinite(r.aim)||std::abs(r.aim)>360)return false;r.kind=Request::Kind(kind);
     if(r.kind==Request::Action)return r.a>=0&&r.a<=int(Action::SecondaryTurret); // local-only passenger test forbidden
-    if(r.kind==Request::Build)return r.a>=0&&r.a<maxMapSize*maxMapSize;
+    if(r.kind==Request::Build)return r.a>=0&&r.a<maxMapSize*maxMapSize*maxObjectLayers;
     return r.a>=int(Object::PistolSoldier)&&r.a<=int(Object::PhantomSoldier)&&(r.b==0||(r.b>=int(Object::LightTank)&&r.b<=int(Object::MammothTank)));
 }
-void putMap(std::ostream& o,const MapData& m){o<<' '<<m.width()<<' '<<m.height();for(int y=0;y<m.height();++y)for(int x=0;x<m.width();++x){const auto& c=m.at(x,y);o<<' '<<int(c.terrain)<<' '<<int(c.object)<<' '<<c.rotation<<' '<<c.solid<<' '<<c.offsetX<<' '<<c.offsetY<<' '<<c.sizePercent<<' '<<int(c.team)<<' '<<c.unmanned<<' '<<c.linkGroup<<' '<<c.prefabTerrain;}}
-MapData getMap(std::istream& i){int w,h;if(!(i>>w>>h)||w<minMapSize||w>maxMapSize||h<minMapSize||h>maxMapSize)throw std::runtime_error("Invalid LAN map size");MapData m(w,h);
-    for(int y=0;y<h;++y)for(int x=0;x<w;++x){int t,o,r,s,ox,oy,z,team,u,link,painted;if(!(i>>t>>o>>r>>s>>ox>>oy>>z>>team>>u>>link>>painted)||t<0||t>=int(terrainCatalog.size())||o<0||o>=int(objectCatalog.size())||r<0||r>3||s<0||s>1||ox<0||ox>=tile||oy<0||oy>=tile||z<50||z>200||team<0||team>neutralTeam||u<0||u>1||link<0||link>maxMapSize*maxMapSize||(o==0&&link)||painted<0||painted>1)throw std::runtime_error("Invalid LAN map cell");Cell c;c.terrain=Terrain(t);c.object=Object(o);c.rotation=r;c.solid=s;c.offsetX=ox;c.offsetY=oy;c.sizePercent=z;c.team=std::uint8_t(team);c.unmanned=u;c.linkGroup=link;c.prefabTerrain=painted;m.setCell(x,y,c);}
+void putMap(std::ostream& o,const MapData& m){o<<' '<<m.width()<<' '<<m.height()<<' '<<m.layers();for(int y=0;y<m.objectRows();++y)for(int x=0;x<m.width();++x){const auto& c=m.at(x,y);o<<' '<<int(c.terrain)<<' '<<int(c.object)<<' '<<c.rotation<<' '<<c.solid<<' '<<c.offsetX<<' '<<c.offsetY<<' '<<c.sizePercent<<' '<<int(c.team)<<' '<<c.unmanned<<' '<<c.linkGroup<<' '<<c.prefabTerrain<<' '<<int(c.walkMode)<<' '<<c.seeThrough<<' '<<c.slippery<<' '<<c.sticky<<' '<<c.canExplode<<' '<<c.indestructible<<' '<<c.lootType<<' '<<c.lootAmount;}o<<' '<<m.barriers().size();for(auto b:m.barriers())o<<' '<<b.x<<' '<<b.y<<' '<<b.w<<' '<<b.h;}
+MapData getMap(std::istream& i){int w,h,layers;if(!(i>>w>>h>>layers)||layers<1||layers>maxObjectLayers||w<minMapSize||w>maxMapSize||h<minMapSize||h>maxMapSize)throw std::runtime_error("Invalid LAN map size");MapData m(w,h);m.ensureLayers(layers);
+    for(int y=0;y<h*layers;++y)for(int x=0;x<w;++x){int t,o,r,s,ox,oy,z,team,u,link,painted,mode,see,slip,stick,explode,indestructible,loot,amount;if(!(i>>t>>o>>r>>s>>ox>>oy>>z>>team>>u>>link>>painted>>mode>>see>>slip>>stick>>explode>>indestructible>>loot>>amount)||mode<0||mode>3||see<0||see>1||slip<0||slip>1||stick<0||stick>1||explode<0||explode>1||indestructible<0||indestructible>1||loot<0||loot>3||amount<0||amount>1000||t<0||t>=int(terrainCatalog.size())||o<0||o>=int(objectCatalog.size())||r<0||r>3||s<0||s>1||ox<0||ox>=tile||oy<0||oy>=tile||z<50||z>200||team<0||team>neutralTeam||u<0||u>1||link<0||link>maxMapSize*maxMapSize||(o==0&&link)||painted<0||painted>1)throw std::runtime_error("Invalid LAN map cell");Cell c;c.terrain=Terrain(t);c.object=Object(o);c.rotation=r;c.solid=s;c.offsetX=ox;c.offsetY=oy;c.sizePercent=z;c.team=std::uint8_t(team);c.unmanned=u;c.linkGroup=link;c.prefabTerrain=painted;c.walkMode=WalkMode(mode);c.seeThrough=see;c.slippery=slip;c.sticky=stick;c.canExplode=explode;c.indestructible=indestructible;c.lootType=loot;c.lootAmount=amount;m.setCell(x,y,c);}
+    int n;if(!(i>>n)||n<0||n>maxBarrierBlocks)throw std::runtime_error("Invalid barriers");for(int k=0;k<n;++k){BarrierBlock b;if(!(i>>b.x>>b.y>>b.w>>b.h))throw std::runtime_error("Invalid barrier");m.addBarrier(b);}
     m.validateMatch();return m;}
 std::string serializeMap(const MapData& map){auto o=writer();putMap(o,map);return o.str();}
 std::string cacheName(std::uint64_t hash){std::ostringstream o;o<<"lan_"<<std::hex<<hash;return o.str();}
@@ -53,10 +54,10 @@ std::uint64_t stateDigest(const World& world){
         const auto& p=world.playerState(id);mix(id);mix(p.team);mix(p.infantry);mix(p.vehicle);mix(p.passenger);mix(p.awaitingDeployment);real(p.respawnRemaining);mix(p.sentry);mix(p.mines);mix(p.repairSelected);real(p.repairCredit);mix(p.repairTarget);mix(p.stats.kills);mix(p.stats.deaths);mix(p.stats.damage);mix(p.stats.vehiclesDestroyed);mix(p.stats.vehiclesCaptured);
     }
     for(const auto& u:world.units()){
-        mix(u.id);mix(u.linkGroup);mix(int(u.type));mix(u.team);mix(u.health);vec(u.pos);real(u.heading);real(u.aim);real(u.cooldown);real(u.size);mix(u.controller);mix(u.aboard);mix(u.unmanned);mix(u.crew.driver());mix(u.crew.passenger());mix(int(u.crew.driverSlot()));mix(u.spreadSeed);mix(u.nextBarrel);ammo(u.ammo);ammo(u.rightBarrel);ammo(u.secondary.ammo);real(u.secondary.aim);real(u.secondary.targetAim);real(u.secondary.cooldown);mix(u.secondary.turning);real(u.passiveRepair);real(u.captureProgress);mix(u.capturingTeam);real(u.stillness);mix(u.camouflaged);
+        mix(u.id);mix(u.linkGroup);mix(int(u.type));mix(u.team);mix(u.health);vec(u.pos);vec(u.surfaceVelocity);real(u.heading);real(u.aim);real(u.cooldown);real(u.size);mix(u.controller);mix(u.aboard);mix(u.unmanned);mix(u.crew.driver());mix(u.crew.passenger());mix(int(u.crew.driverSlot()));mix(u.spreadSeed);mix(u.nextBarrel);ammo(u.ammo);ammo(u.rightBarrel);ammo(u.secondary.ammo);real(u.secondary.aim);real(u.secondary.targetAim);real(u.secondary.cooldown);mix(u.secondary.turning);real(u.passiveRepair);real(u.captureProgress);mix(u.capturingTeam);real(u.stillness);mix(u.camouflaged);
     }
     const auto& map=world.mapData();mix(map.width());mix(map.height());
-    for(int y=0;y<map.height();++y)for(int x=0;x<map.width();++x){const auto& c=map.at(x,y);mix(int(c.object));mix(c.linkGroup);mix(c.team);mix(c.structureHealth);real(c.buildRemaining);real(c.captureProgress);mix(c.capturingTeam);}
+    for(int y=0;y<map.objectRows();++y)for(int x=0;x<map.width();++x){const auto& c=map.at(x,y);mix(int(c.object));mix(c.linkGroup);mix(c.team);mix(c.structureHealth);real(c.buildRemaining);real(c.captureProgress);mix(c.capturingTeam);}
     for(const auto& shot:world.projectiles()){vec(shot.pos);real(shot.heading);real(shot.life);mix(shot.team);mix(shot.source);mix(shot.owner);mix(shot.damage);mix(int(shot.type));}
     for(const auto& mine:world.mines()){vec(mine.pos);real(mine.armTime);mix(mine.team);mix(mine.active);mix(mine.owner);}
     for(const auto& drop:world.salvage()){vec(drop.pos);mix(drop.amount);mix(int(drop.type));}

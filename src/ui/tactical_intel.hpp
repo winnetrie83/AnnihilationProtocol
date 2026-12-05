@@ -42,12 +42,12 @@ public:
     void reset(){mode=FogMode::Normal;wrecks.clear();width=height=0;team=255;tiles.clear();memory.clear();observers.clear();previousObservers.clear();exploration.clear();current.clear();alpha.clear();++revision;}
     void update(const Battlefield::MapData& map,const std::vector<Battlefield::CombatUnit>& units,unsigned localTeam,Entities::EntityId localControlled,float elapsed=0.f){
         using namespace Battlefield;
-        const bool fresh=width!=map.width()||height!=map.height()||team!=localTeam;
+        const bool fresh=width!=map.width()||height!=map.height()||memory.size()!=std::size_t(map.width()*map.objectRows())||team!=localTeam;
         if(fresh){
             wrecks.clear();
             width=map.width();height=map.height();team=localTeam;
             tiles.assign(static_cast<std::size_t>(width*height),Visibility::Unknown);
-            memory.assign(tiles.size(),Cell{});
+            memory.assign(std::size_t(map.width()*map.objectRows()),Cell{});
             const auto n=static_cast<std::size_t>(fogWidth())*fogHeight();
             exploration.assign(n,0);current.assign(n,0);alpha.assign(n,255);
         }
@@ -66,20 +66,20 @@ public:
                 const float dy=p.y-std::clamp(p.y,float(y*tile),float((y+1)*tile));
                 if(dx*dx+dy*dy<=range*range){
                     tiles[y*width+x]=Visibility::Visible;
-                    const auto& live=map.at(x,y);
+                    for(int layer=0;layer<map.layers();++layer){int sy=y+layer*height;const auto& live=map.at(x,sy);
                     // Terrain is immutable in a match. Refresh obstacle memory only at its
                     // own visible position; otherwise retain the last observed object.
-                    auto& saved=memory[y*width+x];
+                    auto& saved=memory[sy*width+x];
                     const Cell& anchor=saved.object!=Object::None?saved:live;
                     const float ax=x*tile+anchor.offsetX-p.x, ay=y*tile+anchor.offsetY-p.y;
                     saved.terrain=live.terrain;
-                    if(ax*ax+ay*ay<=range*range) saved=live;
+                    if(ax*ax+ay*ay<=range*range) saved=live;}
                 }
             }
         };
         for(const auto& unit:units)if(friendly(unit))reveal(unit.pos,sensorRange(unit,localControlled));
         // Friendly owned sites remain visible to their team, even when no player is nearby.
-        for(int y=0;y<height;++y)for(int x=0;x<width;++x){const auto& c=map.at(x,y);if(Battlefield::isStructure(c.object)&&c.team==localTeam)reveal({float(x*tile+c.offsetX),float(y*tile+c.offsetY)},Battlefield::structureSight);}
+        for(int y=0;y<map.objectRows();++y)for(int x=0;x<width;++x){const auto& c=map.at(x,y);if(Battlefield::isStructure(c.object)&&c.team==localTeam)reveal({float(x*tile+c.offsetX),float(map.physicalY(y)*tile+c.offsetY)},Battlefield::structureSight);}
         // Preserve only actually observed wrecks. Debug visibility never writes intel.
         for(auto& entry:wrecks)entry.second.ageWreck(elapsed);
         for(const auto& unit:units) {
@@ -97,8 +97,8 @@ public:
         if(moved) refreshFog();
     }
     Visibility at(int x,int y) const {
-        if(x<0||y<0||x>=width||y>=height)return Visibility::Unknown;
-        return fullReveal()?Visibility::Visible:tiles[y*width+x];
+        if(width<=0||height<=0||x<0||y<0||x>=width||y>=int(memory.size())/width)return Visibility::Unknown;
+        return fullReveal()?Visibility::Visible:tiles[(y%height)*width+x];
     }
     const Battlefield::Cell& remembered(int x,int y) const { return memory.at(y*width+x); }
     bool sees(AnnihilationProtocol::Vec pos,float maxRange=10000.f) const {

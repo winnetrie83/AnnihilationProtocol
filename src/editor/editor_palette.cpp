@@ -41,7 +41,7 @@ void Editor::palette(const Rendering::GameAssets& assets, int height) {
         if (hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
             skin.selectionSound();cancelTool();
             if (terrainTab) { mode=Mode::Terrain; terrainId=id; }
-            else { mode=Mode::Object; brush=Cell{}; brush.object=Object(id); brush.solid=defaultSolid(brush.object); brush.team=(isStructurePlatform(brush.object)||isDefenseTurret(brush.object)||!supportsTeamOwnership(brush.object))?neutralTeam:activeTeam; if(isFunctionalStructure(brush.object)&&brush.team==neutralTeam)brush.team=0; }
+            else { mode=Mode::Object; brush=Cell{}; brush.object=Object(id); brush.solid=defaultSolid(brush.object);if(!supportsTeamOwnership(brush.object))brush.walkMode=brush.solid?WalkMode::Block:WalkMode::OnTop; brush.team=(isStructurePlatform(brush.object)||isDefenseTurret(brush.object)||!supportsTeamOwnership(brush.object))?neutralTeam:activeTeam; if(isFunctionalStructure(brush.object)&&brush.team==neutralTeam)brush.team=0; }
         }
     }
     float y=144.f+perPage*rh;
