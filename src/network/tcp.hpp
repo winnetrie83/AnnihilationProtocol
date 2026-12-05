@@ -3,7 +3,7 @@
 #include <string>
 #include <vector>
 namespace Network {
-inline constexpr int lanProtocol=51;
+inline constexpr int lanProtocol=55;
 struct HostInfo {std::string address,name,map;unsigned short port=0;int used=0,free=0,teams=0,ping=-1;double seen=0;};
 class Discovery {
 public:

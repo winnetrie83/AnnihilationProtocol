@@ -9,6 +9,8 @@ constexpr Color accent=Theme::info;
 const char* weaponName(const Battlefield::World& world) {
     if(world.repairSelected())return "Repair beam";
     if (world.inMammoth()) return world.secondarySelected()?"MAG":"Twin cannon";
+    if(world.controlled().type==Battlefield::Object::FlamethrowerTank)return "Flamethrower";
+    if(world.controlled().type==Battlefield::Object::MicrowaveTank)return "Microwave beam";
     if (world.inTank()) return "Cannon";
     switch (world.infantry().type) {
     case Battlefield::Object::PistolSoldier:return "Shotgun";

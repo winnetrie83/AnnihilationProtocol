@@ -2,6 +2,7 @@
 #include "world_renderer.hpp"
 #include "tank_renderer.hpp"
 #include "projectile_renderer.hpp"
+#include "weapon_balance.hpp"
 #include <algorithm>
 #include "render_queue.hpp"
 #include "animation.hpp"
@@ -184,7 +185,7 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
     if(const auto* near=world.nearbyTank();near&&seen(near->pos))queue.add(Layer::Debug,0,[&world,near] {
         DrawCircleLines(int(near->pos.x),int(near->pos.y),Physics::anchorExtent(world.collider(*near))+5,GOLD);
     });
-    for(const auto& shot:world.projectiles())if(visible(shot.pos,24)&&seen(shot.pos))queue.add(Layer::Effects,0,[&assets,&shot] {
+    for(const auto& shot:world.projectiles())if((visible(shot.pos,24)&&seen(shot.pos))||(Weapons::areaBeam(shot.type)&&visible(shot.beamStart,24)&&seen(shot.beamStart)))queue.add(Layer::Effects,0,[&assets,&shot] {
         drawProjectile(shot,assets);
     });
     const SpriteAnimation explosion{assets.explosionFrames.size(),.07f};

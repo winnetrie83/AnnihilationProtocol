@@ -22,8 +22,8 @@ inline constexpr WeaponAudio weaponAudio(Battlefield::Object source,Weapons::Pro
     case Object::RocketTurret:return WeaponAudio::Rocket;
     case Object::CannonTurret:return WeaponAudio::Cannon;
     case Object::LightTank:return WeaponAudio::Light;
-    case Object::MediumTank:return WeaponAudio::Medium;
-    case Object::HeavyTank:return WeaponAudio::Heavy;
+    case Object::FlamethrowerTank:case Object::MediumTank:return WeaponAudio::Medium;
+    case Object::MicrowaveTank:case Object::HeavyTank:return WeaponAudio::Heavy;
     case Object::MammothTank:return WeaponAudio::Mammoth;
     default:return WeaponAudio::Pistol;
     }
@@ -36,8 +36,8 @@ inline constexpr TurretAudio turretAudio(Battlefield::Object source,bool seconda
     using Battlefield::Object;
     switch(source){
     case Object::LightTank:return TurretAudio::Light;
-    case Object::MediumTank:return TurretAudio::Medium;
-    case Object::HeavyTank:return TurretAudio::Heavy;
+    case Object::FlamethrowerTank:case Object::MediumTank:return TurretAudio::Medium;
+    case Object::MicrowaveTank:case Object::HeavyTank:return TurretAudio::Heavy;
     case Object::MammothTank:return secondary?TurretAudio::MammothMag:TurretAudio::MammothMain;
     default:return TurretAudio::Defense;
     }

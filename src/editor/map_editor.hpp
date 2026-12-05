@@ -27,6 +27,10 @@ private:
     float inspectorScroll=0, inspectorContent=0;
     using Coord=std::pair<int,int>;
     std::vector<Coord> selection;
+    int selectedPrefab=0;
+    void selectPrefab(int id);
+    int prefabAt(float wx,float wy) const;
+    int selectionStep() const;
     bool terrainSelection=false, dragging=false, marquee=false;
     Vector2 dragStart{}, dragEnd{};
     bool creator=false;
@@ -73,6 +77,7 @@ private:
     int page = 0, terrainId = 0;
     Battlefield::Cell brush;
     std::optional<Battlefield::Cell> clipboard;
+    std::optional<Battlefield::MapData> clipboardPrefab;
     int selectedX = -1, selectedY = -1;
     void palette(const Rendering::GameAssets& assets, int height);
     void objectInput(Rectangle area, float scale, Rectangle viewport);

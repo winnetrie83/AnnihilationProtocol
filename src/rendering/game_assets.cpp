@@ -73,7 +73,7 @@ GameAssets::GameAssets() {
             if(Battlefield::isStructure(object)) continue;
             objects[i]=load(std::string("map_objects/")+Battlefield::objectCatalog[i].sprite);
         }
-        for(std::size_t i=Battlefield::shooterObjectStart;i<objects.size();++i)objects[i]=terrain[Battlefield::shooterTerrainStart+i-Battlefield::shooterObjectStart];
+        for(std::size_t i=Battlefield::shooterObjectStart;i<std::size_t(Battlefield::Object::FlamethrowerTank);++i)objects[i]=terrain[Battlefield::shooterTerrainStart+i-Battlefield::shooterObjectStart];
         for (std::size_t i=0; i<Vehicles::teamColorNames.size(); ++i) {
             const std::string color=Vehicles::teamColorNames[i];
             tankTurretBases[i]=loadColoredAsset(color,"towerDefense_tile181");
@@ -138,7 +138,7 @@ GameAssets::GameAssets() {
             maskCache.emplace(texture.id,mask);return mask;
         };
         for(std::size_t i=1;i<std::size_t(Battlefield::Object::LightTank);++i)masks.objects[i]=makeMask(objects[i]);
-        for(std::size_t i=Battlefield::shooterObjectStart;i<objects.size();++i)masks.objects[i]=makeMask(objects[i]);
+        for(std::size_t i=Battlefield::shooterObjectStart;i<std::size_t(Battlefield::Object::FlamethrowerTank);++i)masks.objects[i]=makeMask(objects[i]);
         // Identical alpha channels: one immutable mask per building/platform pair.
         for(int i=int(Battlefield::Object::RadarPlatform);i<=int(Battlefield::Object::EnergyPlantPlatform);++i){
             const auto building=Battlefield::baseStructure(Battlefield::Object(i));
@@ -154,7 +154,7 @@ GameAssets::GameAssets() {
         resourceIcons[2]=loadAsset("Generic Items/PNG/Colored/genericItem_color_075.png");
         resourceIcons[3]=objects[std::size_t(Battlefield::Object::RedBarrel)];
         trackTextures={load("neutral/tracksSmall"),load("neutral/tracksLarge"),load("neutral/tracksDouble")};
-        const char* crosshairNames[]={"020","089","022","025","009","047","055","031"};
+        const char* crosshairNames[]={"020","089","022","025","009","047","055","031","089","047"};
         for(std::size_t i=0;i<crosshairs.size();++i)
             crosshairs[i]=loadAsset(std::string("Crosshair Pack/PNG/Light/crosshair-")+crosshairNames[i]+".png");
         auto particle=[&](const char* name){return loadAsset(std::string("Particle Pack/PNG (Transparent)/")+name+".png");};
@@ -184,6 +184,8 @@ GameAssets::GameAssets() {
         projectile(ProjectileType::CannonShell,load("colors/dark/bulletDark2_outline"));
         projectile(ProjectileType::TurretRocket,loadAsset("Tower Defense/PNG/Retina/towerDefense_tile252.png"));
         projectile(ProjectileType::BazookaRocket,loadAsset("Tower Defense/PNG/Retina/towerDefense_tile251.png"));
+        projectile(ProjectileType::Flame,flame);
+        projectile(ProjectileType::Microwave,spark);
         for (std::size_t i=0; i<explosionFrames.size(); ++i)
             explosionFrames[i]=load("neutral/explosion"+std::to_string(i+1));
     }

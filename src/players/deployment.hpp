@@ -16,12 +16,14 @@ inline constexpr Economy::ResourceCost classCost(Battlefield::Object type){
     return {-1,0,0,0};
 }
 struct VehicleOption { Battlefield::Object type; Economy::ResourceCost cost; };
-inline constexpr std::array<VehicleOption,5> vehicles{{
+inline constexpr std::array<VehicleOption,7> vehicles{{
     {Battlefield::Object::None,{0,0,0,0}},
     {Battlefield::Object::LightTank,{50,10,0,5}},
     {Battlefield::Object::MediumTank,{75,20,5,10}},
     {Battlefield::Object::HeavyTank,{125,40,10,15}},
-    {Battlefield::Object::MammothTank,{200,60,25,25}}
+    {Battlefield::Object::MammothTank,{200,60,25,25}},
+    {Battlefield::Object::FlamethrowerTank,{110,25,5,20}},
+    {Battlefield::Object::MicrowaveTank,{170,45,30,15}}
 }};
 inline constexpr Economy::ResourceCost vehicleCost(Battlefield::Object type){
     for(auto option:vehicles)if(option.type==type)return option.cost;

@@ -105,7 +105,7 @@ Action Editor::draw(const Rendering::GameAssets& assets, World& world) {
             if (std::filesystem::exists(path) && !confirmSave) {
                 confirmSave = true; message = "Click Overwrite? to replace this map.";
             } else {
-                if(creator){bool any=false;for(int y=0;y<map.objectRows();++y)for(int x=0;x<map.width();++x){const auto& c=map.at(x,y);any|=c.occupied()||c.prefabTerrain||c.terrain!=Terrain::Grass;}if(!any)throw std::runtime_error("Add at least one tile or object");}
+                if(creator){bool any=false;for(int y=0;y<map.objectRows();++y)for(int x=0;x<map.width();++x){const auto& c=map.at(x,y);any|=c.occupied()||c.prefabTerrain||c.terrain!=Terrain::Grass;}if(!any&&map.barriers().empty())throw std::runtime_error("Add at least one tile, object or barrier");}
                 store.save(name,map);refreshPrefabs();dirty=false;confirmSave=false;message="Saved: "+name+".json";
             }
             confirmLoad = confirmNew = false;

@@ -1,3 +1,16 @@
+## 0.2.55 - Custom Object Editing
+- Retain separate instance IDs for prefab objects, terrain and barriers in map format 16 and LAN protocol 55, independent of linked destruction. Older maps and prefab source files remain loadable.
+- Click and drag a placed custom object as one group, including terrain and BarrierBlocks; reject invalid moves atomically. Free movement for non-terrain groups, 64 px alignment for groups containing terrain. Preserve unrelated objects. Former terrain resets to grass.
+- Add group Inspector, move/delete/ungroup, component transforms, applicable owner, movement, concealment, surface, loot, explosion, indestructibility, tank and link settings. Ctrl+C/V copies grouped instances; Group selected objects can regroup previously flattened object parts, without inferring old terrain or barrier membership. Undo/redo supported.
+- Headless prefab grouping, copy, move, map roundtrip, erase/ungroup, editor-layer, specialist and TCP LAN transfer regressions passed. Editor syntax checked with temporary raylib declarations; native graphics/input not tested. No assets changed.
+
+## 0.2.54 - Specialist Tanks
+- Add Flamethrower (medium chassis, specialBarrel7_outline) and Microwave (heavy chassis, specialBarrel5_outline), with team-colored textures, separate tank models, editor entries, deployment costs, ammo, HUD, AI and LAN support.
+- Change Light to specialBarrel2_outline, Medium to specialBarrel3_outline, Heavy to specialBarrel6_outline; align muzzle geometry with actual barrel dimensions. Mammoth unchanged.
+- Add held-fire flame cone (180 px, 44 degrees, 0.12 s pulses) and parallel microwave beam (340 px, 72 px wide, 0.16 s pulses). Nine rays per pulse, collision-clipped, at most one hit per target per pulse. Temporary visual traces and existing sci-fi sound fallbacks; no burn-over-time or special electronic disabling effect.
+- Append tank catalog IDs 591 and 592, retain existing IDs and older map readers. Map format 15, LAN protocol 54. Reuse existing assets.
+- Headless specialist combat, barrier, map and real TCP tests passed; editor, commander AI and three-peer LAN regressions passed. Native raylib graphics/audio not tested.
+
 ## 0.2.53 - Settings Background
 - Reuse the cached battlefield illustration behind the Settings screen (from the main menu or in-game pause menu), with the same centered cover scaling and theme fallback. No additional texture load or new assets. Controls, Audio and Display tabs unchanged. Map format 14 and LAN protocol 51 unchanged. Native rendering not tested.
 

@@ -11,13 +11,15 @@ float distance(Vec a,Vec b){return std::hypot(a.x-b.x,a.y-b.y);}
 constexpr float maxExtent=160.f;
 int damageAgainst(Weapons::ProjectileType type,Object target,int damage){
     const bool armored=isTank(target)||isDefenseTurret(target)||target==Object::HeavyRobot;
+    if(type==Weapons::ProjectileType::Flame)return armored?std::max(1,damage/4):damage;
+    if(type==Weapons::ProjectileType::Microwave)return armored?damage+damage/2:std::max(1,damage*2/3);
     if(type==Weapons::ProjectileType::BazookaRocket)return armored?damage+damage/2:std::max(1,damage/2);
     if(type==Weapons::ProjectileType::CannonShell)return armored?damage:std::max(1,damage*3/4);
     if(!armored)return damage;
     if(type==Weapons::ProjectileType::Pistol||type==Weapons::ProjectileType::ShotgunPellet||type==Weapons::ProjectileType::Rifle){
-        return std::max(1,damage/(target==Object::HeavyTank||target==Object::MammothTank?8:target==Object::MediumTank?6:4));
+        return std::max(1,damage/(target==Object::HeavyTank||target==Object::MicrowaveTank||target==Object::MammothTank?8:(target==Object::MediumTank||target==Object::FlamethrowerTank)?6:4));
     }
-    if(type==Weapons::ProjectileType::Mag||type==Weapons::ProjectileType::Gatling)return std::max(1,damage/(target==Object::HeavyTank||target==Object::MammothTank?4:2));
+    if(type==Weapons::ProjectileType::Mag||type==Weapons::ProjectileType::Gatling)return std::max(1,damage/(target==Object::HeavyTank||target==Object::MicrowaveTank||target==Object::MammothTank?4:2));
     return damage;
 }
 
@@ -305,7 +307,7 @@ void World::stepMines(float dt){
         return !m.active;
     }),minesPlaced.end());
 }
-bool World::advanceShot(Shot& shot,Vec from,Vec to){
+bool World::advanceShot(Shot& shot,Vec from,Vec to,std::vector<EntityId>* hitUnits,std::vector<int>* hitObjects){
     ++counters.raycasts;
     float best=std::numeric_limits<float>::infinity();
     int object=-1;
@@ -338,7 +340,10 @@ bool World::advanceShot(Shot& shot,Vec from,Vec to){
     if(std::isfinite(best)) {
         shot.pos={from.x+(to.x-from.x)*best,from.y+(to.y-from.y)*best};
         shot.life=0;
-        emit(Engine::EventType::ProjectileImpact,shot.pos,target,0,shot.type);
+        // Each pulse hits a given target at most once, even if several rays intersect it.
+        if(target&&hitUnits){if(std::find(hitUnits->begin(),hitUnits->end(),target)!=hitUnits->end())return false;hitUnits->push_back(target);}
+        if(object>=0&&hitObjects){if(std::find(hitObjects->begin(),hitObjects->end(),object)!=hitObjects->end())return false;hitObjects->push_back(object);}
+        if(!Weapons::areaBeam(shot.type))emit(Engine::EventType::ProjectileImpact,shot.pos,target,0,shot.type);
         if(object>=0){const auto& cell=at(object%map.width(),object/map.width());int amount=shot.damage;
             if(isFunctionalStructure(cell.object)&&!Weapons::explosive(shot.type))amount=std::max(1,amount/3);
             damageObject(object,amount,shot.team);
@@ -380,9 +385,34 @@ void World::launchShot(Shot shot,Vec origin){
     // or letting a protruding muzzle shoot through it.
     if(advanceShot(shot,origin,shot.pos))shots.push_back(shot);
 }
+void World::fireAreaBeam(Shot shot,Vec origin,float range){
+    // Nine collision-tested rays form a cone or broad parallel beam. Damage is applied
+    // immediately and at most once per target per pulse; the saved rays are visuals only.
+    std::vector<EntityId> hitUnits;std::vector<int> hitObjects;
+    const auto side=AnnihilationProtocol::forward(shot.heading+90.f);
+    for(int i=0;i<Weapons::beamRays;++i){
+        const float fraction=2.f*i/(Weapons::beamRays-1)-1.f;
+        Shot ray=shot;
+        if(ray.type==Weapons::ProjectileType::Flame)ray.heading+=fraction*Weapons::flameHalfAngle;
+        else {ray.pos.x+=side.x*fraction*Weapons::microwaveHalfWidth;ray.pos.y+=side.y*fraction*Weapons::microwaveHalfWidth;}
+        const Vec start=ray.pos;
+        if(!advanceShot(ray,origin,start,&hitUnits,&hitObjects))continue;
+        const auto d=AnnihilationProtocol::forward(ray.heading);
+        // Clip the line along its original direction at the map edge, not separately per axis.
+        float length=range;
+        if(d.x>0)length=std::min(length,(map.width()*tile-start.x)/d.x);
+        if(d.x<0)length=std::min(length,-start.x/d.x);
+        if(d.y>0)length=std::min(length,(map.height()*tile-start.y)/d.y);
+        if(d.y<0)length=std::min(length,-start.y/d.y);
+        advanceShot(ray,start,{start.x+d.x*length,start.y+d.y*length},&hitUnits,&hitObjects);
+        ray.beamStart=start;ray.life=Weapons::beamLifetime;ray.speed=0;
+        shots.push_back(ray);
+    }
+}
 void World::stepShots(float dt){
     for(auto& shot:shots){
         float elapsed=std::min(dt,shot.life);if(elapsed<=0)continue;
+        if(Weapons::areaBeam(shot.type)){shot.life-=elapsed;continue;}
         auto dir=AnnihilationProtocol::forward(shot.heading);
         Vec from=shot.pos,to{from.x+dir.x*shot.speed*elapsed,from.y+dir.y*shot.speed*elapsed};
         if(advanceShot(shot,from,to))shot.life-=elapsed;

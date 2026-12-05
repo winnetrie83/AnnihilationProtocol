@@ -18,10 +18,10 @@ struct UnitSpec {
     float weaponPivotX = .5f;
     Vehicles::TankStats driver{}; // Explicit driver-specific balance; all other values are shared.
 };
-inline constexpr std::array<UnitSpec,15> unitSpecs{{
-    {"medium_{color}_outline","specialBarrel3_outline", 245,420,.65f,530,18,25, 280,55,1, .48f,.40f,.80f, Weapons::ProjectileType::CannonShell,.5f,{245,185,.65f,420.f,"Light tank"}},
-    {"tankBody_darkLarge_outline","specialBarrel6_outline", 200,480,.85f,520,23,33, 460,85,1, 52.f/76.f,.50f,.80f, Weapons::ProjectileType::CannonShell,.5f,{200,150,.85f,480.f,"Medium tank"}},
-    {"heavy_{color}_outline","specialBarrel5_outline", 135,540,1.1f,460,32,36, 700,125,1, 52.f/76.f,.56f,.80f, Weapons::ProjectileType::CannonShell,.5f,{135,95,1.1f,540.f,"Heavy tank"}},
+inline constexpr std::array<UnitSpec,17> unitSpecs{{
+    {"medium_{color}_outline","specialBarrel2_outline", 245,420,.65f,530,18,25, 280,55,1, .48f,.40f,.80f, Weapons::ProjectileType::CannonShell,.5f,{245,185,.65f,420.f,"Light tank"}},
+    {"tankBody_darkLarge_outline","specialBarrel3_outline", 200,480,.85f,520,23,33, 460,85,1, 52.f/76.f,.50f,.80f, Weapons::ProjectileType::CannonShell,.5f,{200,150,.85f,480.f,"Medium tank"}},
+    {"heavy_{color}_outline","specialBarrel6_outline", 135,540,1.1f,460,32,36, 700,125,1, 52.f/76.f,.56f,.80f, Weapons::ProjectileType::CannonShell,.5f,{135,95,1.1f,540.f,"Heavy tank"}},
     {"tankBody_huge_outline","specialBarrel4_outline", 95,580,.45f,440,36,39, 1000,180,1, .62f,.70f,.80f, Weapons::ProjectileType::CannonShell,.5f,{95,75,.45f,580.f,"Mammoth tank"}},
     {"soldier1_shotgun","", 104,145,.65f,500,11,16, 100,12,5, .5f,0,0, Weapons::ProjectileType::ShotgunPellet},
     {"soldier1_gun","", 92,220,.36f,580,11,15, 115,18,1, .5f,0,0, Weapons::ProjectileType::Pistol},
@@ -34,6 +34,8 @@ inline constexpr std::array<UnitSpec,15> unitSpecs{{
     {"towerDefense_tile181","towerDefense_tile205", 0,510,1.6f,380,26,30, 420,125,1, .5f,.5f,60.f/128.f, Weapons::ProjectileType::TurretRocket},
     {"barricadeMetal","specialBarrel3_outline", 0,230,.22f,580,12,19, 120,10,1, .50f,.34f,Vehicles::specialBarrelMount, Weapons::ProjectileType::Gatling, .50f},
     {"robot1_gun","", 90,270,.35f,560,12,16, 145,18,1, .6f,0,0, Weapons::ProjectileType::Rifle},
+    {"tankBody_darkLarge_outline","specialBarrel7_outline", 200,180,.12f,10000,23,33, 460,14,1, 52.f/76.f,.50f,.80f, Weapons::ProjectileType::Flame,.5f,{200,150,.12f,180.f,"Flamethrower tank"}},
+    {"heavy_{color}_outline","specialBarrel5_outline", 135,340,.16f,10000,32,36, 700,12,1, 52.f/76.f,.56f,.80f, Weapons::ProjectileType::Microwave,.5f,{135,95,.16f,340.f,"Microwave tank"}},
 }};
 inline const UnitSpec& unitSpec(Object type) { return unitSpecs.at(unitIndex(type)); }
 inline constexpr Vehicles::TankType tankTypeFor(Object object) {
@@ -41,6 +43,8 @@ inline constexpr Vehicles::TankType tankTypeFor(Object object) {
     case Object::LightTank: return Vehicles::TankType::Light;
     case Object::HeavyTank: return Vehicles::TankType::Heavy;
     case Object::MammothTank: return Vehicles::TankType::Mammoth;
+    case Object::FlamethrowerTank: return Vehicles::TankType::Flamethrower;
+    case Object::MicrowaveTank: return Vehicles::TankType::Microwave;
     default: return Vehicles::TankType::Medium;
     }
 }
@@ -49,6 +53,8 @@ inline constexpr Object tankObjectFor(Vehicles::TankType type) {
     case Vehicles::TankType::Light: return Object::LightTank;
     case Vehicles::TankType::Heavy: return Object::HeavyTank;
     case Vehicles::TankType::Mammoth: return Object::MammothTank;
+    case Vehicles::TankType::Flamethrower: return Object::FlamethrowerTank;
+    case Vehicles::TankType::Microwave: return Object::MicrowaveTank;
     default: return Object::MediumTank;
     }
 }

@@ -39,7 +39,7 @@ public:
         const bool heavy=Weapons::explosive(e.projectile);
         if(e.type==EventType::WeaponFired||e.type==EventType::MuzzleFlash){
             add({e.position,{},0,heavy?.12f:.065f,heavy?14.f:7.f,ParticleKind::Flash,e.heading,heavy?1u:0u});
-            if(!heavy){auto side=AnnihilationProtocol::forward(e.heading+90.f);add({e.position,{side.x*22,side.y*22},0,.75f,2.5f,ParticleKind::Casing,e.heading+45.f});}
+            if(!heavy&&!Weapons::areaBeam(e.projectile)){auto side=AnnihilationProtocol::forward(e.heading+90.f);add({e.position,{side.x*22,side.y*22},0,.75f,2.5f,ParticleKind::Casing,e.heading+45.f});}
             if(heavy)add({e.position,{4,-7},0,.55f,9,ParticleKind::Smoke,e.heading});
         }else if(e.type==EventType::ProjectileImpact){
             add({e.position,{},0,.15f,heavy?12.f:5.f,ParticleKind::Spark});

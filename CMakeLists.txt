@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(AnnihilationProtocol VERSION 0.2.53 LANGUAGES C CXX)
+project(AnnihilationProtocol VERSION 0.2.55 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -62,6 +62,7 @@ add_executable(AnnihilationProtocol
     src/editor/editor_preview.cpp
     src/editor/editor_properties.cpp
     src/map/map_data.cpp
+    src/map/prefab.cpp
     src/map/map_data.hpp
     src/map/map_file.cpp
     src/map/map_file.hpp
@@ -107,6 +108,10 @@ add_executable(AnnihilationProtocol
     src/weapons/ammunition.hpp
     src/tanks/light_tank.cpp
     src/tanks/light_tank.hpp
+    src/tanks/flamethrower_tank.cpp
+    src/tanks/flamethrower_tank.hpp
+    src/tanks/microwave_tank.cpp
+    src/tanks/microwave_tank.hpp
     src/tanks/mammoth_tank.cpp
     src/tanks/mammoth_tank.hpp
     src/world/combat_units.hpp

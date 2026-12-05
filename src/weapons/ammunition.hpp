@@ -16,6 +16,8 @@ inline constexpr AmmoSpec ammoSpec(ProjectileType type) {
     case ProjectileType::TurretRocket:  return {4,12,2.8f};
     case ProjectileType::BazookaRocket: return {1,8,2.4f};
     case ProjectileType::Mag:            return {50,200,2.5f};
+    case ProjectileType::Flame:         return {50,150,2.4f};
+    case ProjectileType::Microwave:     return {40,120,2.8f};
     default:                            return {1,0,1.f};
     }
 }

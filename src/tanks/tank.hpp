@@ -10,7 +10,7 @@ namespace Battlefield { class World; struct CombatUnit; }
 namespace Vehicles {
 using AnnihilationProtocol::Vec;
 struct Input { float throttle = 0, turn = 0, aim = 0; bool fire = false; bool aimChanged = true; };
-enum class TankType : std::uint8_t { Medium, Heavy, Light, Mammoth };
+enum class TankType : std::uint8_t { Medium, Heavy, Light, Mammoth, Flamethrower, Microwave };
 struct TankStats {
     float speed, turnSpeed, fireInterval, range;
     const char* name;

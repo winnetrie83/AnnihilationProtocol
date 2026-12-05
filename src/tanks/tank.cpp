@@ -4,6 +4,8 @@
 #include "medium_tank.hpp"
 #include "heavy_tank.hpp"
 #include "mammoth_tank.hpp"
+#include "flamethrower_tank.hpp"
+#include "microwave_tank.hpp"
 #include <algorithm>
 namespace Vehicles {
 // Vereiste 5/7/8/9/27: virtual model behaviour works directly on shared entity state.
@@ -14,10 +16,14 @@ const Tank& model(TankType type) {
     static const MediumTank m;
     static const HeavyTank h;
     static const MammothTank mm;
+    static const FlamethrowerTank flame;
+    static const MicrowaveTank microwave;
     switch(type) {
         case TankType::Light:return l;
         case TankType::Heavy:return h;
         case TankType::Mammoth:return mm;
+        case TankType::Flamethrower:return flame;
+        case TankType::Microwave:return microwave;
         default:return m;
     }
 }

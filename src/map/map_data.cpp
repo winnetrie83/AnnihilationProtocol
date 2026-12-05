@@ -30,16 +30,17 @@ MapData::MapData(int width, int height, const std::vector<Cell>& cells)
 const Cell& MapData::at(int x, int y) const { return cells.at(index(x, y)); }
 void MapData::setCell(int x, int y, Cell cell) {
     if(!supportsTeamOwnership(cell.object)) cell.team=neutralTeam;
-    if(y>=rows){cell.terrain=Terrain::Grass;cell.prefabTerrain=false;}
+    if(y>=rows){cell.terrain=Terrain::Grass;cell.prefabTerrain=false;cell.terrainPrefabId=0;}
+    if(!cell.occupied())cell.prefabId=0;
     cells.at(index(x, y)) = cell;
 }
 
 void MapData::ensureLayers(int count){if(count<1||count>maxObjectLayers)throw std::runtime_error("Object layer limit");if(count>layers())cells.resize(std::size_t(columns)*rows*count);}
 int MapData::freeObjectRow(int x,int y) const {int top=-1;for(int layer=0;layer<layers();++layer)if(at(x,y+layer*rows).occupied())top=layer;if(top+1<maxObjectLayers)return y+(top+1)*rows;for(int layer=0;layer<layers();++layer)if(!at(x,y+layer*rows).occupied())return y+layer*rows;return -1;}
-int MapData::placeObject(int x,int y,Cell c){int slot=freeObjectRow(x,y);if(slot<0)return -1;ensureLayers(slot/rows+1);const auto old=at(x,slot);c.terrain=old.terrain;c.prefabTerrain=old.prefabTerrain;setCell(x,slot,c);return slot;}
+int MapData::placeObject(int x,int y,Cell c){int slot=freeObjectRow(x,y);if(slot<0)return -1;ensureLayers(slot/rows+1);const auto old=at(x,slot);c.terrain=old.terrain;c.prefabTerrain=old.prefabTerrain;c.terrainPrefabId=old.terrainPrefabId;setCell(x,slot,c);return slot;}
 void MapData::addBarrier(BarrierBlock b){
-    if(b.x<0||b.y<0||b.w<1||b.h<1||b.w>128||b.h>128||b.x>columns*tile-b.w||b.y>rows*tile-b.h)throw std::runtime_error("Invalid barrier");
-    if(!barrierBlocks.empty()){const auto& a=barrierBlocks.back();if(a.x==b.x&&a.y==b.y&&a.w==b.w&&a.h==b.h)return;}
+    if(b.prefabId<0||b.prefabId>maxPrefabId||b.x<0||b.y<0||b.w<1||b.h<1||b.w>128||b.h>128||b.x>columns*tile-b.w||b.y>rows*tile-b.h)throw std::runtime_error("Invalid barrier");
+    if(!barrierBlocks.empty()){const auto& a=barrierBlocks.back();if(a.x==b.x&&a.y==b.y&&a.w==b.w&&a.h==b.h&&a.prefabId==b.prefabId)return;}
     if(barrierBlocks.size()>=maxBarrierBlocks)throw std::runtime_error("Barrier limit reached");
     barrierBlocks.push_back(b);
 }
@@ -48,7 +49,7 @@ void MapData::eraseBarrier(BarrierBlock b){
     std::vector<BarrierBlock> result;result.reserve(barrierBlocks.size());
     for(auto a:barrierBlocks){int l=std::max(a.x,b.x),r=std::min(a.x+a.w,b.x+b.w),t=std::max(a.y,b.y),d=std::min(a.y+a.h,b.y+b.h);
         if(l>=r||t>=d){result.push_back(a);continue;}
-        auto keep=[&](int x,int y,int w,int h){if(w>0&&h>0)result.push_back({x,y,w,h});};
+        auto keep=[&](int x,int y,int w,int h){if(w>0&&h>0)result.push_back({x,y,w,h,a.prefabId});};
         keep(a.x,a.y,a.w,t-a.y);keep(a.x,d,a.w,a.y+a.h-d);keep(a.x,t,l-a.x,d-t);keep(r,t,a.x+a.w-r,d-t);
     }if(result.size()>maxBarrierBlocks)throw std::runtime_error("Barrier limit reached");barrierBlocks.swap(result);
 }
@@ -59,7 +60,7 @@ void MapData::resize(int width, int height) {
         for (int x=0; x<columns; ++x) {
             const Cell& cell=at(x,y);
             if (x<width && physicalY(y)<height) resized.setCell(x,physicalY(y)+(y/rows)*height,cell);
-            else if (cell.object!=Object::None || cell.spawn || cell.terrain!=Terrain::Grass)
+            else if (cell.object!=Object::None || cell.spawn || cell.terrain!=Terrain::Grass || cell.terrainPrefabId || cell.prefabTerrain)
                 throw std::runtime_error("Resize would remove edited tiles or objects");
         }
     for(auto b:barrierBlocks)resized.addBarrier(b);
@@ -77,6 +78,7 @@ void MapData::validate() const {
         if(int(c.terrain)>=int(terrainCatalog.size())||int(c.object)>=int(objectCatalog.size())||c.rotation<0||c.rotation>3||c.offsetX<0||c.offsetX>=tile||c.offsetY<0||c.offsetY>=tile||c.sizePercent<50||c.sizePercent>200||c.team>neutralTeam||(c.team==neutralTeam&&isFunctionalStructure(c.object))) throw std::runtime_error("Invalid map object or owner");
         if(int(c.walkMode)>3||c.lootType<0||c.lootType>3||c.lootAmount<0||c.lootAmount>1000)throw std::runtime_error("Invalid object properties");
         if(c.linkGroup<0||c.linkGroup>maxMapSize*maxMapSize||(c.object==Object::None&&c.linkGroup))throw std::runtime_error("Invalid link group");
+        if(c.prefabId<0||c.prefabId>maxPrefabId||c.terrainPrefabId<0||c.terrainPrefabId>maxPrefabId)throw std::runtime_error("Invalid prefab ID");
         if(c.unmanned&&!isTank(c.object))throw std::runtime_error("Only tanks can be unmanned");
     }
     auto teams=spawnTeams();

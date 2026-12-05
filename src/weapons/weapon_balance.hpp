@@ -4,6 +4,9 @@
 #include <cmath>
 namespace Weapons {
 // Provisional gameplay tuning; no directional armor zones.
+inline constexpr bool areaBeam(ProjectileType t){return t==ProjectileType::Flame||t==ProjectileType::Microwave;}
+inline constexpr float flameHalfAngle=22.f, microwaveHalfWidth=36.f, beamLifetime=.15f;
+inline constexpr int beamRays=9;
 inline constexpr bool explosive(ProjectileType t){return t==ProjectileType::CannonShell||t==ProjectileType::TurretRocket||t==ProjectileType::BazookaRocket;}
 inline constexpr float splashRadius(ProjectileType t){return t==ProjectileType::CannonShell?28.f:t==ProjectileType::TurretRocket?38.f:t==ProjectileType::BazookaRocket?24.f:0.f;}
 inline constexpr float spreadDegrees(ProjectileType t,bool moving){

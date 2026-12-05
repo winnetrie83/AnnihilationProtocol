@@ -55,11 +55,12 @@ bool World::fireTankWeapon(CombatUnit& u,TurretSlot slot,float interval,float sp
     cooldown=interval;
     if(slot==TurretSlot::Secondary)u.secondary.recoil=.08f;
     else if(barrel==1)u.rightRecoil=.16f;
-    else u.recoil=.16f;
+    else if(!Weapons::areaBeam(unitSpec(u.type).projectile))u.recoil=.16f;
     if(twin)u.nextBarrel=1-u.nextBarrel;
-    const auto projectile=slot==TurretSlot::Secondary?Weapons::ProjectileType::Mag:Weapons::ProjectileType::CannonShell;
+    const auto projectile=slot==TurretSlot::Secondary?Weapons::ProjectileType::Mag:unitSpec(u.type).projectile;
     const auto shooter=slot==TurretSlot::Secondary&&u.crew.passenger()?u.crew.passenger():u.controller;
-    launchShot({muzzle,aim+Weapons::nextSpread(u.spreadSeed,Weapons::spreadDegrees(projectile,u.moving)),range/speed,speed,u.team,damage,u.controller!=0,projectile,u.id,shooter},origin);
+    Shot shot{muzzle,aim+Weapons::nextSpread(u.spreadSeed,Weapons::spreadDegrees(projectile,u.moving)),range/speed,speed,u.team,damage,u.controller!=0,projectile,u.id,shooter};
+    if(Weapons::areaBeam(projectile))fireAreaBeam(shot,origin,range);else launchShot(shot,origin);
     if(u.controller)++fired;
     emit(Engine::EventType::WeaponFired,muzzle,u.id,shooter,projectile,aim);
     if(ammo.reloading())emit(Engine::EventType::WeaponReloaded,origin,u.id,shooter,projectile);

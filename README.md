@@ -1,6 +1,25 @@
-# Annihilation Protocol v0.2.53 — Settings Background
+# Annihilation Protocol v0.2.55 — Custom Object Editing
 
 ## Current release
+
+Install over v0.2.54 and preserve assets, maps, custom object files, settings and .git. Map format 16 and LAN protocol 55 retain a separate editor-only prefab ID for each placed custom object, its terrain tiles and BarrierBlocks. These IDs are independent of gameplay destruction links. Existing maps and custom object definitions can still be loaded; old placed compositions were flattened without an ID, so re-stamp them from the Custom library or select their loose object parts and use **Group selected objects**. The latter does not automatically recover old terrain or BarrierBlocks.
+
+Click a component of a grouped Custom Object to select the whole instance. Drag to move all components (or use Move custom object), including its terrain and barriers. Object-only and barrier-only groups support free movement with Object Snap off; groups containing actual terrain tiles move in 64-pixel steps to keep terrain grid-aligned. Moving/deleting owned terrain resets its previous cells to grass; existing ungrouped destination terrain is replaced as with ordinary prefab placement, and terrain owned by a different prefab is protected. Ctrl+C/V copies the selected instance with independent prefab and destruction-link IDs. The Inspector supports owner, applicable scenery collision/surface/concealment/explosion/loot settings, tank control, component rotation and component size (not a whole-composition rotation or resize), destruction links, ungroup and delete. Mixed group settings apply to eligible components, not to terrain or BarrierBlocks. Changes are undoable. Native raylib mouse interactions/rendering were not tested; the full editor passed syntax checking against temporary declarations. Headless C++ prefab, map, editor-layer, specialist and three-peer LAN regressions passed, including persistent prefab IDs during map transfer.
+
+### Specialist Tanks (v0.2.54)
+
+Install over v0.2.53. Preserve all existing assets, maps, settings and .git. This update adds two specialist tank models to the existing Tank hierarchy, the deployment menu and editor Units palette. Both use the installed team-colored Kenney hulls and barrels, with the same collider and movement as their corresponding medium/heavy chassis. New map IDs 591 and 592 are appended without shifting existing assets; saves use map format 15 and load older maps. All LAN peers must use protocol 54.
+
+| Tank | Hull | Barrel | HP | Range from muzzle | Damage per pulse |
+|---|---|---|---:|---:|---:|
+| Flamethrower | Medium | specialBarrel7_outline | 460 | 180 | 14 infantry / 3 armor |
+| Microwave | Heavy | specialBarrel5_outline | 700 | 340 | 8 infantry / 18 armor |
+
+Flamethrower: 44-degree cone, 0.12 s pulse interval, 50 loaded / 150 reserve, 2.4 s reload; cost 110 credits, 25 metal, 5 electronics, 20 oil. Microwave: 72 px wide parallel beam, 0.16 s pulse interval, 40 loaded / 120 reserve, 2.8 s reload; cost 170 credits, 45 metal, 30 electronics, 15 oil. Both are held-fire weapons using nine collision-tested rays per pulse, with at most one hit per target per pulse and no splash or lingering damage. Existing solid cover and BarrierBlocks stop the rays; existing friendly-fire rules remain. Armor damage includes defense turrets and heavy androids. Values are provisional.
+
+Light tank now uses specialBarrel2_outline, Medium uses specialBarrel3_outline, Heavy uses specialBarrel6_outline. Barrel dimensions and muzzle layout are updated. Mammoth main and MAG remain unchanged. All five named Retina barrels exist in the 14 team-color asset folders. No new PNGs or sounds are needed. Beam effects are drawn in code; temporary firing sounds reuse existing Sci-Fi Sounds, not dedicated flame/microwave recordings. The AI Armor deployment preference includes both specialist vehicles. Headless C++17 simulation and TCP tests passed, including map roundtrip, beam damage, barrier interception and synchronized specialist deployments; existing editor, commander AI and LAN smoke regressions passed. Native raylib build and visual/audio quality are not verified (raylib unavailable locally, dependency host DNS resolution failed).
+
+### Settings Background (v0.2.53)
 
 Install over v0.2.52. The shared UI Skin now draws the existing battlefield illustration behind the Settings screen as well, whether opened from the main menu or the in-game pause menu. All three settings tabs retain their existing layout and controls. The texture is reused without an additional load; aspect-ratio-preserving cover scaling and fallback remain unchanged. No new assets, map or LAN protocol changes. Native graphical rendering was not tested.
 

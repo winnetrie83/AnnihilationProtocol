@@ -37,7 +37,7 @@ struct DeploymentMenu {
         }
         Skin::label("INFANTRY",{x+16,y+77,half,23},18,GOLD);
         Skin::label("OPTIONAL VEHICLE",{x+32+half,y+77,half,23},18,GOLD);
-        const float row=std::min(36.f,(h-300)/5.f);
+        const float row=std::min(36.f,(h-280)/float(Players::vehicles.size())-3.f);
         for(int i=0;i<5;++i){
             const auto& c=Players::classes[i];const Rectangle r{x+16,y+104+i*(row+3),half,row};
             const std::string label=std::string(roleName(c.type))+" | "+Economy::costLabel(c.cost);
@@ -46,14 +46,14 @@ struct DeploymentMenu {
         }
         const auto& choice=Players::classes[selected];const bool driver=canDriveVehicles(choice.type);
         if(!driver)vehicle=0;
-        for(int i=0;i<5;++i){
+        for(int i=0;i<int(Players::vehicles.size());++i){
             const auto& v=Players::vehicles[i];const Rectangle r{x+32+half,y+104+i*(row+3),half,row};
             const std::string label=i?std::string(objectCatalog[int(v.type)].name)+" | "+Economy::costLabel(v.cost):"None - on foot";
             if(skin.button(label.c_str(),r,!pending&&(i==0||driver)))vehicle=i;
             if(i==vehicle)DrawRectangleLinesEx(r,2,Theme::glow);
         }
         const auto& v=Players::vehicles[vehicle];const auto& spec=unitSpec(choice.type);
-        const float details=y+104+5*(row+3)+4;
+        const float details=y+104+Players::vehicles.size()*(row+3)+4;
         const auto portrait=[&](Object type,float left){const auto t=assets.unitBody(type,player.team);if(t.id){const float scale=48.f/std::max(t.width,t.height);DrawTexturePro(t,{0,0,float(t.width),float(t.height)},{left+24,details+26,t.width*scale,t.height*scale},{t.width*scale/2,t.height*scale/2},0,WHITE);}};
         portrait(choice.type,x+16);
         Skin::label(TextFormat("%s | %d HP | %.0f speed",choice.weapon,spec.health,spec.speed),{x+70,details,half-54,22},15);

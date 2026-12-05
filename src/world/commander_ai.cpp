@@ -73,7 +73,7 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick){
     if(w.needsDeployment(id)){
         if(p.respawnRemaining>0||!w.hasHQ(p.team)||tick%30!=id%30)return order;
         b={};Object role=Object::RifleSoldier,vehicle=Object::None;
-        if(armored){role=Object::PistolSoldier;for(auto v:{Object::HeavyTank,Object::MediumTank,Object::LightTank})if(w.canAfford(p.team,Players::deploymentCost(role,v))){vehicle=v;break;}}
+        if(armored){role=Object::PistolSoldier;for(auto v:{Object::MicrowaveTank,Object::HeavyTank,Object::FlamethrowerTank,Object::MediumTank,Object::LightTank})if(w.canAfford(p.team,Players::deploymentCost(role,v))){vehicle=v;break;}}
         else if(engineer&&w.canAfford(p.team,Players::classCost(Object::ShotgunSoldier)))role=Object::ShotgunSoldier;
         else if(!economic&&std::any_of(in.contacts.begin(),in.contacts.end(),[](auto& c){return !c.neutral&&isTank(c.type);})&&w.canAfford(p.team,Players::classCost(Object::BazookaSoldier)))role=Object::BazookaSoldier;
         order.deploy=role;order.vehicle=vehicle;return order;
@@ -137,7 +137,7 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick){
     if(b.kind==Capture&&p.vehicle&&!enemyNear&&d<=stop+6&&tick%30==id%30)order.actions.push_back({Action::Interact,u.aim});
     if(b.kind==Mount&&!p.vehicle&&d<105&&tick%30==id%30)order.actions.push_back({Action::Interact,u.aim});
     if(armored&&!p.vehicle&&!enemyNear&&hqDist<spawnRadius-20&&b.kind!=Capture&&b.kind!=Mount&&tick%120==id%120&&w.canRedeploy(id)){
-        for(auto v:{Object::HeavyTank,Object::MediumTank,Object::LightTank})if(w.canAfford(p.team,Players::deploymentCost(Object::PistolSoldier,v))){order.deploy=Object::PistolSoldier;order.vehicle=v;return order;}
+        for(auto v:{Object::MicrowaveTank,Object::HeavyTank,Object::FlamethrowerTank,Object::MediumTank,Object::LightTank})if(w.canAfford(p.team,Players::deploymentCost(Object::PistolSoldier,v))){order.deploy=Object::PistolSoldier;order.vehicle=v;return order;}
     }
     if(b.kind==Return&&hqDist<spawnRadius-20&&hqSite>=0){if(empty&&tick%30==id%30){order.actions.push_back({Action::Reload,u.aim});}if(!empty&&low&&hqDist<250&&w.structureStacks(p.team,Object::Hospital)==0&&!p.vehicle&&tick%60==id%60&&w.canRedeploy(id))order.deploy=Object::RifleSoldier;}
     if(tick>=b.nextPath||std::abs(b.pathStop-stop)>32){b.path=route(w,in,u,target,stop);b.nextPath=tick+90+(id%5)*7;b.pathStop=stop;}

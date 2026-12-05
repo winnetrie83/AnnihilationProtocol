@@ -2,6 +2,7 @@
 #include "audio_cache.hpp"
 #include "game_events.hpp"
 #include "weapon_audio.hpp"
+#include "weapon_balance.hpp"
 #include "world.hpp"
 #include "game_settings.hpp"
 #include <algorithm>
@@ -14,7 +15,7 @@
 namespace Resources {
 inline constexpr float enginePitch(Battlefield::Object type,bool moving){
     using Battlefield::Object;
-    const float base=type==Object::LightTank?1.32f:type==Object::HeavyTank?.78f:type==Object::MammothTank?.54f:1.f;
+    const float base=type==Object::LightTank?1.32f:(type==Object::HeavyTank||type==Object::MicrowaveTank)?.78f:type==Object::MammothTank?.54f:1.f;
     return base*(moving?1.12f:.82f);
 }
 // All samples live in AudioCache. Aliases own playback state, not the sample
@@ -24,7 +25,7 @@ public:
     explicit SpatialAudio(const std::filesystem::path& assets):enabled(IsAudioDeviceReady()){
         if(!enabled)return;
         auto load=[&](const char* name){return cache.load((assets/"Sci-Fi Sounds/Audio"/name).string());};
-        fallback={load("laserSmall_000.ogg"),load("laserLarge_001.ogg"),load("laserSmall_002.ogg"),load("laserRetro_001.ogg"),load("laserLarge_000.ogg"),load("laserLarge_003.ogg"),load("laserLarge_004.ogg"),load("laserRetro_003.ogg")};
+        fallback={load("laserSmall_000.ogg"),load("laserLarge_001.ogg"),load("laserSmall_002.ogg"),load("laserRetro_001.ogg"),load("laserLarge_000.ogg"),load("laserLarge_003.ogg"),load("laserLarge_004.ogg"),load("laserRetro_003.ogg"),load("laserLarge_001.ogg"),load("laserRetro_003.ogg")};
         impact=load("impactMetal_000.ogg");explosion=load("explosionCrunch_000.ogg");
         heavyExplosion=load("explosionCrunch_003.ogg");enter=load("doorOpen_000.ogg");leave=load("doorClose_000.ogg");reloadFallback=load("computerNoise_000.ogg");
         engine=load("engineCircular_000.ogg");
@@ -72,9 +73,9 @@ public:
         case EventType::WeaponFired:{
             // The old Mammoth sample contains two reports; reuse the single heavy cannon sound.
             const auto i=std::size_t(source==Battlefield::Object::MammothTank&&e.projectile==Weapons::ProjectileType::CannonShell?WeaponAudio::Heavy:weaponAudio(source,e.projectile));
-            sound=choose(shots[i]);
+            sound=Weapons::areaBeam(e.projectile)?Sound{}:choose(shots[i]);
             if(!sound.frameCount)sound=fallback.at(std::size_t(e.projectile));
-            gain=settings.weapons*.65f;
+            gain=settings.weapons*(Weapons::areaBeam(e.projectile)?.22f:.65f);
             pitch=std::uniform_real_distribution<float>(.97f,1.03f)(random);
             break;}
         case EventType::ProjectileImpact:sound=impact;gain*=.45f;break;
