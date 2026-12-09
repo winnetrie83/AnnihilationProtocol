@@ -4,7 +4,9 @@
 #include "tank.hpp"
 namespace Vehicles {
 // Vereiste 4: 4. useful and correct inheritance (explain why)
-// MediumTank hergebruikt de beweging en schietlogica van Tank en levert eigen parameters.
+// MediumTank is een Tank en erft de gedeelde bewegingsfunctie step().
+// Met override geeft dit model zijn eigen eigenschappen en type terug.
+// Daardoor hoeven we de bewegingslogica niet opnieuw te schrijven.
 class MediumTank final : public Tank {
 public:
     const TankStats& stats() const override;

@@ -1,0 +1,2326 @@
+{
+  "version": 1,
+  "title": "Annihilation Protocol v0.2.57 - UML klassendiagram",
+  "nodes": [
+    {
+      "id": "app",
+      "name": "AnnihilationProtocol::GameApplication",
+      "kind": "class",
+      "abstract": false,
+      "x": 3929,
+      "y": 1906,
+      "attributes": [],
+      "operations": [
+        "+ execute() : int",
+        "- run() : int"
+      ]
+    },
+    {
+      "id": "world",
+      "name": "Battlefield::World",
+      "kind": "class",
+      "abstract": false,
+      "x": 2453,
+      "y": 2618,
+      "attributes": [
+        "- map : MapData",
+        "- originalMap : MapData",
+        "- registry : Registry",
+        "- grid : SpatialGrid",
+        "- players : Roster",
+        "- teamResources : ResourceStockpile[14]",
+        "- shots : vector<Shot>",
+        "- spriteMasks : const MaskCatalog*"
+      ],
+      "operations": [
+        "+ loadMatch(map, playerNumber) : void",
+        "+ step(input, dt, passenger) : void",
+        "+ stepPlayers(inputs, dt, passenger) : void",
+        "+ command(player, action, aim) : const char*",
+        "+ deployPlayer(id, type, vehicle) : const char*",
+        "+ startConstruction(id, index) : const char*",
+        "+ units() : const vector<CombatUnit>&",
+        "+ mapData() : const MapData&"
+      ]
+    },
+    {
+      "id": "registry",
+      "name": "Entities::Registry",
+      "kind": "class",
+      "abstract": false,
+      "x": 2096,
+      "y": 1837,
+      "attributes": [
+        "- first : EntityId",
+        "- next : EntityId",
+        "- entries : vector<CombatUnit>"
+      ],
+      "operations": [
+        "+ add(value : CombatUnit) : EntityId",
+        "+ at(id : EntityId) : CombatUnit&",
+        "+ clear() : void",
+        "+ resetMatch() : void"
+      ]
+    },
+    {
+      "id": "roster",
+      "name": "Players::Roster",
+      "kind": "class",
+      "abstract": false,
+      "x": 1643,
+      "y": 1945,
+      "attributes": [
+        "- slots : array<optional<PlayerState>>"
+      ],
+      "operations": [
+        "+ contains(id) : bool",
+        "+ add(player : PlayerState) : bool",
+        "+ at(id) : PlayerState&",
+        "+ clear() : void"
+      ]
+    },
+    {
+      "id": "player",
+      "name": "Players::PlayerState",
+      "kind": "class",
+      "abstract": false,
+      "x": 1168,
+      "y": 1152,
+      "attributes": [
+        "+ id : PlayerId",
+        "+ infantry : EntityId",
+        "+ vehicle : EntityId",
+        "+ team : uint8_t",
+        "+ ammo : Ammunition[5]",
+        "+ stats : MatchStats",
+        "+ respawnRemaining : float"
+      ],
+      "operations": [
+        "+ controlled() : EntityId"
+      ]
+    },
+    {
+      "id": "matchstats",
+      "name": "Players::MatchStats",
+      "kind": "class",
+      "abstract": false,
+      "x": 425,
+      "y": 878,
+      "attributes": [
+        "+ kills : unsigned",
+        "+ deaths : unsigned",
+        "+ damage : unsigned",
+        "+ vehiclesDestroyed : unsigned",
+        "+ vehiclesCaptured : unsigned"
+      ],
+      "operations": []
+    },
+    {
+      "id": "unit",
+      "name": "Battlefield::CombatUnit",
+      "kind": "class",
+      "abstract": false,
+      "x": 1530,
+      "y": 1290,
+      "attributes": [
+        "+ id : EntityId",
+        "+ type : Object",
+        "+ pos : Vec",
+        "+ team : uint8_t",
+        "+ health : int",
+        "+ ammo : Ammunition",
+        "+ rightBarrel : Ammunition",
+        "+ secondary : SecondaryTurret",
+        "+ crew : MammothCrew"
+      ],
+      "operations": [
+        "+ alive() : bool",
+        "+ present() : bool",
+        "+ radius() : float",
+        "+ nextMainAmmo() : Ammunition&"
+      ]
+    },
+    {
+      "id": "unitSpec",
+      "name": "Battlefield::UnitSpec",
+      "kind": "class",
+      "abstract": false,
+      "x": 824,
+      "y": 1513,
+      "attributes": [
+        "+ speed : float",
+        "+ range : float",
+        "+ health : int",
+        "+ damage : int",
+        "+ projectile : ProjectileType",
+        "+ driver : TankStats"
+      ],
+      "operations": []
+    },
+    {
+      "id": "tank",
+      "name": "Vehicles::Tank",
+      "kind": "class",
+      "abstract": true,
+      "x": 1063,
+      "y": 2609,
+      "attributes": [],
+      "operations": [
+        "+ ~Tank() {virtual}",
+        "+ stats() : const TankStats& {abstract}",
+        "+ type() : TankType {abstract}",
+        "+ step(world, unit, input, dt) : void"
+      ]
+    },
+    {
+      "id": "light",
+      "name": "Vehicles::LightTank",
+      "kind": "class",
+      "abstract": false,
+      "x": 587,
+      "y": 2858,
+      "attributes": [],
+      "operations": [
+        "+ stats() : const TankStats& {override}",
+        "+ type() : TankType {override}"
+      ]
+    },
+    {
+      "id": "medium",
+      "name": "Vehicles::MediumTank",
+      "kind": "class",
+      "abstract": false,
+      "x": 929,
+      "y": 3186,
+      "attributes": [],
+      "operations": [
+        "+ stats() : const TankStats& {override}",
+        "+ type() : TankType {override}"
+      ]
+    },
+    {
+      "id": "heavy",
+      "name": "Vehicles::HeavyTank",
+      "kind": "class",
+      "abstract": false,
+      "x": 148,
+      "y": 2622,
+      "attributes": [],
+      "operations": [
+        "+ stats() : const TankStats& {override}",
+        "+ type() : TankType {override}"
+      ]
+    },
+    {
+      "id": "mammoth",
+      "name": "Vehicles::MammothTank",
+      "kind": "class",
+      "abstract": false,
+      "x": 466,
+      "y": 3340,
+      "attributes": [],
+      "operations": [
+        "+ stats() : const TankStats& {override}",
+        "+ type() : TankType {override}"
+      ]
+    },
+    {
+      "id": "flame",
+      "name": "Vehicles::FlamethrowerTank",
+      "kind": "class",
+      "abstract": false,
+      "x": 282,
+      "y": 2237,
+      "attributes": [],
+      "operations": [
+        "+ stats() : const TankStats& {override}",
+        "+ type() : TankType {override}"
+      ]
+    },
+    {
+      "id": "micro",
+      "name": "Vehicles::MicrowaveTank",
+      "kind": "class",
+      "abstract": false,
+      "x": 120,
+      "y": 3048,
+      "attributes": [],
+      "operations": [
+        "+ stats() : const TankStats& {override}",
+        "+ type() : TankType {override}"
+      ]
+    },
+    {
+      "id": "tankstats",
+      "name": "Vehicles::TankStats",
+      "kind": "class",
+      "abstract": false,
+      "x": 728,
+      "y": 1931,
+      "attributes": [
+        "+ speed : float",
+        "+ turnSpeed : float",
+        "+ fireInterval : float",
+        "+ range : float",
+        "+ name : const char*"
+      ],
+      "operations": []
+    },
+    {
+      "id": "tanktype",
+      "name": "Vehicles::TankType",
+      "kind": "enum",
+      "abstract": false,
+      "x": 744,
+      "y": 2400,
+      "attributes": [
+        "Medium",
+        "Heavy",
+        "Light",
+        "Mammoth",
+        "Flamethrower",
+        "Microwave"
+      ],
+      "operations": []
+    },
+    {
+      "id": "input",
+      "name": "Vehicles::Input",
+      "kind": "class",
+      "abstract": false,
+      "x": 1822,
+      "y": 3383,
+      "attributes": [
+        "+ throttle : float",
+        "+ turn : float",
+        "+ aim : float",
+        "+ fire : bool",
+        "+ aimChanged : bool"
+      ],
+      "operations": []
+    },
+    {
+      "id": "crew",
+      "name": "Vehicles::MammothCrew",
+      "kind": "class",
+      "abstract": false,
+      "x": 1724,
+      "y": 636,
+      "attributes": [
+        "- selected : TurretSlot",
+        "- driverId : unsigned",
+        "- passengerId : unsigned"
+      ],
+      "operations": [
+        "+ enterDriver(id) : bool",
+        "+ enterPassenger(id) : bool",
+        "+ leavePassenger(id) : bool",
+        "+ select(slot) : bool",
+        "+ reset() : void"
+      ]
+    },
+    {
+      "id": "secondary",
+      "name": "Vehicles::SecondaryTurret",
+      "kind": "class",
+      "abstract": false,
+      "x": 1356,
+      "y": 716,
+      "attributes": [
+        "+ aim : float",
+        "+ cooldown : float",
+        "+ ammo : Ammunition",
+        "+ recoil : float",
+        "+ turning : bool"
+      ],
+      "operations": []
+    },
+    {
+      "id": "ammo",
+      "name": "Weapons::Ammunition",
+      "kind": "class",
+      "abstract": false,
+      "x": 1026,
+      "y": 634,
+      "attributes": [
+        "- spec : AmmoSpec",
+        "- rounds : int",
+        "- reserve : int",
+        "- reloadLeft : float"
+      ],
+      "operations": [
+        "+ loaded() : int",
+        "+ remaining() : int",
+        "+ canFire(count) : bool",
+        "+ consume(count) : bool",
+        "+ startReload() : bool",
+        "+ update(dt) : void"
+      ]
+    },
+    {
+      "id": "ammospec",
+      "name": "Weapons::AmmoSpec",
+      "kind": "class",
+      "abstract": false,
+      "x": 629,
+      "y": 120,
+      "attributes": [
+        "+ capacity : int",
+        "+ spare : int",
+        "+ reloadSeconds : float"
+      ],
+      "operations": []
+    },
+    {
+      "id": "shot",
+      "name": "Weapons::Shot",
+      "kind": "class",
+      "abstract": false,
+      "x": 1375,
+      "y": 3828,
+      "attributes": [
+        "+ pos : Vec",
+        "+ heading : float",
+        "+ speed : float",
+        "+ damage : int",
+        "+ type : ProjectileType",
+        "+ beamRange : float",
+        "+ beamWidth : float",
+        "+ rays : BeamRay[9]",
+        "+ hitUnits : vector<EntityId>"
+      ],
+      "operations": []
+    },
+    {
+      "id": "beam",
+      "name": "Weapons::BeamRay",
+      "kind": "class",
+      "abstract": false,
+      "x": 1363,
+      "y": 4631,
+      "attributes": [
+        "+ length : float",
+        "+ stopped : bool"
+      ],
+      "operations": []
+    },
+    {
+      "id": "projectile",
+      "name": "Weapons::ProjectileType",
+      "kind": "enum",
+      "abstract": false,
+      "x": 971,
+      "y": 4199,
+      "attributes": [
+        "Pistol",
+        "ShotgunPellet",
+        "Rifle",
+        "Gatling",
+        "CannonShell",
+        "TurretRocket",
+        "BazookaRocket",
+        "Mag",
+        "Flame",
+        "Microwave",
+        "Count"
+      ],
+      "operations": []
+    },
+    {
+      "id": "mine",
+      "name": "Battlefield::Mine",
+      "kind": "class",
+      "abstract": false,
+      "x": 1727,
+      "y": 2822,
+      "attributes": [
+        "+ pos : Vec",
+        "+ team : uint8_t",
+        "+ triggerRadius : float",
+        "+ armTime : float",
+        "+ active : bool",
+        "+ owner : PlayerId"
+      ],
+      "operations": []
+    },
+    {
+      "id": "repair",
+      "name": "Battlefield::RepairBeam",
+      "kind": "class",
+      "abstract": false,
+      "x": 2143,
+      "y": 2336,
+      "attributes": [
+        "+ from : Vec",
+        "+ to : Vec",
+        "+ repairing : bool",
+        "+ source : EntityId"
+      ],
+      "operations": []
+    },
+    {
+      "id": "salvage",
+      "name": "Battlefield::Salvage",
+      "kind": "class",
+      "abstract": false,
+      "x": 2449,
+      "y": 4015,
+      "attributes": [
+        "+ pos : Vec",
+        "+ amount : int",
+        "+ type : ResourceType"
+      ],
+      "operations": []
+    },
+    {
+      "id": "stock",
+      "name": "Economy::ResourceStockpile",
+      "kind": "class",
+      "abstract": false,
+      "x": 2146,
+      "y": 3691,
+      "attributes": [
+        "- stock : ResourceCost"
+      ],
+      "operations": [
+        "+ amount(type) : int",
+        "+ canAfford(cost) : bool",
+        "+ spend(cost) : bool",
+        "+ add(type, value) : void",
+        "+ resetTo(values) : void"
+      ]
+    },
+    {
+      "id": "resource",
+      "name": "Economy::ResourceType",
+      "kind": "enum",
+      "abstract": false,
+      "x": 2227,
+      "y": 4495,
+      "attributes": [
+        "Credits",
+        "Metal",
+        "Electronics",
+        "Fuel",
+        "Count"
+      ],
+      "operations": []
+    },
+    {
+      "id": "maps",
+      "name": "Battlefield::MapData",
+      "kind": "class",
+      "abstract": false,
+      "x": 3036,
+      "y": 1648,
+      "attributes": [
+        "- columns : int",
+        "- rows : int",
+        "- cells : vector<Cell>",
+        "- barrierBlocks : vector<BarrierBlock>"
+      ],
+      "operations": [
+        "+ width() : int",
+        "+ height() : int",
+        "+ resize(width, height) : void",
+        "+ at(x, y) : const Cell&",
+        "+ setCell(x, y, cell) : void",
+        "+ stampPrefab(source, x, y, dx, dy) : int",
+        "+ validateMatch() : void"
+      ]
+    },
+    {
+      "id": "cell",
+      "name": "Battlefield::Cell",
+      "kind": "class",
+      "abstract": false,
+      "x": 2664,
+      "y": 787,
+      "attributes": [
+        "+ terrain : Terrain",
+        "+ object : Object",
+        "+ team : uint8_t",
+        "+ rotation : int",
+        "+ walkMode : WalkMode",
+        "+ structureHealth : int",
+        "+ buildRemaining : float",
+        "+ prefabId : int",
+        "+ linkGroup : int"
+      ],
+      "operations": [
+        "+ movementMode() : WalkMode",
+        "+ objectSize() : Vec",
+        "+ blocks() : bool",
+        "+ clearObject() : void"
+      ]
+    },
+    {
+      "id": "barrier",
+      "name": "Battlefield::BarrierBlock",
+      "kind": "class",
+      "abstract": false,
+      "x": 3469,
+      "y": 949,
+      "attributes": [
+        "+ x : int",
+        "+ y : int",
+        "+ w : int",
+        "+ h : int",
+        "+ prefabId : int"
+      ],
+      "operations": []
+    },
+    {
+      "id": "prefab",
+      "name": "Battlefield::PrefabParts",
+      "kind": "class",
+      "abstract": false,
+      "x": 3037,
+      "y": 1045,
+      "attributes": [
+        "+ objects : vector<pair<int,int>>",
+        "+ terrain : vector<pair<int,int>>",
+        "+ barriers : vector<BarrierBlock>"
+      ],
+      "operations": [
+        "+ empty() : bool"
+      ]
+    },
+    {
+      "id": "walk",
+      "name": "Battlefield::WalkMode",
+      "kind": "enum",
+      "abstract": false,
+      "x": 2693,
+      "y": 158,
+      "attributes": [
+        "Legacy",
+        "Under",
+        "OnTop",
+        "Block"
+      ],
+      "operations": []
+    },
+    {
+      "id": "structure",
+      "name": "Battlefield::StructureSpec",
+      "kind": "class",
+      "abstract": false,
+      "x": 2054,
+      "y": 2701,
+      "attributes": [
+        "+ health : int",
+        "+ buildSeconds : float",
+        "+ captureSeconds : float",
+        "+ cost : ResourceCost",
+        "+ maxStacks : int",
+        "+ income : float",
+        "+ effect : float",
+        "+ radius : float"
+      ],
+      "operations": []
+    },
+    {
+      "id": "mapfile",
+      "name": "Battlefield::MapFile",
+      "kind": "class",
+      "abstract": false,
+      "x": 3601,
+      "y": 1645,
+      "attributes": [
+        "- directory : filesystem::path"
+      ],
+      "operations": [
+        "+ save(name, map) : void",
+        "+ load(name) : MapData",
+        "+ list() : vector<string>"
+      ]
+    },
+    {
+      "id": "editor",
+      "name": "MapEditor::Editor",
+      "kind": "class",
+      "abstract": false,
+      "x": 3468,
+      "y": 2086,
+      "attributes": [
+        "- skin : const Skin&",
+        "- map : MapData",
+        "- files : MapFile",
+        "- creatorMap : MapData",
+        "- undoStack : vector<MapData>",
+        "- redoStack : vector<MapData>",
+        "- selection : vector<Coord>",
+        "- clipboardPrefab : optional<MapData>"
+      ],
+      "operations": [
+        "+ draw(assets, world) : Action",
+        "- moveSelection(dx, dy) : bool",
+        "- selectPrefab(id) : void",
+        "- switchCreator() : void",
+        "- remember() : void"
+      ]
+    },
+    {
+      "id": "grid",
+      "name": "Physics::SpatialGrid",
+      "kind": "class",
+      "abstract": false,
+      "x": 2533,
+      "y": 2118,
+      "attributes": [
+        "- cols : int",
+        "- rows : int",
+        "- buckets : vector<vector<EntityId>>"
+      ],
+      "operations": [
+        "+ reset(width, height) : void",
+        "+ insert(id, p) : void",
+        "+ move(id, from, to) : void",
+        "+ visit(p, range, visitor) : void"
+      ]
+    },
+    {
+      "id": "catalog",
+      "name": "Physics::MaskCatalog",
+      "kind": "class",
+      "abstract": false,
+      "x": 2974,
+      "y": 3085,
+      "attributes": [
+        "+ objects : array<shared_ptr<const SpriteMask>>",
+        "+ units : array<array<shared_ptr<const SpriteMask>>>"
+      ],
+      "operations": []
+    },
+    {
+      "id": "sprite",
+      "name": "Physics::SpriteMask",
+      "kind": "class",
+      "abstract": false,
+      "x": 3274,
+      "y": 3854,
+      "attributes": [
+        "+ width : int",
+        "+ height : int",
+        "+ root : int",
+        "+ nodes : vector<Node>",
+        "+ edges : vector<Edge>"
+      ],
+      "operations": [
+        "+ build(w, h, alpha) : void"
+      ]
+    },
+    {
+      "id": "collider",
+      "name": "Physics::Collider",
+      "kind": "class",
+      "abstract": false,
+      "x": 3020,
+      "y": 3331,
+      "attributes": [
+        "+ center : Vec",
+        "+ radius : float",
+        "+ half : Vec",
+        "+ angle : float",
+        "+ box : bool",
+        "+ mask : const SpriteMask*"
+      ],
+      "operations": []
+    },
+    {
+      "id": "fixed",
+      "name": "Engine::FixedStep",
+      "kind": "class",
+      "abstract": false,
+      "x": 3974,
+      "y": 1279,
+      "attributes": [
+        "- accumulated : float"
+      ],
+      "operations": [
+        "+ reset() : void",
+        "+ advance(dt, step) : unsigned"
+      ]
+    },
+    {
+      "id": "event",
+      "name": "Engine::Event",
+      "kind": "class",
+      "abstract": false,
+      "x": 4028,
+      "y": 2263,
+      "attributes": [
+        "+ type : EventType",
+        "+ entity : EntityId",
+        "+ player : PlayerId",
+        "+ position : Vec",
+        "+ projectile : ProjectileType",
+        "+ heading : float"
+      ],
+      "operations": []
+    },
+    {
+      "id": "metrics",
+      "name": "Engine::Metrics",
+      "kind": "class",
+      "abstract": false,
+      "x": 2113,
+      "y": 3181,
+      "attributes": [
+        "+ ticks : unsigned",
+        "+ collisionChecks : unsigned",
+        "+ targetChecks : unsigned",
+        "+ raycasts : unsigned"
+      ],
+      "operations": []
+    },
+    {
+      "id": "lan",
+      "name": "Network::Lan",
+      "kind": "class",
+      "abstract": false,
+      "x": 3416,
+      "y": 3342,
+      "attributes": [
+        "- listener : Tcp",
+        "- server : Tcp",
+        "- discovery : Discovery",
+        "- commanderAI : CommanderAI",
+        "- peers : Peer[11]",
+        "- map : MapData",
+        "- lobby : vector<Slot>",
+        "- options : MatchSettings"
+      ],
+      "operations": [
+        "+ host(map, port) : bool",
+        "+ join(address, port) : bool",
+        "+ poll(world, dt) : void",
+        "+ start(world) : bool",
+        "+ advance(world, dt) : unsigned",
+        "+ close() : void"
+      ]
+    },
+    {
+      "id": "tcp",
+      "name": "Network::Tcp",
+      "kind": "class",
+      "abstract": false,
+      "x": 3272,
+      "y": 4208,
+      "attributes": [
+        "- handle : uintptr_t",
+        "- connecting : bool",
+        "- incoming : string",
+        "- outgoing : string"
+      ],
+      "operations": [
+        "+ listen(port) : bool",
+        "+ connect(ipv4, port) : bool",
+        "+ accept(peer : Tcp&) : bool",
+        "+ send(line) : bool",
+        "+ poll(messages) : bool",
+        "+ close() : void",
+        "+ ~Tcp()"
+      ]
+    },
+    {
+      "id": "discovery",
+      "name": "Network::Discovery",
+      "kind": "class",
+      "abstract": false,
+      "x": 4091,
+      "y": 4262,
+      "attributes": [
+        "- handle : uintptr_t",
+        "- hosting : bool",
+        "- entries : vector<HostInfo>"
+      ],
+      "operations": [
+        "+ Discovery()",
+        "+ ~Discovery()",
+        "+ open(host) : bool",
+        "+ close() : void",
+        "+ poll(advertisement) : void"
+      ]
+    },
+    {
+      "id": "host",
+      "name": "Network::HostInfo",
+      "kind": "class",
+      "abstract": false,
+      "x": 4507,
+      "y": 4844,
+      "attributes": [
+        "+ address : string",
+        "+ name : string",
+        "+ map : string",
+        "+ port : unsigned short",
+        "+ ping : int"
+      ],
+      "operations": []
+    },
+    {
+      "id": "peer",
+      "name": "Network::Lan::Peer",
+      "kind": "class",
+      "abstract": false,
+      "x": 2881,
+      "y": 3930,
+      "attributes": [
+        "+ tcp : Tcp",
+        "+ id : unsigned",
+        "+ team : uint8_t",
+        "+ ready : bool",
+        "+ input : Input",
+        "+ requests : vector<Request>"
+      ],
+      "operations": []
+    },
+    {
+      "id": "request",
+      "name": "Network::Request",
+      "kind": "class",
+      "abstract": false,
+      "x": 3641,
+      "y": 4026,
+      "attributes": [
+        "+ kind : Kind",
+        "+ a : int",
+        "+ b : int",
+        "+ aim : float"
+      ],
+      "operations": []
+    },
+    {
+      "id": "slot",
+      "name": "Network::Slot",
+      "kind": "class",
+      "abstract": false,
+      "x": 4249,
+      "y": 3797,
+      "attributes": [
+        "+ id : unsigned",
+        "+ team : uint8_t",
+        "+ ready : bool",
+        "+ name : string",
+        "+ ai : int",
+        "+ locked : bool"
+      ],
+      "operations": []
+    },
+    {
+      "id": "matchsettings",
+      "name": "Network::MatchSettings",
+      "kind": "class",
+      "abstract": false,
+      "x": 3958,
+      "y": 3541,
+      "attributes": [
+        "+ stock : ResourceCost",
+        "+ fog : bool",
+        "+ randomSpawn : bool"
+      ],
+      "operations": []
+    },
+    {
+      "id": "ai",
+      "name": "Battlefield::CommanderAI",
+      "kind": "class",
+      "abstract": false,
+      "x": 2500,
+      "y": 3475,
+      "attributes": [
+        "- teams : array<Intel, neutralTeam>",
+        "- bots : array<Bot, maxPlayers+1>"
+      ],
+      "operations": [
+        "+ reset() : void",
+        "+ decide(world, id, profile, tick) : AIOrder",
+        "- observe(world, intel, team, tick) : void",
+        "- route(world, intel, unit, p, s) : vector<Vec>"
+      ]
+    },
+    {
+      "id": "order",
+      "name": "Battlefield::AIOrder",
+      "kind": "class",
+      "abstract": false,
+      "x": 1752,
+      "y": 4002,
+      "attributes": [
+        "+ input : Input",
+        "+ deploy : Object",
+        "+ vehicle : Object",
+        "+ build : int",
+        "+ actions : vector<pair<Action,float>>"
+      ],
+      "operations": []
+    },
+    {
+      "id": "assets",
+      "name": "Rendering::GameAssets",
+      "kind": "class",
+      "abstract": false,
+      "x": 3654,
+      "y": 2594,
+      "attributes": [
+        "+ masks : MaskCatalog",
+        "- cache : TextureCache",
+        "- assetRoot : filesystem::path"
+      ],
+      "operations": [
+        "+ GameAssets()",
+        "+ ~GameAssets()",
+        "+ root() : const filesystem::path&",
+        "+ objectTexture(object, team) : Texture2D",
+        "+ unitBody(object, team) : Texture2D",
+        "+ unitWeapon(object, team) : Texture2D"
+      ]
+    },
+    {
+      "id": "texture",
+      "name": "Resources::TextureCache",
+      "kind": "class",
+      "abstract": false,
+      "x": 4235,
+      "y": 3071,
+      "attributes": [
+        "- loaded : unordered_map<string,Texture2D>"
+      ],
+      "operations": [
+        "+ load(path) : Texture2D",
+        "+ ~TextureCache()"
+      ]
+    },
+    {
+      "id": "audiocache",
+      "name": "Resources::AudioCache",
+      "kind": "class",
+      "abstract": false,
+      "x": 5174,
+      "y": 2653,
+      "attributes": [
+        "- sounds : unordered_map<string,Sound>"
+      ],
+      "operations": [
+        "+ load(path) : Sound",
+        "+ ~AudioCache()"
+      ]
+    },
+    {
+      "id": "audio",
+      "name": "Resources::SpatialAudio",
+      "kind": "class",
+      "abstract": false,
+      "x": 4626,
+      "y": 2082,
+      "attributes": [
+        "- cache : AudioCache",
+        "- enabled : bool",
+        "- voices : vector<Voice>",
+        "- rotating : vector<TurretChannel>",
+        "- repairing : vector<RepairChannel>"
+      ],
+      "operations": [
+        "+ updateSettings(settings) : void",
+        "+ event(e, listener, settings, source) : void",
+        "+ movement(units, listener, cfg, active) : void",
+        "+ ~SpatialAudio()"
+      ]
+    },
+    {
+      "id": "skin",
+      "name": "UI::Skin",
+      "kind": "class",
+      "abstract": false,
+      "x": 4405,
+      "y": 2468,
+      "attributes": [
+        "- cache : TextureCache",
+        "- audio : AudioCache",
+        "- font : Font",
+        "- uiVolume : float"
+      ],
+      "operations": [
+        "+ Skin(assets)",
+        "+ ~Skin()",
+        "+ button(label, bounds, enabled, clip) : bool",
+        "+ panel(bounds) : void",
+        "+ bar(bounds, fraction, warning, reload) : void"
+      ]
+    },
+    {
+      "id": "lobby",
+      "name": "UI::LanLobby",
+      "kind": "class",
+      "abstract": false,
+      "x": 3498,
+      "y": 2981,
+      "attributes": [
+        "- assets : const GameAssets&",
+        "- icons : TextureCache",
+        "- preview : RenderTexture2D",
+        "- draft : MatchSettings"
+      ],
+      "operations": [
+        "+ LanLobby(assets)",
+        "+ ~LanLobby()",
+        "+ open(host, lan, commander) : void",
+        "+ draw(lan, world, skin, sw, sh) : bool"
+      ]
+    },
+    {
+      "id": "settings",
+      "name": "Settings::GameSettings",
+      "kind": "class",
+      "abstract": false,
+      "x": 4453,
+      "y": 1670,
+      "attributes": [
+        "+ layout : Layout",
+        "+ master : float",
+        "+ muted : bool",
+        "+ commander : string",
+        "- overrides : array<int,count>"
+      ],
+      "operations": [
+        "+ key(action) : int",
+        "+ rebind(action, key) : void",
+        "+ load(path) : bool",
+        "+ save(path) : bool",
+        "+ configPath() : filesystem::path"
+      ]
+    },
+    {
+      "id": "settingspage",
+      "name": "UI::SettingsPage",
+      "kind": "class",
+      "abstract": false,
+      "x": 4393,
+      "y": 974,
+      "attributes": [
+        "+ tab : int",
+        "+ capture : int",
+        "+ scroll : ScrollRegion[3]"
+      ],
+      "operations": []
+    },
+    {
+      "id": "scroll",
+      "name": "UI::ScrollRegion",
+      "kind": "class",
+      "abstract": false,
+      "x": 4771,
+      "y": 331,
+      "attributes": [
+        "+ offset : float",
+        "+ grab : float",
+        "+ dragging : bool"
+      ],
+      "operations": [
+        "+ clamp(content, view) : void",
+        "+ thumb(track, content) : Rectangle",
+        "+ update(...) : void"
+      ]
+    },
+    {
+      "id": "deployment",
+      "name": "UI::DeploymentMenu",
+      "kind": "class",
+      "abstract": false,
+      "x": 3071,
+      "y": 2200,
+      "attributes": [
+        "+ selected : int",
+        "+ vehicle : int",
+        "+ pending : bool"
+      ],
+      "operations": [
+        "+ draw(...) : DeploymentAction"
+      ]
+    },
+    {
+      "id": "intel",
+      "name": "UI::TacticalIntel",
+      "kind": "class",
+      "abstract": false,
+      "x": 2522,
+      "y": 1303,
+      "attributes": [
+        "- mode : FogMode",
+        "- wrecks : unordered_map<EntityId,CombatUnit>",
+        "- memory : vector<Cell>",
+        "- alpha : vector<uint8_t>",
+        "- revision : uint64_t"
+      ],
+      "operations": [
+        "+ update(map, units, team, id, dt) : void",
+        "+ fogAlpha() : const vector<uint8_t>&",
+        "+ fogRevision() : uint64_t",
+        "+ reset() : void"
+      ]
+    },
+    {
+      "id": "fog",
+      "name": "Rendering::FogOverlay",
+      "kind": "class",
+      "abstract": false,
+      "x": 3474,
+      "y": 1334,
+      "attributes": [
+        "- texture : Texture2D",
+        "- pixels : vector<Color>",
+        "- revision : uint64_t"
+      ],
+      "operations": [
+        "+ sync(intel) : void",
+        "+ draw(bounds) : void",
+        "+ ~FogOverlay()"
+      ]
+    },
+    {
+      "id": "tactical",
+      "name": "UI::TacticalView",
+      "kind": "class",
+      "abstract": false,
+      "x": 4949,
+      "y": 1339,
+      "attributes": [
+        "+ zoom : float",
+        "+ center : Vector2",
+        "+ dragging : bool"
+      ],
+      "operations": [
+        "+ projection(area, w, h) : MapProjection",
+        "+ zoomAt(area, w, h, mouse, factor) : void",
+        "+ reset() : void"
+      ]
+    },
+    {
+      "id": "projection",
+      "name": "UI::MapProjection",
+      "kind": "class",
+      "abstract": false,
+      "x": 5666,
+      "y": 1050,
+      "attributes": [
+        "+ bounds : Rectangle",
+        "+ scale : float"
+      ],
+      "operations": [
+        "+ fit(area, w, h) : MapProjection",
+        "+ point(p : Vec) : Vector2"
+      ]
+    },
+    {
+      "id": "layout",
+      "name": "UI::GameLayout",
+      "kind": "class",
+      "abstract": false,
+      "x": 4986,
+      "y": 1742,
+      "attributes": [
+        "+ top : Rectangle",
+        "+ field : Rectangle",
+        "+ side : Rectangle",
+        "+ bottom : Rectangle"
+      ],
+      "operations": [
+        "+ forWindow(width, height) : GameLayout",
+        "+ cameraCenter() : Vector2",
+        "+ contains(p) : bool"
+      ]
+    },
+    {
+      "id": "field",
+      "name": "UI::FieldPointer",
+      "kind": "class",
+      "abstract": false,
+      "x": 4370,
+      "y": 1435,
+      "attributes": [
+        "- ownsPress : bool"
+      ],
+      "operations": [
+        "+ update(inside, pressed, down) : bool",
+        "+ reset() : void"
+      ]
+    },
+    {
+      "id": "particles",
+      "name": "Rendering::ParticleSystem",
+      "kind": "class",
+      "abstract": false,
+      "x": 5172,
+      "y": 2096,
+      "attributes": [
+        "- particles : vector<Particle>",
+        "- groundTracks : vector<Particle>"
+      ],
+      "operations": [
+        "+ clear() : void",
+        "+ update(dt) : void"
+      ]
+    },
+    {
+      "id": "particle",
+      "name": "Rendering::Particle",
+      "kind": "class",
+      "abstract": false,
+      "x": 5866,
+      "y": 2202,
+      "attributes": [
+        "+ pos : Vec",
+        "+ velocity : Vec",
+        "+ age : float",
+        "+ lifetime : float",
+        "+ radius : float",
+        "+ kind : ParticleKind"
+      ],
+      "operations": []
+    },
+    {
+      "id": "queue",
+      "name": "Rendering::RenderQueue",
+      "kind": "class",
+      "abstract": false,
+      "x": 5903,
+      "y": 3545,
+      "attributes": [
+        "- items : vector<Item>"
+      ],
+      "operations": [
+        "+ add(layer, sublayer, draw) : void",
+        "+ flush() : void"
+      ]
+    },
+    {
+      "id": "renderitem",
+      "name": "Rendering::RenderQueue::Item",
+      "kind": "class",
+      "abstract": false,
+      "x": 5533,
+      "y": 3534,
+      "attributes": [
+        "+ layer : Layer",
+        "+ sublayer : int",
+        "+ draw : function<void()>"
+      ],
+      "operations": []
+    },
+    {
+      "id": "renderlayer",
+      "name": "Rendering::Layer",
+      "kind": "enum",
+      "abstract": false,
+      "x": 5174,
+      "y": 3438,
+      "attributes": [
+        "Terrain",
+        "Decals",
+        "Shadows",
+        "Obstacles",
+        "Units",
+        "Weapons",
+        "Canopy",
+        "Effects",
+        "Debug",
+        "Interface"
+      ],
+      "operations": []
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "light",
+      "to": "tank",
+      "kind": "generalization",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": ""
+    },
+    {
+      "id": "e2",
+      "from": "medium",
+      "to": "tank",
+      "kind": "generalization",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": ""
+    },
+    {
+      "id": "e3",
+      "from": "heavy",
+      "to": "tank",
+      "kind": "generalization",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": ""
+    },
+    {
+      "id": "e4",
+      "from": "mammoth",
+      "to": "tank",
+      "kind": "generalization",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": ""
+    },
+    {
+      "id": "e5",
+      "from": "flame",
+      "to": "tank",
+      "kind": "generalization",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": ""
+    },
+    {
+      "id": "e6",
+      "from": "micro",
+      "to": "tank",
+      "kind": "generalization",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": ""
+    },
+    {
+      "id": "e7",
+      "from": "queue",
+      "to": "renderitem",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "0..*",
+      "label": "items"
+    },
+    {
+      "id": "e8",
+      "from": "renderitem",
+      "to": "renderlayer",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "layer"
+    },
+    {
+      "id": "e9",
+      "from": "world",
+      "to": "maps",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "2",
+      "label": "map / originalMap"
+    },
+    {
+      "id": "e10",
+      "from": "world",
+      "to": "registry",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "1",
+      "label": "registry"
+    },
+    {
+      "id": "e11",
+      "from": "world",
+      "to": "roster",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "1",
+      "label": "players"
+    },
+    {
+      "id": "e12",
+      "from": "world",
+      "to": "grid",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "1",
+      "label": "grid"
+    },
+    {
+      "id": "e13",
+      "from": "world",
+      "to": "stock",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "14",
+      "label": "teamResources"
+    },
+    {
+      "id": "e14",
+      "from": "world",
+      "to": "shot",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "0..*",
+      "label": "shots"
+    },
+    {
+      "id": "e15",
+      "from": "world",
+      "to": "mine",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "0..*",
+      "label": "minesPlaced"
+    },
+    {
+      "id": "e16",
+      "from": "world",
+      "to": "repair",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "0..*",
+      "label": "beams"
+    },
+    {
+      "id": "e17",
+      "from": "world",
+      "to": "salvage",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "0..*",
+      "label": "pickups"
+    },
+    {
+      "id": "e18",
+      "from": "world",
+      "to": "event",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "0..*",
+      "label": "pendingEvents"
+    },
+    {
+      "id": "e19",
+      "from": "world",
+      "to": "metrics",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "2",
+      "label": "counters / lastMetrics"
+    },
+    {
+      "id": "e20",
+      "from": "world",
+      "to": "catalog",
+      "kind": "association",
+      "fromMultiplicity": "",
+      "toMultiplicity": "0..1",
+      "label": "borrowed spriteMasks"
+    },
+    {
+      "id": "e21",
+      "from": "world",
+      "to": "tank",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "selects model"
+    },
+    {
+      "id": "e22",
+      "from": "world",
+      "to": "collider",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "creates / tests"
+    },
+    {
+      "id": "e23",
+      "from": "world",
+      "to": "structure",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "balance rules"
+    },
+    {
+      "id": "e24",
+      "from": "world",
+      "to": "input",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "simulation input"
+    },
+    {
+      "id": "e25",
+      "from": "registry",
+      "to": "unit",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "0..*",
+      "label": "entries"
+    },
+    {
+      "id": "e26",
+      "from": "roster",
+      "to": "player",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "0..12",
+      "label": "slots"
+    },
+    {
+      "id": "e27",
+      "from": "player",
+      "to": "matchstats",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "1",
+      "label": "stats"
+    },
+    {
+      "id": "e28",
+      "from": "player",
+      "to": "ammo",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "5",
+      "label": "class ammo"
+    },
+    {
+      "id": "e29",
+      "from": "player",
+      "to": "unit",
+      "kind": "association",
+      "fromMultiplicity": "0..*",
+      "toMultiplicity": "0..2",
+      "label": "infantry / vehicle IDs"
+    },
+    {
+      "id": "e30",
+      "from": "unit",
+      "to": "ammo",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "2",
+      "label": "main / rightBarrel"
+    },
+    {
+      "id": "e31",
+      "from": "unit",
+      "to": "secondary",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "1",
+      "label": "secondary"
+    },
+    {
+      "id": "e32",
+      "from": "unit",
+      "to": "crew",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "1",
+      "label": "crew"
+    },
+    {
+      "id": "e33",
+      "from": "secondary",
+      "to": "ammo",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "1",
+      "label": "ammo"
+    },
+    {
+      "id": "e34",
+      "from": "unit",
+      "to": "unitSpec",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "unitSpec(type)"
+    },
+    {
+      "id": "e35",
+      "from": "unitSpec",
+      "to": "tankstats",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "1",
+      "label": "driver"
+    },
+    {
+      "id": "e36",
+      "from": "tank",
+      "to": "tankstats",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "returns stats"
+    },
+    {
+      "id": "e37",
+      "from": "tank",
+      "to": "tanktype",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "type()"
+    },
+    {
+      "id": "e38",
+      "from": "tank",
+      "to": "unit",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "step()"
+    },
+    {
+      "id": "e39",
+      "from": "tank",
+      "to": "input",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "step()"
+    },
+    {
+      "id": "e40",
+      "from": "ammo",
+      "to": "ammospec",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "1",
+      "label": "spec"
+    },
+    {
+      "id": "e41",
+      "from": "shot",
+      "to": "beam",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "9",
+      "label": "rays"
+    },
+    {
+      "id": "e42",
+      "from": "shot",
+      "to": "projectile",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "type"
+    },
+    {
+      "id": "e43",
+      "from": "stock",
+      "to": "resource",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "resource type"
+    },
+    {
+      "id": "e44",
+      "from": "salvage",
+      "to": "resource",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "loot type"
+    },
+    {
+      "id": "e45",
+      "from": "maps",
+      "to": "cell",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "1..*",
+      "label": "cells"
+    },
+    {
+      "id": "e46",
+      "from": "maps",
+      "to": "barrier",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "0..*",
+      "label": "barrierBlocks"
+    },
+    {
+      "id": "e47",
+      "from": "maps",
+      "to": "prefab",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "prefabParts()"
+    },
+    {
+      "id": "e48",
+      "from": "prefab",
+      "to": "barrier",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "0..*",
+      "label": "barrier copies"
+    },
+    {
+      "id": "e49",
+      "from": "cell",
+      "to": "walk",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "movement mode"
+    },
+    {
+      "id": "e50",
+      "from": "mapfile",
+      "to": "maps",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "load / save"
+    },
+    {
+      "id": "e51",
+      "from": "editor",
+      "to": "maps",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "3..*",
+      "label": "drafts / snapshots"
+    },
+    {
+      "id": "e52",
+      "from": "editor",
+      "to": "mapfile",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "1",
+      "label": "files"
+    },
+    {
+      "id": "e53",
+      "from": "editor",
+      "to": "skin",
+      "kind": "association",
+      "fromMultiplicity": "",
+      "toMultiplicity": "1",
+      "label": "borrowed skin"
+    },
+    {
+      "id": "e54",
+      "from": "editor",
+      "to": "world",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "playtest"
+    },
+    {
+      "id": "e55",
+      "from": "editor",
+      "to": "assets",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "draw"
+    },
+    {
+      "id": "e56",
+      "from": "catalog",
+      "to": "sprite",
+      "kind": "aggregation",
+      "fromMultiplicity": "",
+      "toMultiplicity": "0..*",
+      "label": "shared immutable masks"
+    },
+    {
+      "id": "e57",
+      "from": "collider",
+      "to": "sprite",
+      "kind": "association",
+      "fromMultiplicity": "",
+      "toMultiplicity": "0..1",
+      "label": "borrowed mask"
+    },
+    {
+      "id": "e58",
+      "from": "lan",
+      "to": "tcp",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "2",
+      "label": "listener / server"
+    },
+    {
+      "id": "e59",
+      "from": "lan",
+      "to": "peer",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "11",
+      "label": "peers"
+    },
+    {
+      "id": "e60",
+      "from": "peer",
+      "to": "tcp",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "1",
+      "label": "tcp"
+    },
+    {
+      "id": "e61",
+      "from": "peer",
+      "to": "input",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "1",
+      "label": "input"
+    },
+    {
+      "id": "e62",
+      "from": "peer",
+      "to": "request",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "0..*",
+      "label": "requests"
+    },
+    {
+      "id": "e63",
+      "from": "lan",
+      "to": "request",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "0..*",
+      "label": "ownRequests"
+    },
+    {
+      "id": "e64",
+      "from": "lan",
+      "to": "discovery",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "1",
+      "label": "discovery"
+    },
+    {
+      "id": "e65",
+      "from": "discovery",
+      "to": "host",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "0..*",
+      "label": "entries"
+    },
+    {
+      "id": "e66",
+      "from": "lan",
+      "to": "ai",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "1",
+      "label": "commanderAI"
+    },
+    {
+      "id": "e67",
+      "from": "lan",
+      "to": "maps",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "1",
+      "label": "map"
+    },
+    {
+      "id": "e68",
+      "from": "lan",
+      "to": "slot",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "0..12",
+      "label": "lobby"
+    },
+    {
+      "id": "e69",
+      "from": "lan",
+      "to": "matchsettings",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "1",
+      "label": "options"
+    },
+    {
+      "id": "e70",
+      "from": "lan",
+      "to": "world",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "host-ordered ticks"
+    },
+    {
+      "id": "e71",
+      "from": "ai",
+      "to": "world",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "reads world"
+    },
+    {
+      "id": "e72",
+      "from": "ai",
+      "to": "order",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "decide()"
+    },
+    {
+      "id": "e73",
+      "from": "order",
+      "to": "input",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "1",
+      "label": "input"
+    },
+    {
+      "id": "e74",
+      "from": "assets",
+      "to": "catalog",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "1",
+      "label": "masks"
+    },
+    {
+      "id": "e75",
+      "from": "assets",
+      "to": "texture",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "1",
+      "label": "cache"
+    },
+    {
+      "id": "e76",
+      "from": "audio",
+      "to": "audiocache",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "1",
+      "label": "cache"
+    },
+    {
+      "id": "e77",
+      "from": "audio",
+      "to": "event",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "sound events"
+    },
+    {
+      "id": "e78",
+      "from": "audio",
+      "to": "settings",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "volume"
+    },
+    {
+      "id": "e79",
+      "from": "skin",
+      "to": "texture",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "1",
+      "label": "cache"
+    },
+    {
+      "id": "e80",
+      "from": "skin",
+      "to": "audiocache",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "1",
+      "label": "audio"
+    },
+    {
+      "id": "e81",
+      "from": "lobby",
+      "to": "assets",
+      "kind": "association",
+      "fromMultiplicity": "",
+      "toMultiplicity": "1",
+      "label": "borrowed assets"
+    },
+    {
+      "id": "e82",
+      "from": "lobby",
+      "to": "texture",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "1",
+      "label": "icons"
+    },
+    {
+      "id": "e83",
+      "from": "lobby",
+      "to": "matchsettings",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "1",
+      "label": "draft"
+    },
+    {
+      "id": "e84",
+      "from": "lobby",
+      "to": "lan",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "lobby actions"
+    },
+    {
+      "id": "e85",
+      "from": "lobby",
+      "to": "world",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "match start"
+    },
+    {
+      "id": "e86",
+      "from": "settingspage",
+      "to": "scroll",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "3",
+      "label": "scroll"
+    },
+    {
+      "id": "e87",
+      "from": "deployment",
+      "to": "world",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "deployment choices"
+    },
+    {
+      "id": "e88",
+      "from": "intel",
+      "to": "cell",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "0..*",
+      "label": "remembered copies"
+    },
+    {
+      "id": "e89",
+      "from": "intel",
+      "to": "unit",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "0..*",
+      "label": "wreck snapshots"
+    },
+    {
+      "id": "e90",
+      "from": "fog",
+      "to": "intel",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "sync"
+    },
+    {
+      "id": "e91",
+      "from": "tactical",
+      "to": "projection",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "creates"
+    },
+    {
+      "id": "e92",
+      "from": "particles",
+      "to": "particle",
+      "kind": "composition",
+      "fromMultiplicity": "1",
+      "toMultiplicity": "0..*",
+      "label": "particles / tracks"
+    },
+    {
+      "id": "e93",
+      "from": "particles",
+      "to": "event",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "effects"
+    },
+    {
+      "id": "e94",
+      "from": "app",
+      "to": "world",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "run"
+    },
+    {
+      "id": "e95",
+      "from": "app",
+      "to": "assets",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "run"
+    },
+    {
+      "id": "e96",
+      "from": "app",
+      "to": "skin",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "run"
+    },
+    {
+      "id": "e97",
+      "from": "app",
+      "to": "editor",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "run"
+    },
+    {
+      "id": "e98",
+      "from": "app",
+      "to": "lan",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "run"
+    },
+    {
+      "id": "e99",
+      "from": "app",
+      "to": "lobby",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "run"
+    },
+    {
+      "id": "e100",
+      "from": "app",
+      "to": "fixed",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "run"
+    },
+    {
+      "id": "e101",
+      "from": "app",
+      "to": "audio",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "run"
+    },
+    {
+      "id": "e102",
+      "from": "app",
+      "to": "intel",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "run"
+    },
+    {
+      "id": "e103",
+      "from": "app",
+      "to": "fog",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "run"
+    },
+    {
+      "id": "e104",
+      "from": "app",
+      "to": "settings",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "run"
+    },
+    {
+      "id": "e105",
+      "from": "app",
+      "to": "settingspage",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "run"
+    },
+    {
+      "id": "e106",
+      "from": "app",
+      "to": "tactical",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "run"
+    },
+    {
+      "id": "e107",
+      "from": "app",
+      "to": "deployment",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "run"
+    },
+    {
+      "id": "e108",
+      "from": "app",
+      "to": "particles",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "run"
+    },
+    {
+      "id": "e109",
+      "from": "app",
+      "to": "field",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "run"
+    },
+    {
+      "id": "e110",
+      "from": "app",
+      "to": "layout",
+      "kind": "dependency",
+      "fromMultiplicity": "",
+      "toMultiplicity": "",
+      "label": "uses"
+    }
+  ]
+}

@@ -8,9 +8,15 @@
 #include "microwave_tank.hpp"
 #include <algorithm>
 namespace Vehicles {
-// Vereiste 5/7/8/9/27: virtual model behaviour works directly on shared entity state.
 // Vereiste 5: 5. useful and correct polymorphism (explain why)
-// Vereiste 27: 27. useful proven (dynamic) polymorphism — model() returns a base reference.
+// model() geeft een const-referentie naar de basisklasse Tank terug, maar
+// verwijst naar een concreet tankmodel. De aanroeper kan daardoor alle modellen
+// op dezelfde manier gebruiken. De virtuele functie stats() kiest tijdens de
+// uitvoering de juiste eigenschappen van het concrete model.
+// Vereiste 27: 27. useful proven (dynamic) polymorphism
+// In Tank::step() hieronder wordt stats() daadwerkelijk virtueel aangeroepen.
+// Zo gebruikt dezelfde bewegingsfunctie bijvoorbeeld de snelheid van een
+// LightTank of een HeavyTank, afhankelijk van het gekozen model.
 const Tank& model(TankType type) {
     static const LightTank l;
     static const MediumTank m;
@@ -30,6 +36,7 @@ const Tank& model(TankType type) {
 // Vereiste 39: 39. at least 4 useful const references for functions
 void Tank::step(const Battlefield::World& world,Battlefield::CombatUnit& unit,Input input,float dt) const {
     // Vereiste 38: 38. at least 4 useful const references for variables
+    // De concrete implementatie van stats() wordt tijdens de uitvoering gekozen.
     const auto& s=stats();
     float heading=std::remainder(unit.heading+std::clamp(input.turn,-1.f,1.f)*s.turnSpeed*dt,360.f);
     const bool turned=!world.blockedUnit(unit,unit.pos,heading);

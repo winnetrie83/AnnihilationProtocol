@@ -21,9 +21,17 @@ struct CombatSignal { Vec pos; std::uint8_t team; float radius; unsigned tick; b
 struct Impact { Vec position; float age=0.f; };
 enum class Action { Interact, Reload, Sentry, Mine, CycleClass, MainTurret, SecondaryTurret, Passenger, PassengerReload };
 // Vereiste 3: 3. useful and correct encapsulation (explain why)
-// Only World mutates simulation state. Callers receive const views or validated commands.
+// World houdt de kaart, eenheden, spelers en projectielen private.
+// Andere onderdelen lezen de toestand via const-referenties, bijvoorbeeld units(),
+// of vragen een wijziging via publieke functies zoals command() en deployPlayer().
+// Zo kunnen de spelregels op een centrale plaats worden toegepast en kan de UI
+// de interne toestand niet rechtstreeks aanpassen.
 // Vereiste 6: 6. useful and correct object composition (explain why)
-// World owns the entity registry, player roster and spatial grid.
+// World bevat de kaart, Registry, Roster en SpatialGrid als memberobjecten.
+// Deze onderdelen worden samen met World aangemaakt en vernietigd.
+// Elk onderdeel heeft een eigen taak; World gebruikt ze samen voor de simulatie.
+// spriteMasks verwijst daarentegen naar de MaskCatalog in GameAssets;
+// World is geen eigenaar van dat object.
 // Vereiste 36: 36. everything in one or more self-made useful namespace(s)
 class World {
 public:

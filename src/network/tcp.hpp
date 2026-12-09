@@ -7,7 +7,12 @@ inline constexpr int lanProtocol=56;
 struct HostInfo {std::string address,name,map;unsigned short port=0;int used=0,free=0,teams=0,ping=-1;double seen=0;};
 class Discovery {
 public:
+    Discovery() = default;
     ~Discovery(){close();}
+    // Discovery is eigenaar van een UDP-socket. Kopiëren zou dezelfde socket
+    // aan twee objecten toewijzen, waardoor die tweemaal gesloten kan worden.
+    Discovery(const Discovery&) = delete;
+    Discovery& operator=(const Discovery&) = delete;
     bool open(bool host);
     void close();
     void poll(const std::string& advertisement={});

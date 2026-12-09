@@ -16,14 +16,23 @@ struct TankStats {
     const char* name;
 };
 // Vereiste 7: 7. useful and correct base class
-// Tank bevat gedeelde bewegingslogica; CombatUnit bezit positie, rotatie en munitie.
+// Tank is de gemeenschappelijke basisklasse van de zes tankmodellen.
+// De functie step() bevat de gedeelde bewegingslogica, zoals draaien,
+// verplaatsen en botsingen controleren. Die code hoeft dus maar eenmaal te bestaan.
+// De toestand van elke afzonderlijke tank wordt bewaard in CombatUnit.
 // Vereiste 8: 8. useful and correct abstract base class
-// Een generieke Tank heeft geen concrete voertuigstatistieken en kan niet worden aangemaakt.
+// Tank heeft twee puur virtuele functies (stats() en type(), beide met = 0).
+// Een algemene Tank heeft geen eigen modelgegevens en kan niet worden aangemaakt.
+// Elke concrete afgeleide tank moet deze functies implementeren.
 class Tank {
 public:
+    // Een virtuele destructor zorgt voor correcte vernietiging via de basisklasse.
     virtual ~Tank() = default;
     // Vereiste 9: 9. useful and correct virtual function
-    // Elke concrete tank levert eigen parameters aan dezelfde bewegings- en schietlogica.
+    // stats() is virtueel zodat elk tankmodel zijn eigen snelheid, draaisnelheid
+// en andere eigenschappen teruggeeft. Tank::step() gebruikt stats() om de
+// beweging te berekenen zonder zelf te moeten weten welk tankmodel actief is.
+// type() geeft op dezelfde manier het concrete tanktype terug.
     virtual const TankStats& stats() const = 0;
     virtual TankType type() const = 0;
     void step(const Battlefield::World& world, Battlefield::CombatUnit& unit, Input input,float dt) const;
