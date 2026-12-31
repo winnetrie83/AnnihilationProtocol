@@ -7,13 +7,15 @@
 #include "mask_catalog.hpp"
 #include "resource_stockpile.hpp"
 #include <array>
+#include <functional>
 #include <filesystem>
 #include <string>
 #include <vector>
 namespace Rendering {
 class GameAssets {
 public:
-    GameAssets();
+    using Progress=std::function<void(float,const char*)>;
+    explicit GameAssets(Progress progress={});
     ~GameAssets();
     GameAssets(const GameAssets&) = delete;
     GameAssets& operator=(const GameAssets&) = delete;
@@ -55,3 +57,4 @@ private:
     Texture2D loadColoredAsset(const std::string& color,const std::string& name);
 };
 }
+

@@ -11,8 +11,10 @@ namespace MapEditor {
 using namespace Battlefield;
 Editor::Editor(const UI::Skin& style) : skin(style), map(MapData::training()), files(Battlefield::customMapDirectory()) {refreshPrefabs();}
 void Editor::reset() {
-    remember();
+    finishBarrierStroke();remember();
     map = creator?MapData(8,8):MapData();
+    hiddenLayers.clear();lockedLayers.clear();activeLayer=0;autoLayer=!creator;
+    if(creator){map.prepareCreator();activeLayer=1;}
     cancelTool();
     editorZoom=1; pan={}; playtestPlayer=1;
     dirty = true;
@@ -32,6 +34,7 @@ void Editor::readName(Rectangle field) {
     if (IsKeyPressed(KEY_ENTER)) editingName = false;
 }
 Action Editor::draw(const Rendering::GameAssets& assets, World& world) {
+    editorAssets=&assets;
     if (browserOpen) { browser(); return Action::None; }
     historyInput();
     const int sw = GetScreenWidth(), sh = GetScreenHeight();
@@ -59,7 +62,7 @@ Action Editor::draw(const Rendering::GameAssets& assets, World& world) {
     if(skin.button(showSpawns?"Radii: on":"Radii: off",{left+12+2*bw,82,bw,30},layerEnabled)){showSpawns=!showSpawns;cancelTool();}
     if(skin.button(TextFormat("Brush %dx%d",brushSize,brushSize),{left+16+3*bw,82,bw,30},layerEnabled))brushSize=brushSize==5?1:brushSize+2;
     if(skin.button(TextFormat("Grid: %d",gridStep),{left+20+4*bw,82,bw,30},layerEnabled))gridStep=gridStep==tile?tile/2:tile;
-    if(skin.button("Barriers",{left+24+5*bw,82,bw,30},layerEnabled)){cancelTool();mode=Mode::Barrier;}
+    if(skin.button("Barrier layer",{left+24+5*bw,82,bw,30},layerEnabled)){int group=editingPrefab;cancelTool();editingPrefab=group;mode=Mode::Barrier;showBarriers=true;}
     if(!creator&&skin.button("Team template",{12,float(sh-82),sidebar-16,27},layerEnabled)){remember();map=MapData::teamScenario();cancelTool();dirty=true;editorZoom=1;pan={};message="Two-team Main Building template generated";}
     if (skin.button(confirmNew ? "Confirm new" : creator?"New object":"New map",{12,float(sh-118),sidebar-16,30})) {
         if (!dirty || confirmNew) { reset(); confirmNew = false; }
@@ -74,8 +77,22 @@ Action Editor::draw(const Rendering::GameAssets& assets, World& world) {
     Camera2D camera{};
     camera.offset = {area.x,area.y}; camera.zoom = scale;
     BeginMode2D(camera);
-    Rendering::drawMap(map,assets,false,showSpawns,&camera,&viewport,showObjects,showUnits);
-    if(showBarriers)for(auto b:map.barriers())DrawRectangle(b.x,b.y,b.w,b.h,BLACK);
+    Rendering::drawMap(map,assets,false,showSpawns,&camera,&viewport,showObjects,showUnits,&hiddenLayers);
+    if(showBarriers)for(auto b:map.barriers()){
+        DrawRectangle(b.x,b.y,b.w,b.h,Fade(BLACK,.65f));
+        DrawRectangleLines(b.x,b.y,b.w,b.h,ORANGE);
+    }
+    if(mode==Mode::Barrier&&showBarriers){
+        // Only draw the barrier grid within the visible area.
+        int firstX=std::max(0,int((viewport.x-area.x)/scale/barrierSize)*barrierSize);
+        int firstY=std::max(0,int((viewport.y-area.y)/scale/barrierSize)*barrierSize);
+        int lastX=std::min(map.width()*tile,int((viewport.x+viewport.width-area.x)/scale));
+        int lastY=std::min(map.height()*tile,int((viewport.y+viewport.height-area.y)/scale));
+        if(barrierSize*scale>=5){
+            for(int yy=firstY;yy<=lastY;yy+=barrierSize)DrawLine(firstX,yy,lastX,yy,Fade(ORANGE,.25f));
+            for(int xx=firstX;xx<=lastX;xx+=barrierSize)DrawLine(xx,firstY,xx,lastY,Fade(ORANGE,.25f));
+        }
+    }
 
     for(int yy=0;yy<=map.height()*tile;yy+=gridStep)DrawLine(0,yy,map.width()*tile,yy,Fade(BLACK,.3f));
     for(int xx=0;xx<=map.width()*tile;xx+=gridStep)DrawLine(xx,0,xx,map.height()*tile,Fade(BLACK,.3f));
@@ -106,7 +123,7 @@ Action Editor::draw(const Rendering::GameAssets& assets, World& world) {
                 confirmSave = true; message = "Click Overwrite? to replace this map.";
             } else {
                 if(creator){bool any=false;for(int y=0;y<map.objectRows();++y)for(int x=0;x<map.width();++x){const auto& c=map.at(x,y);any|=c.occupied()||c.prefabTerrain||c.terrain!=Terrain::Grass;}if(!any&&map.barriers().empty())throw std::runtime_error("Add at least one tile, object or barrier");}
-                store.save(name,map);refreshPrefabs();dirty=false;confirmSave=false;message="Saved: "+name+".json";
+                finishBarrierStroke();if(creator)map.mergeBarriers();store.save(name,map);refreshPrefabs();dirty=false;confirmSave=false;message="Saved: "+name+".json";
             }
             confirmLoad = confirmNew = false;
         }
@@ -129,3 +146,4 @@ Action Editor::draw(const Rendering::GameAssets& assets, World& world) {
     return Action::None;
 }
 }
+

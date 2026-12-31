@@ -48,7 +48,17 @@ std::vector<Vec> CommanderAI::route(const World& w,const Intel& in,const CombatU
         for(int y=std::max(0,int((p.y-reach)/spacing));y<=std::min(rows-1,int((p.y+reach)/spacing));++y)
         for(int x=std::max(0,int((p.x-reach)/spacing));x<=std::min(cols-1,int((p.x+reach)/spacing));++x){int i=y*cols+x;if(!blocked[i]&&Physics::overlaps(Physics::circle(point(i),r),shape))blocked[i]=1;}
     };
-    for(const auto& b:w.mapData().barriers()){auto shape=w.barrierCollider(b);if(in.sees(shape.center))mark(shape);}
+    for(const auto& b:w.mapData().barriers()){
+        auto shape=w.barrierCollider(b);
+        // Long barrier runs can extend beyond vision: mark only observed grid points.
+        int x0=std::max(0,int((b.x-r)/spacing)),x1=std::min(cols-1,int((b.x+b.w+r)/spacing));
+        int y0=std::max(0,int((b.y-r)/spacing)),y1=std::min(rows-1,int((b.y+b.h+r)/spacing));
+        for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x){
+            int i=y*cols+x;Vec p=point(i);
+            Vec nearest{std::clamp(p.x,float(b.x),float(b.x+b.w)),std::clamp(p.y,float(b.y),float(b.y+b.h))};
+            if(!blocked[i]&&in.sees(nearest)&&Physics::overlaps(Physics::circle(p,r),shape))blocked[i]=1;
+        }
+    }
     for(int i=0;i<int(in.sites.size());++i)if(in.sites[i].known&&in.sites[i].cell.blocks())mark(w.objectCollider(in.sites[i].cell,i%in.width,i/in.width));
     // Static defenses and friendly parked tanks are known physical obstacles.
     for(auto& other:w.units())if(other.id!=u.id&&other.alive()&&other.present()&&other.team==u.team&&(other.unmanned||isDefenseTurret(other.type)))mark(w.collider(other));
@@ -159,3 +169,4 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick){
     return order;
 }
 }
+

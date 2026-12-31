@@ -3,6 +3,14 @@
 #include <stdexcept>
 #include <iomanip>
 #include <algorithm>
+#include <chrono>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 
 namespace Battlefield {
 MapFile::MapFile(const std::filesystem::path& directory) : directory(directory) {}
@@ -15,23 +23,36 @@ std::filesystem::path MapFile::path(const std::string& name) const {
 // Vereiste 47: 47. useful usage of (modern) file-I/O
 // Slaat de twee kaartlagen en spawnpunten op in een JSON-bestand voor later gebruik.
 void MapFile::save(const std::string& name, const MapData& map) const {
+    map.validateDraft();
     const auto file = path(name);
     std::filesystem::create_directories(directory);
-    std::ofstream out(file);
+    auto temporary=file;
+    temporary += ".tmp-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    struct Cleanup {std::filesystem::path path;~Cleanup(){std::error_code ec;std::filesystem::remove(path,ec);}} cleanup{temporary};
+    std::ofstream out(temporary);
     if (!out) throw std::runtime_error("Cannot open map for writing");
-    out << "{\n  \"version\": 16,\n  \"width\": " << map.width() << ",\n  \"height\": " << map.height() << ",\n  \"layers\": " << map.layers() << ",\n  \"cells\": [\n";
+    out << "{\n  \"version\": 18,\n  \"width\": " << map.width() << ",\n  \"height\": " << map.height() << ",\n  \"layers\": " << map.layers() << ",\n  \"cells\": [\n";
     for (int y = 0; y < map.objectRows(); ++y) {
         for (int x = 0; x < map.width(); ++x) {
             const Cell& cell = map.at(x,y);
-            out << "    [" << int(cell.terrain) << ',' << int(cell.object) << ',' << 0 << ',' << cell.rotation << ',' << int(cell.solid) << ',' << cell.offsetX << ',' << cell.offsetY << ',' << cell.sizePercent << ',' << (cell.team==neutralTeam?0:int(cell.team)+1) << ',' << int(cell.unmanned) << ',' << cell.linkGroup << ',' << int(cell.prefabTerrain) << ',' << int(cell.walkMode) << ',' << int(cell.seeThrough) << ',' << int(cell.slippery) << ',' << int(cell.sticky) << ',' << int(cell.canExplode) << ',' << int(cell.indestructible) << ',' << cell.lootType << ',' << cell.lootAmount << ',' << cell.prefabId << ',' << cell.terrainPrefabId << ']'  ;
+            out << "    [" << int(cell.terrain) << ',' << int(cell.object) << ',' << 0 << ',' << cell.rotation << ',' << int(cell.solid) << ',' << cell.offsetX << ',' << cell.offsetY << ',' << cell.sizePercent << ',' << (cell.team==neutralTeam?0:int(cell.team)+1) << ',' << int(cell.unmanned) << ',' << cell.linkGroup << ',' << int(cell.prefabTerrain) << ',' << int(cell.walkMode) << ',' << int(cell.seeThrough) << ',' << int(cell.slippery) << ',' << int(cell.sticky) << ',' << int(cell.canExplode) << ',' << int(cell.indestructible) << ',' << cell.lootType << ',' << cell.lootAmount << ',' << cell.prefabId << ',' << cell.terrainPrefabId << ',' << std::max(0,cell.drawOrder) << ',' << cell.opacity << ',' << int(cell.terrainUnderlay) << ',' << cell.terrainRotation << ',' << cell.terrainUnderlayRotation << ']'  ;
             if (x != map.width()-1 || y != map.objectRows()-1) out << ',';
             out << '\n';
         }
     }
     out << "  ],\n  \"barriers\": [";
-    bool first=true;for(auto b:map.barriers()){if(!first)out<<',';first=false;out<<'['<<b.x<<','<<b.y<<','<<b.w<<','<<b.h<<','<<b.prefabId<<']';}out<<"]\n}\n";
+    bool first=true;for(auto b:map.barriers()){if(!first)out<<',';first=false;out<<'['<<b.x<<','<<b.y<<','<<b.w<<','<<b.h<<','<<b.prefabId<<']';}out<<"],\n  \"creatorLayers\": [";
+    bool firstLayer=true;for(auto style:map.creatorLayers()){if(!firstLayer)out<<',';firstLayer=false;out<<'['<<int(style.mode)<<','<<int(style.seeThrough)<<','<<style.opacity<<']';}
+    out<<"]\n}\n";
     out.close();
     if (!out) throw std::runtime_error("Map write failed");
+#ifdef _WIN32
+    if(!MoveFileExW(temporary.c_str(),file.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))
+        throw std::runtime_error("Cannot replace map; original preserved");
+#else
+    std::error_code ec;std::filesystem::rename(temporary,file,ec);
+    if(ec)throw std::runtime_error("Cannot replace map; original preserved: "+ec.message());
+#endif
 }
 std::vector<std::string> MapFile::list() const {
     std::vector<std::string> names;
@@ -71,7 +92,7 @@ MapData MapFile::load(const std::string& name) const {
     std::ifstream in(path(name));
     if (!in) throw std::runtime_error("Map file not found");
     expect(in,'{'); key(in,"version");
-    const int version = number(in,16);
+    const int version = number(in,18);
     if (version == 0) throw std::runtime_error("Unsupported map version");
     int width=defaultCols, height=defaultRows, legacyPlayer=0;
     if (version>=3) {
@@ -108,6 +129,7 @@ MapData MapFile::load(const std::string& name) const {
         if(version>=13){expect(in,','); cell.linkGroup=number(in,maxMapSize*maxMapSize);expect(in,',');cell.prefabTerrain=number(in,1)!=0;}
         if(version>=14){expect(in,',');cell.walkMode=WalkMode(number(in,3));expect(in,',');cell.seeThrough=number(in,1);expect(in,',');cell.slippery=number(in,1);expect(in,',');cell.sticky=number(in,1);expect(in,',');cell.canExplode=number(in,1);expect(in,',');cell.indestructible=number(in,1);expect(in,',');cell.lootType=number(in,3);expect(in,',');cell.lootAmount=number(in,1000);}
         if(version>=16){expect(in,',');cell.prefabId=number(in,maxPrefabId);expect(in,',');cell.terrainPrefabId=number(in,maxPrefabId);}
+        if(version>=17){expect(in,',');cell.drawOrder=number(in,maxDrawOrder);expect(in,',');cell.opacity=number(in,100);expect(in,',');cell.terrainUnderlay=Terrain(number(in,int(terrainCatalog.size())-1));expect(in,',');cell.terrainRotation=number(in,3);expect(in,',');cell.terrainUnderlayRotation=number(in,3);}
         if(version==8||version==9){expect(in,','); number(in,1);}
         if(removed){
             const auto background=cell.terrain; const auto slot=cell.spawn; const auto team=cell.team;
@@ -120,10 +142,22 @@ MapData MapFile::load(const std::string& name) const {
         cells.push_back(cell);
     }
     expect(in,']'); MapData map(width,height,cells);
-    if(version>=14){expect(in,',');key(in,"barriers");expect(in,'[');in>>std::ws;while(in.peek()!=']'){expect(in,'[');BarrierBlock b;b.x=number(in,width*tile-1);expect(in,',');b.y=number(in,height*tile-1);expect(in,',');b.w=number(in,128);expect(in,',');b.h=number(in,128);if(version>=16){expect(in,',');b.prefabId=number(in,maxPrefabId);}expect(in,']');map.addBarrier(b);in>>std::ws;if(in.peek()==']')break;expect(in,',');}expect(in,']');}
+    if(version>=14){expect(in,',');key(in,"barriers");expect(in,'[');in>>std::ws;while(in.peek()!=']'){expect(in,'[');BarrierBlock b;b.x=number(in,width*tile-1);expect(in,',');b.y=number(in,height*tile-1);expect(in,',');b.w=number(in,version>=18?maxBarrierSpan:128);expect(in,',');b.h=number(in,version>=18?maxBarrierSpan:128);if(version>=16){expect(in,',');b.prefabId=number(in,maxPrefabId);}expect(in,']');map.addBarrier(b);in>>std::ws;if(in.peek()==']')break;expect(in,',');}expect(in,']');}
+    if(version>=18){
+        expect(in,',');key(in,"creatorLayers");expect(in,'[');in>>std::ws;std::vector<CreatorLayer> styles;
+        while(in.peek()!=']'){
+            if(styles.size()>=maxCreatorLayers)throw std::runtime_error("Too many creator layers");
+            expect(in,'[');CreatorLayer style;style.mode=WalkMode(number(in,3));expect(in,',');style.seeThrough=number(in,1)!=0;
+            expect(in,',');style.opacity=number(in,100);expect(in,']');styles.push_back(style);
+            in>>std::ws;if(in.peek()==']')break;expect(in,',');
+        }
+        expect(in,']');map.setCreatorLayers(std::move(styles));
+    }
     expect(in,'}');
     in >> std::ws;
     if (in.peek() != std::char_traits<char>::eof()) throw std::runtime_error("Extra map data");
+    map.validateDraft();
     return map;
 }
 }
+

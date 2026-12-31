@@ -13,6 +13,7 @@
 #endif
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <iphlpapi.h>
 #else
 #include <sys/socket.h>
 #include <sys/select.h>
@@ -22,6 +23,8 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <cerrno>
+#include <ifaddrs.h>
+#include <net/if.h>
 #endif
 namespace Network {
 namespace {
@@ -124,12 +127,107 @@ bool Tcp::poll(std::vector<std::string>& messages){
 namespace {
 constexpr unsigned short discoveryPort=27644;
 constexpr auto noHandle=~std::uintptr_t(0);
+std::vector<std::uint32_t> broadcastAddresses(){
+    std::vector<std::uint32_t> result;
+    auto add=[&](std::uint32_t address){if(std::find(result.begin(),result.end(),address)==result.end())result.push_back(address);};
+#ifdef _WIN32
+    ULONG bytes=0;
+    const auto flags=GAA_FLAG_SKIP_ANYCAST|GAA_FLAG_SKIP_MULTICAST|GAA_FLAG_SKIP_DNS_SERVER;
+    if(GetAdaptersAddresses(AF_INET,flags,nullptr,nullptr,&bytes)==ERROR_BUFFER_OVERFLOW){
+        std::vector<unsigned char> buffer(bytes);
+        auto adapters=reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data());
+        if(GetAdaptersAddresses(AF_INET,flags,nullptr,adapters,&bytes)==NO_ERROR)
+            for(auto* adapter=adapters;adapter;adapter=adapter->Next){
+                if(adapter->OperStatus!=IfOperStatusUp||adapter->IfType==IF_TYPE_SOFTWARE_LOOPBACK)continue;
+                for(auto* item=adapter->FirstUnicastAddress;item;item=item->Next){
+                    if(!item->Address.lpSockaddr||item->Address.lpSockaddr->sa_family!=AF_INET||item->OnLinkPrefixLength<1||item->OnLinkPrefixLength>30)continue;
+                    auto* address=reinterpret_cast<const sockaddr_in*>(item->Address.lpSockaddr);
+                    const std::uint32_t host=ntohl(address->sin_addr.s_addr);
+                    const std::uint32_t mask=0xffffffffu<<(32-item->OnLinkPrefixLength);
+                    add(htonl((host&mask)|~mask));
+                }
+            }
+    }
+#else
+    ifaddrs* interfaces=nullptr;
+    if(getifaddrs(&interfaces)==0){
+        for(auto* item=interfaces;item;item=item->ifa_next){
+            if(!item->ifa_addr||item->ifa_addr->sa_family!=AF_INET||!(item->ifa_flags&IFF_UP)||
+               !(item->ifa_flags&IFF_BROADCAST)||!item->ifa_broadaddr)continue;
+            add(reinterpret_cast<const sockaddr_in*>(item->ifa_broadaddr)->sin_addr.s_addr);
+        }
+        freeifaddrs(interfaces);
+    }
+#endif
+    add(htonl(INADDR_BROADCAST));add(htonl(INADDR_LOOPBACK));return result;
+}
 double nowSeconds(){return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();}
 }
-void Discovery::close(){if(handle!=noHandle)release(native(handle));handle=noHandle;entries.clear();next=0;}
-bool Discovery::open(bool host){if(handle!=noHandle&&hosting==host)return true;close();if(!startup())return false;auto s=::socket(AF_INET,SOCK_DGRAM,IPPROTO_UDP);if(s==bad)return false;int one=1;setsockopt(s,SOL_SOCKET,SO_BROADCAST,reinterpret_cast<const char*>(&one),sizeof(one));sockaddr_in a{};a.sin_family=AF_INET;a.sin_addr.s_addr=htonl(INADDR_ANY);a.sin_port=htons(host?discoveryPort:0);if(::bind(s,reinterpret_cast<sockaddr*>(&a),sizeof(a))!=0||!nonblock(s)){release(s);return false;}handle=static_cast<std::uintptr_t>(s);hosting=host;return true;}
-void Discovery::poll(const std::string& advertisement){if(handle==noHandle)return;auto s=native(handle);double now=nowSeconds();if(!hosting&&now>=next){std::ostringstream o;o<<"AP"<<lanProtocol<<"? "<<std::setprecision(17)<<now;auto message=o.str();sockaddr_in a{};a.sin_family=AF_INET;a.sin_port=htons(discoveryPort);for(auto ip:{"255.255.255.255","127.0.0.1"}){inet_pton(AF_INET,ip,&a.sin_addr);sendto(s,message.data(),int(message.size()),0,reinterpret_cast<sockaddr*>(&a),sizeof(a));}next=now+1;}
-    for(int count=0;count<64;++count){char data[1024];sockaddr_in from{};SockLen length=sizeof(from);auto n=recvfrom(s,data,sizeof(data),0,reinterpret_cast<sockaddr*>(&from),&length);if(n<=0)break;std::istringstream in(std::string(data,std::size_t(n)));std::string tag;double sent;if(!(in>>tag>>sent))continue;if(hosting&&tag==("AP"+std::to_string(lanProtocol)+"?")&&!advertisement.empty()){std::ostringstream o;o<<"AP"<<lanProtocol<<"! "<<std::setprecision(17)<<sent<<' '<<advertisement;auto reply=o.str();sendto(s,reply.data(),int(reply.size()),0,reinterpret_cast<sockaddr*>(&from),length);}else if(!hosting&&tag==("AP"+std::to_string(lanProtocol)+"!")&&sent<=now&&now-sent<3){HostInfo h;int version,port;if(!(in>>version>>port>>std::quoted(h.name)>>std::quoted(h.map)>>h.used>>h.free>>h.teams)||version!=lanProtocol||port<1||port>65535||h.used<1||h.used>12||h.free<0||h.used+h.free>12||h.teams<2||h.teams>4||h.name.size()>10||h.map.size()>32)continue;char address[INET_ADDRSTRLEN]{};if(!inet_ntop(AF_INET,&from.sin_addr,address,sizeof(address)))continue;h.address=address;h.port=static_cast<unsigned short>(port);h.ping=int((now-sent)*1000+.5);h.seen=now;auto it=std::find_if(entries.begin(),entries.end(),[&](const auto& a){return a.address==h.address&&a.port==h.port;});if(it==entries.end()){if(entries.size()<64)entries.push_back(h);}else *it=h;}}
-    entries.erase(std::remove_if(entries.begin(),entries.end(),[&](auto& h){return now-h.seen>4;}),entries.end());
+void Discovery::close(){
+    if(handle!=noHandle)release(native(handle));
+    handle=noHandle;entries.clear();broadcasts.clear();next=0;problem.clear();
+}
+bool Discovery::open(bool host){
+    if(handle!=noHandle&&hosting==host)return true;
+    close();
+    if(!startup()){problem="UDP initialization failed";return false;}
+    auto socket=::socket(AF_INET,SOCK_DGRAM,IPPROTO_UDP);
+    if(socket==bad){problem="UDP socket creation failed ("+std::to_string(errorCode())+")";return false;}
+    int one=1;
+    if(setsockopt(socket,SOL_SOCKET,SO_BROADCAST,reinterpret_cast<const char*>(&one),sizeof(one))!=0){
+        problem="UDP broadcast unavailable ("+std::to_string(errorCode())+")";release(socket);return false;
+    }
+    sockaddr_in address{};address.sin_family=AF_INET;address.sin_addr.s_addr=htonl(INADDR_ANY);address.sin_port=htons(host?discoveryPort:0);
+    if(::bind(socket,reinterpret_cast<sockaddr*>(&address),sizeof(address))!=0||!nonblock(socket)){
+        problem="UDP port 27644 unavailable ("+std::to_string(errorCode())+")";release(socket);return false;
+    }
+    handle=static_cast<std::uintptr_t>(socket);hosting=host;
+    if(!host)broadcasts=broadcastAddresses();
+    return true;
+}
+void Discovery::poll(const std::string& advertisement){
+    if(handle==noHandle)return;
+    const auto socket=native(handle);const double now=nowSeconds();
+    if(!hosting&&now>=next){
+        std::ostringstream out;out<<"AP"<<lanProtocol<<"? "<<std::setprecision(17)<<now;
+        const auto message=out.str();
+        sockaddr_in address{};address.sin_family=AF_INET;address.sin_port=htons(discoveryPort);
+        bool sentNetwork=false;int lastError=0;
+        for(auto ip:broadcasts){
+            address.sin_addr.s_addr=ip;
+            auto n=sendto(socket,message.data(),int(message.size()),0,reinterpret_cast<sockaddr*>(&address),sizeof(address));
+            if(n<0)lastError=errorCode();
+            else if(ip!=htonl(INADDR_LOOPBACK))sentNetwork=true;
+        }
+        if(!sentNetwork)problem="LAN broadcast failed ("+std::to_string(lastError)+"); try direct IPv4";
+        else problem.clear();
+        next=now+1;
+    }
+    for(int count=0;count<64;++count){
+        char data[1024];sockaddr_in from{};SockLen length=sizeof(from);
+        auto n=recvfrom(socket,data,sizeof(data),0,reinterpret_cast<sockaddr*>(&from),&length);
+        if(n<0){if(!pending(errorCode()))problem="UDP receive error ("+std::to_string(errorCode())+")";break;}
+        if(!n)continue;
+        std::istringstream in(std::string(data,std::size_t(n)));std::string tag;double sent;
+        if(!(in>>tag>>sent))continue;
+        if(hosting&&tag==("AP"+std::to_string(lanProtocol)+"?")&&!advertisement.empty()){
+            std::ostringstream out;out<<"AP"<<lanProtocol<<"! "<<std::setprecision(17)<<sent<<' '<<advertisement;
+            const auto response=out.str();
+            if(sendto(socket,response.data(),int(response.size()),0,reinterpret_cast<sockaddr*>(&from),length)<0)
+                problem="LAN discovery reply failed ("+std::to_string(errorCode())+")";
+            else problem.clear();
+        }else if(!hosting&&tag==("AP"+std::to_string(lanProtocol)+"!")&&sent<=now&&now-sent<3){
+            HostInfo h;int version,port;
+            if(!(in>>version>>port>>std::quoted(h.name)>>std::quoted(h.map)>>h.used>>h.free>>h.teams)||
+               version!=lanProtocol||port<1||port>65535||h.used<1||h.used>12||h.free<0||h.used+h.free>12||
+               h.teams<2||h.teams>4||h.name.size()>10||h.map.size()>32)continue;
+            char address[INET_ADDRSTRLEN]{};
+            if(!inet_ntop(AF_INET,&from.sin_addr,address,sizeof(address)))continue;
+            h.address=address;h.port=static_cast<unsigned short>(port);h.ping=int((now-sent)*1000+.5);h.seen=now;
+            auto it=std::find_if(entries.begin(),entries.end(),[&](const auto& a){return a.address==h.address&&a.port==h.port;});
+            if(it==entries.end()){if(entries.size()<64)entries.push_back(h);}else *it=h;
+        }
+    }
+    entries.erase(std::remove_if(entries.begin(),entries.end(),[&](const auto& h){return now-h.seen>4;}),entries.end());
 }
 }

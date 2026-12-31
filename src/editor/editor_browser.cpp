@@ -13,7 +13,10 @@ void Editor::openBrowser() {
 }
 void Editor::loadChosen(const std::string& chosen) {
     auto loaded=(creator?MapFile(customMapDirectory().parent_path()/"objects"):files).load(chosen);
-    map=loaded; name=chosen; cancelTool(); editorZoom=1; pan={}; playtestPlayer=1;
+    if(creator)loaded.prepareCreator();else loaded.migratePlacedTerrain();
+    finishBarrierStroke();
+    map=std::move(loaded);hiddenLayers.clear();lockedLayers.clear();autoLayer=!creator;
+    activeLayer=creator?std::min(1,int(map.creatorLayers().size())-1):0; name=chosen; cancelTool(); editorZoom=1; pan={}; playtestPlayer=1;
     undoStack.clear(); redoStack.clear(); dirty=false; confirmLoad=false;
     message="Loaded: "+name+".json";
 }
@@ -42,3 +45,4 @@ void Editor::browser() {
     UI::drawText(message.c_str(),20,h-45,15,LIGHTGRAY);
 }
 }
+

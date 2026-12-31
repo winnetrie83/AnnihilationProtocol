@@ -6,6 +6,7 @@
 #include "world.hpp"
 #include <optional>
 #include <utility>
+#include <set>
 #include "ui_skin.hpp"
 
 namespace MapEditor {
@@ -22,12 +23,24 @@ private:
     bool showBarriers=true, barrierStroke=false;
     int barrierSize=16;
     Vector2 previousBarrier{};
+    int barrierGroup=0;
+    bool barrierErase=false;
+    void finishBarrierStroke();
     int gridStep=Battlefield::tile;
     float sidebar=244;
     float inspectorScroll=0, inspectorContent=0;
     using Coord=std::pair<int,int>;
     std::vector<Coord> selection;
-    int selectedPrefab=0;
+    int selectedPrefab=0, editingPrefab=0;
+    int activeLayer=0;
+    bool autoLayer=true;
+    void chooseCreatorLayer(int layer);
+    bool creatorLayerEditable() const { return !hiddenLayers.count(activeLayer)&&!lockedLayers.count(activeLayer); }
+    std::set<int> hiddenLayers,lockedLayers;
+    const Rendering::GameAssets* editorAssets=nullptr;
+    bool selectionEditable() const;
+    bool transformSelection(int turns,float factor);
+    void copySelected();
     void selectPrefab(int id);
     int prefabAt(float wx,float wy) const;
     int selectionStep() const;
@@ -57,14 +70,16 @@ private:
     std::uint8_t activeTeam=0;
     bool showObjects=true,showUnits=true,showSpawns=false;
     bool layerVisible(const Battlefield::Cell& cell) const {
-        return Battlefield::isMobileUnit(cell.object)?showUnits:showObjects;
+        return !hiddenLayers.count(cell.drawOrder)&&(Battlefield::isMobileUnit(cell.object)?showUnits:showObjects);
     }
+    bool layerEditable(const Battlefield::Cell& cell) const {return layerVisible(cell)&&!lockedLayers.count(cell.drawOrder)&&(!creator||cell.drawOrder==activeLayer);}
     bool browserOpen = false;
     int browserPage = 0;
     std::string pendingMap;
     std::vector<std::string> browserNames;
     std::vector<Battlefield::MapData> undoStack, redoStack;
     void remember();
+    static void pushHistory(std::vector<Battlefield::MapData>& stack,const Battlefield::MapData& value);
     void historyInput();
     void browser();
     void openBrowser();
@@ -102,3 +117,4 @@ private:
     int playtestPlayer = 1;
 };
 }
+

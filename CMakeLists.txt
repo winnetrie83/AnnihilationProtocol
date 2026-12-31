@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(AnnihilationProtocol VERSION 0.2.57 LANGUAGES C CXX)
+project(AnnihilationProtocol VERSION 0.2.6.1 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -132,10 +132,11 @@ target_include_directories(AnnihilationProtocol PRIVATE
 )
 target_link_libraries(AnnihilationProtocol PRIVATE raylib)
 if(WIN32)
-    target_link_libraries(AnnihilationProtocol PRIVATE user32 ws2_32)
+    target_link_libraries(AnnihilationProtocol PRIVATE user32 ws2_32 iphlpapi)
 endif()
 target_compile_definitions(AnnihilationProtocol PRIVATE ANNIHILATION_PROTOCOL_MAPS="${CMAKE_CURRENT_SOURCE_DIR}/maps" ANNIHILATION_PROTOCOL_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/assets")
 add_custom_command(TARGET AnnihilationProtocol POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_CURRENT_SOURCE_DIR}/assets" "$<TARGET_FILE_DIR:AnnihilationProtocol>/assets"
 )
+

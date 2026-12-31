@@ -1,3 +1,18 @@
+## 0.2.6.1 - Object Creator Layers & Overlap Fix
+- Fix rejected overlapping prefab placement: legacy terrain components become independent tile sprites on an object layer. Preserve base terrain and existing prefab instances; new stamps retain relative draw order and move to the top. Older placed floors are migrated in the editor when capacity permits.
+- Actual creator layers: add/remove/reorder, choose active layer, hide/lock, shared Solid / Walk under / explicit Floor mode, layer opacity and optional whole-layer fade under allied units. Individual HQs, buildings and units retain their gameplay rules.
+- Add a dedicated barrier grid (8/16/32/64 px), placing/removing aligned blocks. Merge exact rectangle runs per prefab at stroke end; keep doors and holes open. Larger merged barriers are indexed once per match; avoid duplicate bucket visits, handle long walls in AI and repair ray tests.
+- Map format 18 and LAN protocol 58. Older map/object files remain readable. Preserve existing texture assets (including legacy terrain aliases). No graphics or sound changes.
+- Extend reproducible headless tests for real overlapping prefabs, creator style persistence, layer order, migration, grid union, open door collision, whole-layer fade, map transfer and lockstep. Native UI/Windows/LAN between physical PCs still need target testing.
+
+## 0.2.6 - Editor & LAN Update (combined 0.2.58–0.2.61)
+- Make map loading transactional and map saves atomic; validate drafts separately from playable matches. Preserve wreck position, rotation, size, opacity and draw order. Index BarrierBlocks spatially.
+- Preserve the original terrain and rotation under placed custom objects. Existing map formats remain readable; old prefab terrain without an underlay restores to grass.
+- Extend selection, copy/paste and duplication, shared group rotation and scale, group component editing and alpha-aware picking. Keep terrain fixed to the tile grid and rotate its sprite with the group; terrain-containing groups cannot be proportionally scaled.
+- Add independent draw order, editor-only layer visibility and locks, object opacity, compact clipboard drafts and bounded undo/redo. Keep collision and gameplay render categories distinct from editor layers.
+- Enumerate local IPv4 subnet broadcast addresses for discovery, provide discovery diagnostics and retain direct IP joining. Add startup texture/collision mask loading progress.
+- Map format 17, LAN protocol 57; all LAN players must update together. No new or replaced graphics or sounds. Add reproducible headless C++17 tests; no extra CMake target. Native Windows and real multi-PC verification remain pending.
+
 ## 0.2.57 - Fire Asset Fix
 - Include the original CC0 fire_01 and fire_02 transparent PNGs from the supplied Particle Pack. These files were not included with v0.2.56.
 - Make these cosmetic textures optional at startup, falling back to the existing heavy muzzle texture or the first fire texture if needed. No gameplay changes; map format 16 and LAN protocol 56 unchanged.
@@ -507,3 +522,4 @@
 - Main menu, pause menu, session sound settings, fullscreen and grid toggle.
 - Original asset packs and licenses included.
 - LAN and editor menu placeholders only; no networking or map editing yet.
+

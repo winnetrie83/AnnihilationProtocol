@@ -26,6 +26,7 @@ void Editor::sizeControls() {
     }
     if (width==map.width() && height==map.height()) return;
     try {
+        finishBarrierStroke();
         MapData resized=map;
         resized.resize(width,height);
         remember();
@@ -57,3 +58,4 @@ Rectangle Editor::mapArea(Rectangle viewport,float& scale) {
     return {viewport.x+std::max(0.f,(viewport.width-width)/2)+pan.x,viewport.y+std::max(0.f,(viewport.height-height)/2)+pan.y,width,height};
 }
 }
+

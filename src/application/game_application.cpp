@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <string>
 #include <exception>
+#include <stdexcept>
 
 namespace AnnihilationProtocol {
 namespace {
@@ -29,8 +30,31 @@ Vehicles::Input readInput(Camera2D camera, Vec position,bool inside,bool fire,fl
 }
 }
 int GameApplication::run() {
-    Rendering::GameAssets assets;
+    double lastLoadingFrame=-1;
+    auto loading=[&](float fraction,const char* stage){
+        if(WindowShouldClose())throw std::runtime_error("Loading cancelled");
+        const double now=GetTime();
+        if(lastLoadingFrame>=0&&now-lastLoadingFrame<.033&&fraction<1.f)return;
+        lastLoadingFrame=now;
+        const int sw=GetScreenWidth(),sh=GetScreenHeight();
+        const int width=std::max(180,std::min(560,sw-80)),left=(sw-width)/2,top=sh/2;
+        BeginDrawing();
+        ClearBackground({24,25,28,255});
+        const char* title="ANNIHILATION PROTOCOL";
+        DrawText(title,(sw-MeasureText(title,30))/2,top-96,30,{249,244,235,255});
+        DrawText(stage,(sw-MeasureText(stage,18))/2,top-42,18,LIGHTGRAY);
+        DrawRectangle(left,top,width,22,{53,52,56,255});
+        DrawRectangle(left+2,top+2,int((width-4)*std::clamp(fraction,0.f,1.f)),18,{216,123,43,255});
+        DrawRectangleLines(left,top,width,22,{119,106,96,255});
+        const char* percent=TextFormat("%d%%",int(std::clamp(fraction,0.f,1.f)*100.f));
+        DrawText(percent,(sw-MeasureText(percent,18))/2,top+38,18,RAYWHITE);
+        EndDrawing();
+    };
+    loading(0.f,"Starting...");
+    Rendering::GameAssets assets([&](float fraction,const char* stage){loading(fraction*.91f,stage);});
+    loading(.92f,"Preparing battlefield");
     Battlefield::World world(assets.masks);
+    loading(.94f,"Loading interface");
     UI::Skin skin(assets.root());
     MapEditor::Editor editor(skin);
     bool playtest = false, training = false;
@@ -60,6 +84,7 @@ int GameApplication::run() {
     Vector2 lastSimMouse=GetMousePosition();
     bool lastSimInside=false;
     UI::FieldPointer fieldPointer;
+    loading(.96f,"Loading audio");
     Resources::SpatialAudio audio(assets.root());
     bool cursorHidden=false;
     int selectedStructure=-1;
@@ -73,6 +98,7 @@ int GameApplication::run() {
         if(lan.inMatch()){lan.request({Network::Request::Action,int(action),0,aim});return "Request sent";}
         return world.command(world.localId(),action,aim);
     };
+    loading(1.f,"Ready");
     while (!WindowShouldClose() && !exit) {
         audio.updateSettings(settings);
         float dt=std::min(GetFrameTime(),.1f);
@@ -331,7 +357,7 @@ int GameApplication::run() {
 // Een fout bij het laden van assets wordt gelogd; daarna sluiten audio en venster.
 int GameApplication::execute() {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE|FLAG_VSYNC_HINT);
-    InitWindow(1280,800,"Annihilation Protocol v0.2.57");
+    InitWindow(1280,800,"Annihilation Protocol v0.2.6.1");
     SetWindowMinSize(800,600);
     SetExitKey(KEY_NULL);
     SetTargetFPS(60);
@@ -344,3 +370,4 @@ int GameApplication::execute() {
     return result;
 }
 }
+

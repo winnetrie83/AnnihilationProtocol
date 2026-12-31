@@ -23,9 +23,19 @@ enum class Object : std::uint16_t { None, Sandbag, Tree, BeigeSandbag, OpenSandb
     BeigeOpenSandbag, CrookedWire, StraightWire, GreenLeaf, BrownLeaf, WoodCrateWreck, MetalCrateWreck, RedBarrelWreck, GreenBarrelWreck, BlackBarrelWreck, RustBarrelWreck, LightTank, MediumTank, HeavyTank, MammothTank, PistolSoldier, ShotgunSoldier, RifleSoldier, BazookaSoldier, PhantomSoldier, HeavyRobot, GatlingTurret, CannonTurret, RocketTurret, SentryGun, CombatRobot,
     RadarPlatform, OilRefineryPlatform, VehicleRepairPlatform, HospitalPlatform, ElectronicsPlatform, MetalPlantPlatform, MainBuildingPlatform, EnergyPlantPlatform,
     RadarStation, OilRefinery, VehicleRepairCenter, Hospital, ElectronicsPlant, MetalProcessingPlant, MainBuilding, EnergyPlant, GatlingPlatform, CannonPlatform, RocketPlatform, FlamethrowerTank=591, MicrowaveTank=592 };
-inline constexpr int objectSearchPadding=6, maxObjectLayers=16, maxBarrierBlocks=65535;
+inline constexpr int objectSearchPadding=6, maxObjectLayers=16, maxBarrierBlocks=65535, maxBarrierSpan=maxMapSize*tile;
+inline constexpr int maxCreatorLayers=64;
 enum class WalkMode : std::uint8_t { Legacy, Under, OnTop, Block };
-inline constexpr int maxPrefabId=65535;
+// Creator layers define a shared behavior for scenery. Empty layers are saved too.
+struct CreatorLayer { WalkMode mode=WalkMode::Block; bool seeThrough=true; int opacity=100; };
+inline constexpr Object tileObject(Terrain terrain) {
+    return Object(int(terrain)<shooterTerrainStart?baseTileObjectStart+int(terrain):shooterObjectStart+int(terrain)-shooterTerrainStart);
+}
+inline constexpr bool isTileObject(Object object) {
+    return (int(object)>=shooterObjectStart&&int(object)<int(Object::FlamethrowerTank))||int(object)>=baseTileObjectStart;
+}
+
+inline constexpr int maxPrefabId=65535, maxDrawOrder=65535;
 struct BarrierBlock { int x=0,y=0,w=1,h=1; int prefabId=0; };
 struct PrefabParts {
     std::vector<std::pair<int,int>> objects, terrain;
@@ -103,11 +113,21 @@ struct Cell {
         if (rotation % 2 != 0) return {size.y / 2, size.x / 2};
         return {size.x / 2, size.y / 2};
     }
+    int drawOrder=-1; // Logical draw layer, separate from the storage slot.
+    int opacity=100; // Visual only; does not change collision.
+    int terrainRotation=0, terrainUnderlayRotation=0; // Quarter turns.
+    Terrain terrainUnderlay=Terrain::Grass; // Previous terrain of a placed prefab.
     int prefabId=0, terrainPrefabId=0; // Editor grouping, independent of destruction links.
     bool occupied() const { return object != Object::None || spawn != 0; }
-    void clearObject() { const auto background = terrain; const bool painted=prefabTerrain; const int group=terrainPrefabId; *this = Cell{}; terrain = background; prefabTerrain=painted; terrainPrefabId=group; }
+    void clearObject() { const auto background = terrain; const bool painted=prefabTerrain; const int group=terrainPrefabId; const auto underlay=terrainUnderlay; const int angle=terrainRotation, underAngle=terrainUnderlayRotation; *this = Cell{}; terrain = background; prefabTerrain=painted; terrainPrefabId=group; terrainUnderlay=underlay; terrainRotation=angle; terrainUnderlayRotation=underAngle; }
     bool blocks() const { return object != Object::None && movementMode()==WalkMode::Block; }
 };
+
+inline void applyCreatorLayer(Cell& c,const CreatorLayer& layer) {
+    if(c.object==Object::None||supportsTeamOwnership(c.object))return;
+    c.walkMode=layer.mode;c.solid=layer.mode==WalkMode::Block;
+    c.seeThrough=layer.seeThrough;c.opacity=layer.opacity;
+}
 
 class MapData {
 public:
@@ -128,10 +148,28 @@ public:
     int placeObject(int x,int y,Cell cell);
     const std::vector<BarrierBlock>& barriers() const {return barrierBlocks;}
     void addBarrier(BarrierBlock b);
-    void eraseBarrier(BarrierBlock b);
+    void eraseBarrier(BarrierBlock b,int prefabFilter=-1);
+    void mergeBarriers(int prefabFilter=-1);
+    void paintBarrierBlock(int x,int y,int step,bool erase,int prefabId=0);
+    const std::vector<CreatorLayer>& creatorLayers() const { return objectLayers; }
+    void prepareCreator();
+    void migratePlacedTerrain();
+    void setCreatorLayers(std::vector<CreatorLayer> layers);
+    void setCreatorLayer(int layer,CreatorLayer style);
+    int addCreatorLayer();
+    bool deleteCreatorLayer(int layer);
+    bool swapCreatorLayers(int first,int second);
+    bool paintCreatorTile(int x,int y,Terrain terrain,int layer);
+    int highestDrawOrder() const;
+
     PrefabParts prefabParts(int id) const;
     int groupObjects(const std::vector<std::pair<int,int>>& objects);
     MapData copyPrefab(int id) const;
+    MapData copySelection(const std::vector<std::pair<int,int>>& coordinates, bool terrainOnly=false) const;
+    bool canStampPrefab(const MapData& source,int x,int y,int dx=0,int dy=0) const;
+    bool transformPrefab(int id,int quarterTurns,float factor);
+    int topDrawOrder(int x,int y) const;
+    std::size_t memoryBytes() const { return cells.size()*sizeof(Cell)+barrierBlocks.size()*sizeof(BarrierBlock)+objectLayers.size()*sizeof(CreatorLayer); }
     int stampPrefab(const MapData& source,int x,int y,int dx=0,int dy=0);
     bool movePrefab(int id,int dx,int dy);
     void removePrefab(int id,bool ungroup=false);
@@ -145,10 +183,13 @@ public:
     // Een speeltest krijgt een onafhankelijke kopie van de kaart in de editor.
     MapData(const MapData& other) = default;
     MapData& operator=(const MapData& other) = default;
+    MapData(MapData&&) noexcept = default;
+    MapData& operator=(MapData&&) noexcept = default;
     const Cell& at(int x, int y) const;
     // Vereiste 32: 32. useful getters and setters for member variables
     // at leest een cel; setCell wijzigt alleen een geldige cel binnen de kaart.
     void setCell(int x, int y, Cell cell);
+    void validateDraft() const;
     void validate() const;
     void validateMatch() const;
     std::uint8_t spawnTeam(int player) const;
@@ -161,5 +202,7 @@ private:
     int columns, rows;
     std::vector<Cell> cells;
     std::vector<BarrierBlock> barrierBlocks;
+    std::vector<CreatorLayer> objectLayers;
 };
 }
+

@@ -5,8 +5,8 @@
 Annihilation Protocol is een in ontwikkeling zijnde tank- en infanteriegame voor het vak C++ binnen de opleiding Elektronica-ICT aan Hogeschool PXL. Je bestuurt zelf een soldaat of voertuig, werkt samen met je team, verovert bouwplaatsen, beheert grondstoffen en probeert het vijandelijke team uit te schakelen. De ingebouwde map editor maakt het mogelijk om eigen speelvelden en herbruikbare objecten te ontwerpen.
 
 - **Auteur:** Timmy Verrept (Winnetrie)
-- **Huidige codeversie:** 0.2.57 (Fire Asset Fix), inclusief de afzonderlijk geleverde Basisvereisten-update
-- **Mapformaat:** 16 | **LAN-protocol:** 56
+- **Huidige codeversie:** 0.2.6.1 (Object Creator Layers & Overlap Fix), boven op 0.2.6
+- **Mapformaat:** 18 | **LAN-protocol:** 58
 - **Repository:** [winnetrie83/AnnihilationProtocol](https://github.com/winnetrie83/AnnihilationProtocol)
 - **Ontwikkelstatus:** speelbaar prototype; verdere balans, tests en afwerking gepland.
 
@@ -107,7 +107,7 @@ Als de repository privé is, moet Git eerst toegang tot de repository hebben. Bi
 
 CMake kopieert `assets/` na het bouwen naar de uitvoermap. De ontwikkelbuild kent daarnaast de paden van de bronmap en kaarten. Kaarten worden in een ontwikkelomgeving opgeslagen in `maps/custom/`, herbruikbare objecten in `maps/objects/`; voor verpakte builds wordt zo nodig een schrijfbare app-data-map gebruikt.
 
-Gebruik voor een incrementele update altijd de bijbehorende basisversie. Pak de update-ZIP uit in de projecthoofdmap en overschrijf alleen de meegeleverde bestanden. Laat `.git/`, bestaande kaarten, instellingen en niet-meegeleverde assets intact. De documentatie-update bevat geen uitvoerbare bestanden of vervangende assets.
+Gebruik voor een incrementele update altijd de bijbehorende basisversie. Pak de update-ZIP uit in de projecthoofdmap en overschrijf alleen de meegeleverde bestanden. Laat `.git/`, bestaande kaarten, instellingen en niet-meegeleverde assets intact. Deze update bevat geen uitvoerbare bestanden of vervangende assets. Gebruik op alle LAN-pc’s dezelfde nieuwe versie; oudere clients zijn niet compatibel met protocol 58. Kaarten van eerdere versies blijven leesbaar, maar kaarten in formaat 18 vereisen deze update.
 
 **Problemen oplossen:** controleer bij ontbrekende textures of de volledige assetmap aanwezig is; bouw daarna opnieuw. Als FetchContent faalt, controleer internettoegang/GitHub of installeer raylib 5.5 lokaal. Bij linkerfouten controleer de compilerkit en de CMake-cache. Bij Windows LAN-problemen controleer de firewall en hetzelfde protocolnummer op alle computers.
 
@@ -169,14 +169,35 @@ Open Map Editor vanuit het hoofdmenu. Gebruik de assetbibliotheek en de rechter 
 | Verplaatsen | Sleep de selectie; schakel Object Snap uit voor vrije objectplaatsing |
 | Eigenschappen | Inspector: grootte, rotatie, team, toepasselijke collision/control, link groups en prefabinstellingen |
 | Verwijderen | Delete of rechtermuisknop; de terreinlaag blijft afzonderlijk bewerkbaar |
-| Kopiëren | Ctrl+C / Ctrl+V voor objecten en ondersteunde prefabselecties |
-| Geschiedenis | Ctrl+Z / Ctrl+Y voor undo/redo |
+| Kopiëren | Ctrl+C / Ctrl+V voor objecten, multiselecties, terrein en complete prefabgroepen; Ctrl+D om een kopie klaar te zetten |
+| Rotatie | R of Inspector: 90°; groepsrotatie rond gezamenlijk draaipunt |
+| Lagen | Inspector: actieve tekenlaag, laag hoger/lager, verbergen en vergrendelen; opacity per object |
+| Geschiedenis | Ctrl+Z / Ctrl+Y voor undo/redo, begrensd geheugen (30 snapshots en 64 MiB per stapel) |
 | Grid | 64/32 px weergave en snap; terrein blijft op 64 px tegelgrid |
-| BarrierBlocks | Onafhankelijke brush voor onzichtbare bewegings- en projectielbarrières |
-| Object Creator | Ontwerp eigen samenstellingen, sla ze op en stempel ze via Custom in kaarten |
+| BarrierBlocks | Aparte barrierlaag: rasterblokken van 8/16/32/64 px; klik/sleep, rechtswissen; exacte samenvoeging |
+| Object Creator | Ontwerp met echte selecteerbare lagen; sla op en stempel via Custom in kaarten |
 | Opslaan en testen | Save/Load, Playtest of Match; controleer HQ's en teamconfiguratie |
 
-Kaartafmetingen liggen tussen 8 en 128 tegels per as. Objecten kunnen overlappen; de kaart ondersteunt maximaal 16 objectlagen per cel. Scenery heeft een effectieve bewegingsmodus: Walk under (eventueel concealment), Walk on top (optioneel sticky/slippery) of Block (optioneel explosie, loot of indestructible). Custom objects hebben een afzonderlijke prefab-ID, zodat verplaatsen, kopiëren en verwijderen als groep mogelijk is. Bij prefabterrein is verplaatsing grid-gebonden. Destruction links zijn een apart mechanisme. Mapformaat 16 bewaart ook deze groepen. Bewaar belangrijke kaarten altijd onder een afzonderlijke naam voordat je ze migreert of ingrijpend wijzigt.
+Kaartafmetingen liggen tussen 8 en 128 tegels per as. Objecten en volledige prefabs kunnen op dezelfde plaats staan. De kaart ondersteunt maximaal 16 objectankers per fysieke 64px-cel, onafhankelijk van de tekenvolgorde. Bij het plaatsen van een prefab behouden de onderdelen hun onderlinge tekenvolgorde en komt de nieuwe instantie boven eerder geplaatste instanties. Collision is geen plaatsingsverbod in de editor.
+
+### Object Creator — lagen
+
+De creator begint met drie lagen, met maximaal 64 logische lagen per object. Selecteer een laag in de rechterzijbalk; alleen die laag is bewerkbaar. Tiles worden daar als aparte sprites geplaatst, niet als vervanging van de kaartondergrond. Props mogen eroverheen liggen. Je kunt lagen toevoegen, omhoog/omlaag verplaatsen, verwijderen (undoable), tijdelijk verbergen en vergrendelen.
+
+| Laagtype | Gameplay |
+|---|---|
+| Floor (Ground) | Expliciete vloerlaag onder de spelers; geen collision |
+| Solid | Normale sprite-alpha-collision, zoals gewone blokkerende scenery |
+| Walk under | Niet-solid; altijd boven de spelers; optionele transparantie wanneer een bevriend levend unit onder een onderdeel staat |
+
+Solid uitschakelen maakt een laag automatisch Walk under; kies desgewenst expliciet Floor voor een vloer die onder spelers getekend wordt. Layer opacity geldt voor de volledige laag. Bij Walk under maakt Fade under friendly units de volledige laag van die ene prefabinstantie tijdelijk 45% zichtbaar (vermenigvuldigd met de ingestelde opacity). Andere instanties blijven ongewijzigd. Functionele HQ's, gebouwen en gevechtseenheden behouden hun bestaande gameplayregels. De bestaande zicht- en camouflagebehandeling blijft behouden.
+
+### Barrier layer
+
+Kies Barrier layer in de creator of map editor. Kies de vaste blokgrootte (8, 16, 32 of 64 wereldpixels), plaats blokjes met links en verwijder met rechts. Slepen plaatst alleen rasteruitgelijnde blokjes. Bij het loslaten worden aangrenzende en overlappende blokken per prefab samengevoegd tot een exacte verzameling niet-overlappende rechthoeken. Dat is één logische collisionlaag, geen grote rechthoek die gaten of deuren dichtmaakt. Barrières worden alleen in de editor getoond; ze blokkeren beweging en projectielen in de game.
+
+Custom objects hebben een prefab-ID; ze kunnen als groep verplaatst, gekopieerd, geroteerd, geschaald en verwijderd worden. Edit individual parts blijft beschikbaar in de map editor. Destruction links werken onafhankelijk. Kaartformaat 18 bewaart de nieuwe laaginstellingen (ook lege lagen), de individuele onderdelen en de samengevoegde barrières. Bestaande objectbestanden worden bij het openen in de creator of de Custom-bibliotheek omgezet naar afzonderlijke onderdelen. Oude geplaatste prefabtegels worden bij het laden in de editor waar plaats beschikbaar is omgezet; oude kaarten zonder opgeslagen ondergrond vallen terug op gras. Een volledig bezette legacy-cel blijft ongewijzigd. Bewaar belangrijke kaarten onder een afzonderlijke naam voordat je ze migreert. Geen assets vervangen of toegevoegd.
+
 
 ## Technische architectuur
 
@@ -208,14 +229,14 @@ In singleplayer stuurt de applicatie de simulatie aan; in LAN ordent `Network::L
 
 ### Vereiste 1: 1. UML diagram of the entire planned project
 
-Het overkoepelende UML-klassendiagram behandelt de huidige projectarchitectuur: applicatie, wereld, map editor, spelers/entiteiten, zes tanks, wapens, economie, physics, netwerken, AI, rendering/audio, UI en settings. Het toont 76 echte UML-elementen (klassen, structs en enkele enumeraties) en 110 relaties, met de voornaamste attributen en methodes. Niet elke interne hulpfunctie, private implementatiestruct of cataloguswaarde staat in het diagram: die zijn in de broncode terug te vinden. Toekomstige uitbreidingen zonder bestaande klasse zijn afzonderlijk beschreven bij de planning en worden niet als reeds geïmplementeerde klassen voorgesteld.
+Het overkoepelende UML-klassendiagram van de vorige release behandelt de projectarchitectuur: applicatie, wereld, map editor, spelers/entiteiten, zes tanks, wapens, economie, physics, netwerken, AI, rendering/audio, UI en settings. Het toont 76 echte UML-elementen (klassen, structs en enkele enumeraties) en 110 relaties, met de voornaamste attributen en methodes. Niet elke interne hulpfunctie, private implementatiestruct of cataloguswaarde staat in het diagram: die zijn in de broncode terug te vinden. Toekomstige uitbreidingen zonder bestaande klasse zijn afzonderlijk beschreven bij de planning en worden niet als reeds geïmplementeerde klassen voorgesteld.
 
 ![UML-klassendiagram Annihilation Protocol](uml/AnnihilationProtocol.png)
 
 - [UML Studio JSON — bewerkbaar klassendiagram](uml/AnnihilationProtocol.json)
 - [UML-afbeelding op volledige grootte](uml/AnnihilationProtocol.png)
 
-**Afbeelding toevoegen:** open [UML Studio](https://winnetrie.be/techlab/uml_studio.php), gebruik de Free Editor en importeer `uml/AnnihilationProtocol.json`. Exporteer het diagram als PNG en sla deze op als `uml/AnnihilationProtocol.png`. Commit zowel de JSON als de PNG. De afbeelding wordt dan automatisch zichtbaar in deze README. De PNG wordt bewust niet meegeleverd met de documentatie-update: ze moet nog geëxporteerd worden. Het diagram is groot; zoom in op de relevante subsystemen. UML Studio tekent rechte verbindingslijnen, waardoor enkele lijnen elkaar of andere klassen kruisen. Voor een schaalbare export, of als de PNG-export te veel browsergeheugen vraagt, exporteer SVG als `uml/AnnihilationProtocol.svg` en vervang de twee `.png`-verwijzingen hierboven door `.svg`.
+**Diagram bijwerken voor 0.3.0:** open [UML Studio](https://winnetrie.be/techlab/uml_studio.php), gebruik de Free Editor en importeer `uml/AnnihilationProtocol.json`. Exporteer het diagram als PNG en sla deze op als `uml/AnnihilationProtocol.png`. Commit zowel de JSON als de PNG. De afbeelding wordt dan automatisch zichtbaar in deze README. De bestaande JSON en PNG worden in deze update niet vervangen; de aangepaste kaart- en editorvelden worden bij de volgende audit meegenomen. Het diagram is groot; zoom in op de relevante subsystemen. UML Studio tekent rechte verbindingslijnen, waardoor enkele lijnen elkaar of andere klassen kruisen. Voor een schaalbare export, of als de PNG-export te veel browsergeheugen vraagt, exporteer SVG als `uml/AnnihilationProtocol.svg` en vervang de twee `.png`-verwijzingen hierboven door `.svg`.
 
 **UML-notatie:** `+` is public, `-` is private. Een lege driehoek wijst naar de basisklasse; de gevulde ruit staat bij het bezittende geheel; een lege ruit stelt gedeeld bezit voor; een gewone lijn is een structurele associatie; een gestippelde pijl stelt afhankelijkheid voor. Multipliciteiten tonen hoeveel onderdelen bij een relatie horen. `GameApplication` gebruikt voornamelijk lokale objecten in `run()`; daarom zijn deze als dependencies weergegeven, niet als fictieve membervariabelen. De C++ structs verschijnen als UML-klassen met publieke attributen. Namespaces maken de concrete typen makkelijk vindbaar. Lange types kunnen in de editor visueel worden afgekapt; de volledige tekst blijft in de JSON beschikbaar. `RenderQueue` is een lokale helper van de vrije renderfunctie `drawWorld()`; zijn eigen onderdeel staat los van de directe klasse-relaties.
 
@@ -230,9 +251,10 @@ AnnihilationProtocol/
 ├── maps/
 │   ├── custom/             # Speelkaarten
 │   └── objects/            # Herbruikbare objecten/prefabs
+├── tests/               # Reproduceerbare headless regressies
 ├── uml/
 │   ├── AnnihilationProtocol.json
-│   └── AnnihilationProtocol.png  # Zelf te exporteren en toe te voegen
+│   └── AnnihilationProtocol.png  # Bestaande UML-export
 └── src/
     ├── main.cpp
     ├── application/        # GameApplication
@@ -265,7 +287,7 @@ Status: **Aanwezig** = implementatie zichtbaar; **Deels** = verdere verificatie,
 
 | Zoekterm | Officiële omschrijving | Status | Bewijs / locatie |
 |---|---|---|---|
-| Vereiste 1: | 1. UML diagram of the entire planned project | Deels | JSON aanwezig; PNG-export nog toevoegen |
+| Vereiste 1: | 1. UML diagram of the entire planned project | Deels | JSON en diagram aanwezig; bijwerken voor 0.3.0 |
 | Vereiste 2: | 2. useful and correct abstraction (explain why) | Aanwezig | [`game_application.hpp`](src/application/game_application.hpp) – execute verbergt lifecycle en hoofdlus |
 | Vereiste 3: | 3. useful and correct encapsulation (explain why) | Aanwezig | [`world.hpp`](src/world/world.hpp) – private simulatiestatus, const views en commando's; ook `ammunition.hpp` |
 | Vereiste 4: | 4. useful and correct inheritance (explain why) | Aanwezig | [`medium_tank.hpp`](src/tanks/medium_tank.hpp) en de vijf andere tankheaders – erfenis van Tank |
@@ -322,7 +344,7 @@ Status: **Aanwezig** = implementatie zichtbaar; **Deels** = verdere verificatie,
 | Vereiste 50: | 50. useful usage of threads | Open | Geen eigen threadimplementatie aangetoond |
 | Vereiste 51: | 51. useful Qt class (self made) | Open | raylib-game; Qt Creator is alleen IDE |
 | Vereiste 52: | 52. useful usage of signals/slots | Open | Niet aangetoond; engine-events zijn geen Qt-signals/slots |
-| Vereiste 53: | 53. test-driven development (= written test plan or unit tests) | Deels | Eerdere headless tests gerapporteerd; acceptatietestplan hieronder; reproduceerbare unit tests nog toevoegen |
+| Vereiste 53: | 53. test-driven development (= written test plan or unit tests) | Aanwezig | Reproduceerbare regressietests in tests/headless_regression.cpp en acceptatietestplan hieronder |
 | Vereiste 54: | 54. solve bug ticket (with pull request or commit message issue link and issue branch) | Open | Voeg echte issue-/branch-/PR- of commitlink toe zodra uitgevoerd |
 | Vereiste 55: | 55. report a bug ticket on another project | Open | Voeg echte externe bugticketlink toe zodra uitgevoerd |
 | Vereiste 56: | 56. meaningful usage of a GUI (not just a screen that shows some text and a textfield) | Aanwezig | `world_renderer.cpp`, menu's, HUD, editor |
@@ -333,7 +355,9 @@ Status: **Aanwezig** = implementatie zichtbaar; **Deels** = verdere verificatie,
 
 ## Tests en beperkingen
 
-Eerdere ontwikkelupdates melden C++17 headless regressies voor simulatielogica, kaartopslag, LAN-discovery, kaarttransfer en lockstep met maximaal twaalf spelers, AI en specialistwapens. In de Basisvereisten-update zijn onder meer netwerkcompilatie, socket-kopieerbeveiliging en de tankhiërarchie gericht getest. Dit zijn eerdere ontwikkelcontroles, geen nieuw uitgevoerde volledige tests voor deze documentatie-update. Er staat geen afzonderlijk testtarget in de huidige `CMakeLists.txt`; de huidige repository bevat geen `tests/`-map. De oorspronkelijke tijdelijke testharnesses zijn niet allemaal meegeleverd.
+Deze release breidt de reproduceerbare C++17-tests uit in [tests/headless_regression.cpp](tests/headless_regression.cpp). Start de tests vanuit de repository met `bash tests/run_headless.sh` (Linux) of `tests\run_headless.cmd` (Windows CMD met MinGW). Raylib is niet vereist voor deze tests; het project behoudt één eigen CMake-target.
+
+Gecontroleerd in de Linux-ontwikkelomgeving: kaartopslag en -validatie (inclusief de vijf bestaande kaart- en objectbestanden), selectie- en prefabmodel, overlappende instanties (inclusief het bestaande object hous1_floor), gezamenlijke laaginstellingen, migratie en ondergrond, volledige laag-fade per prefab, samengevoegde gridbarrières en open doorgangen, wrakpositie, geblokkeerde spawn, UDP-discovery, daadwerkelijke lokale TCP-kaarttransfer en meer dan 120 gesynchroniseerde simulatieticks. Alle C++-translation units zijn daarnaast syntactisch gecontroleerd met de raylib 5.5-header. De native Windows-build, grafische editor, laadscherm en discovery tussen fysieke computers moeten nog op de doelhardware getest worden.
 
 ### Praktische acceptatietest (nog uit te voeren op de doel-pc)
 
@@ -355,7 +379,7 @@ Bekende beperkingen: AI-navigatie en balans zijn voorlopig; native raylib-render
 
 ### Planning
 
-- UML-afbeelding exporteren en samen met de JSON en README committen.
+- 0.3.0: native editor- en multiplayeracceptatietests, resterende UX en gameplay-stabiliteit. UML en beoordelingsvereisten bijwerken op basis van de werkende versie.
 - Basisvereisten demonstreren en OOP-review afronden; aanvullende criteria één voor één auditen.
 - Native clean build en multiplayeracceptatietests uitvoeren; eventuele echte bugtickets oplossen.
 - AI, gevechtsbalans, performance, geluid en gebruikersinterface verder verfijnen.
@@ -368,3 +392,4 @@ Deze planning beschrijft doelen, geen reeds gerealiseerde klassen of beloofde fu
 Ontwikkeld door Timmy Verrept als educatief C++-project. Het project gebruikt [raylib](https://www.raylib.com/) en game-assets van [Kenney](https://kenney.nl/) (onder meer Topdown Tanks Remastered, Topdown Shooter, Tower Defense, RTS Sci-fi, UI, particles, icons en audio). De originele assetlicenties blijven bij de betreffende packs; raadpleeg ze bij hergebruik of distributie. Overige aangepaste assets en geluiden bevinden zich in `assets/`. UML Studio is de eigen webtool van Winnetrie, met [broncode](https://github.com/winnetrie83/WinnetrieWebsite).
 
 Bij de ontwikkeling is AI-ondersteuning gebruikt voor onder meer codevoorstellen, documentatie, analyse en tests. De auteur blijft verantwoordelijk voor het begrijpen, testen en verdedigen van de ingediende code. Het project is een leer- en ontwikkelproject, geen afgewerkt commercieel product. De documentatie pretendeert geen officiële beoordeling of gegarandeerde foutloosheid.
+

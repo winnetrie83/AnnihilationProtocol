@@ -16,6 +16,7 @@ static void sprite(Texture2D t,float x,float y,float w,float h,float angle=0,Col
 }
 void drawObject(const Battlefield::Cell& cell,const GameAssets& assets,float x,float y,Color tint) {
     if (cell.object == Battlefield::Object::None) return;
+    tint.a=static_cast<unsigned char>(int(tint.a)*cell.opacity/100);
     if (Battlefield::isCombatUnit(cell.object)) {
         Battlefield::CombatUnit unit{cell.object,{x,y},cell.team,90.f*cell.rotation,90.f*cell.rotation,0,cell.sizePercent/100.f,Battlefield::unitSpec(cell.object).health,cell.solid,cell.unmanned};
         drawCombatUnit(unit,assets,tint); return;
@@ -28,6 +29,7 @@ void drawObject(const Battlefield::Cell& cell,const GameAssets& assets,float x,f
 }
 void drawObjectOverlay(const Battlefield::Cell& cell,const GameAssets& assets,float x,float y,Color tint) {
     if(cell.object!=Battlefield::Object::RadarStation) return;
+    tint.a=static_cast<unsigned char>(int(tint.a)*cell.opacity/100);
     const auto overlay=assets.overlayTexture(cell.object,cell.team);
     if(!overlay.id) return;
     const auto size=cell.objectSize();
@@ -39,7 +41,7 @@ void drawObjectOverlay(const Battlefield::Cell& cell,const GameAssets& assets,fl
     DrawTexturePro(overlay,{0,0,float(overlay.width),float(overlay.height)},
                    {x,y,w,h},origin,90.f*cell.rotation,tint);
 }
-void drawMap(const Battlefield::MapData& map,const GameAssets& assets,bool grid,bool showSpawns,const Camera2D* camera,const Rectangle* viewport,bool showObjects,bool showUnits) {
+void drawMap(const Battlefield::MapData& map,const GameAssets& assets,bool grid,bool showSpawns,const Camera2D* camera,const Rectangle* viewport,bool showObjects,bool showUnits,const std::set<int>* hiddenLayers) {
     using namespace Battlefield;
     int firstX=0, firstY=0, lastX=map.width(), lastY=map.height();
     if (camera) {
@@ -55,22 +57,26 @@ void drawMap(const Battlefield::MapData& map,const GameAssets& assets,bool grid,
         for (int x=firstX; x<lastX; ++x) {
             const auto& cell=map.at(x,y);
             float px=x*tile+tile/2.f, py=y*tile+tile/2.f;
-            sprite(assets.terrain[int(cell.terrain)],px,py,tile,tile);
+            sprite(assets.terrain[int(cell.terrain)],px,py,tile,tile,90.f*cell.terrainRotation);
         }
     }
-    for(int l=0;l<map.layers();++l)for (int py=firstY; py<lastY; ++py) {
-        for (int x=firstX; x<lastX; ++x) {
-            int y=py+l*map.height();const auto& cell = map.at(x,y);
-            if(isMobileUnit(cell.object)?showUnits:showObjects){auto preview=cell;preview.team=neutralTeam;drawObject(preview,assets,x*tile+cell.offsetX,py*tile+cell.offsetY);}
-            if(showSpawns&&showObjects&&cell.object==Object::MainBuilding)DrawCircleLines(x*tile+cell.offsetX,py*tile+cell.offsetY,spawnRadius,GRAY);
-            if (grid&&l==0) DrawRectangleLines(x*tile,py*tile,tile,tile,Fade(BLACK,.3f));
-        }
+    struct Placed {int x,y;const Cell* cell;};
+    std::vector<Placed> visible;
+    for(int l=0;l<map.layers();++l)for(int py=firstY;py<lastY;++py)for(int x=firstX;x<lastX;++x){
+        const auto& cell=map.at(x,py+l*map.height());
+        if(!cell.occupied()||(hiddenLayers&&hiddenLayers->count(cell.drawOrder)))continue;
+        if(isMobileUnit(cell.object)?showUnits:showObjects)visible.push_back({x,py,&cell});
     }
-    // Antennae are a separate top layer, also in the editor.
-    if(showObjects)for(int l=0;l<map.layers();++l)for(int py=firstY;py<lastY;++py)for(int x=firstX;x<lastX;++x){
-        int y=py+l*map.height();const auto& cell=map.at(x,y);
-        auto preview=cell;preview.team=neutralTeam;drawObjectOverlay(preview,assets,float(x*tile+cell.offsetX),float(py*tile+cell.offsetY));
+    std::stable_sort(visible.begin(),visible.end(),[](const auto& a,const auto& b){return a.cell->drawOrder<b.cell->drawOrder;});
+    for(const auto& item:visible){
+        auto preview=*item.cell;preview.team=neutralTeam;
+        const float x=item.x*tile+preview.offsetX,y=item.y*tile+preview.offsetY;
+        drawObject(preview,assets,x,y);
+        drawObjectOverlay(preview,assets,x,y);
+        if(showSpawns&&showObjects&&preview.object==Object::MainBuilding)DrawCircleLines(int(x),int(y),spawnRadius,GRAY);
     }
+    if(grid)for(int y=firstY;y<lastY;++y)for(int x=firstX;x<lastX;++x)
+        DrawRectangleLines(x*tile,y*tile,tile,tile,Fade(BLACK,.3f));
 }
 // Vereiste 56: 56. meaningful usage of a GUI
 // Vereiste 58: 58. useful (non trivial) usage of an external library (not Qt)
@@ -95,8 +101,17 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
     for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x) {
         // Terrain does not change during a match. The fine fog mask conceals it.
         const auto& cell=world.at(x,y);
-        sprite(assets.terrain[int(cell.terrain)],x*tile+tile/2.f,y*tile+tile/2.f,tile,tile);
+        sprite(assets.terrain[int(cell.terrain)],x*tile+tile/2.f,y*tile+tile/2.f,tile,tile,90.f*cell.terrainRotation);
     }
+    // Fade a complete overhead layer of a placed prefab when a friendly unit
+    // enters any of its opaque tiles/props. Other prefab instances stay opaque.
+    bool visibleCanopy=false;
+    for(int l=0;l<world.mapData().layers()&&!visibleCanopy;++l)
+        for(int py=y0;py<y1&&!visibleCanopy;++py)for(int x=x0;x<x1;++x){
+            const auto& c=cellAt(x,py+l*world.mapData().height());
+            if(c.prefabId&&c.overhead()&&c.seeThrough){visibleCanopy=true;break;}
+        }
+    const auto fadedLayers=visibleCanopy?world.fadedPrefabLayers(world.team()):std::set<std::pair<int,int>>{};
     for(int l=0;l<world.mapData().layers();++l)for(int py=y0;py<y1;++py)for(int x=x0;x<x1;++x) {
         int y=py+l*world.mapData().height();const auto& c=cellAt(x,y);
         if(!known(x,y))continue;
@@ -107,8 +122,11 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
         bool tree=c.object==Object::Tree||c.object==Object::GreenTreeSmall||c.object==Object::BrownTreeLarge||c.object==Object::BrownTreeSmall;
         Layer layer=(c.overhead()||(tree&&c.walkMode==WalkMode::Legacy))?Layer::Canopy:c.blocks()?Layer::Obstacles:Layer::Decals;
         Color tint=WHITE;
-        if(c.overhead()&&c.seeThrough){auto shape=world.objectCollider(c,x,y);for(const auto& u:world.units())if(u.team==world.team()&&u.alive()&&u.present()&&Physics::overlaps(Physics::circle(u.pos,1),shape)){tint=Fade(WHITE,.45f);break;}}
-        queue.add(layer,l,[&,pos,x,y,tint]{drawObject(cellAt(x,y),assets,pos.x,pos.y,tint);});
+        if(c.overhead()&&c.seeThrough){
+            if(c.prefabId){if(fadedLayers.count({c.prefabId,c.drawOrder}))tint=Fade(WHITE,.45f);}
+            else {auto shape=world.objectCollider(c,x,y);for(const auto& u:world.units())if(u.team==world.team()&&u.alive()&&u.present()&&Physics::overlaps(Physics::circle(u.pos,1),shape)){tint=Fade(WHITE,.45f);break;}}
+        }
+        queue.add(layer,c.drawOrder,[&,pos,x,y,tint]{drawObject(cellAt(x,y),assets,pos.x,pos.y,tint);});
         if(isStructure(c.object)&&seen(pos))queue.add(Layer::Interface,0,[&,pos,x,y,h]{
             const auto& cell=world.at(x,y);if(!isStructure(cell.object))return;
             const auto& spec=structureSpec(cell.object);
@@ -127,7 +145,7 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
             building.object=baseStructure(building.object);
             drawObject(building,assets,pos.x,pos.y,Fade(SKYBLUE,.18f+.65f*std::clamp(progress,0.f,1.f)));
         });
-        if(c.object==Object::RadarStation) queue.add(Layer::Canopy,1,[&,pos,x,y]{
+        if(c.object==Object::RadarStation) queue.add(Layer::Canopy,c.drawOrder,[&,pos,x,y]{
             drawObjectOverlay(cellAt(x,y),assets,pos.x,pos.y);
         });
         if(debug.colliders&&c.blocks()&&(!intel||intel->at(x,y)==Visibility::Visible))queue.add(Layer::Debug,0,[&,x,y] {
@@ -279,3 +297,4 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
     return stats;
 }
 }
+

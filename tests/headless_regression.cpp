@@ -1,0 +1,235 @@
+#include "map_data.hpp"
+#include "map_file.hpp"
+#include "world.hpp"
+#include "lan.hpp"
+#include <iostream>
+#include <filesystem>
+#include <fstream>
+#include <chrono>
+#include <thread>
+#include <cmath>
+#include <stdexcept>
+using namespace Battlefield;
+
+namespace {
+void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
+template<class F> void rejected(F fn,const char* message){
+    bool failed=false;try{fn();}catch(const std::exception&){failed=true;}require(failed,message);
+}
+void checkMaps(const std::filesystem::path& root){
+    MapData map(8,8), prefab(8,8);
+    Cell p{};p.terrain=Terrain::RoadX;p.prefabTerrain=true;prefab.setCell(0,0,p);
+    Cell s{};s.terrain=Terrain::Sand;s.terrainRotation=2;map.setCell(2,2,s);
+    const int id=map.stampPrefab(prefab,2,2);
+    require(id>0,"stamp terrain");
+    require(map.movePrefab(id,tile,0),"move terrain prefab");
+    require(map.at(2,2).terrain==Terrain::Sand&&map.at(2,2).terrainRotation==2,"restore original terrain");
+    map.removePrefab(id);
+    require(map.at(3,2).terrain==Terrain::Grass,"restore destination terrain");
+
+    MapData layers(8,8);Cell ob{};ob.object=Object::Sandbag;
+    layers.ensureLayers(16);for(int i=1;i<16;++i)layers.setCell(2,2+i*layers.height(),ob);
+    const int objectRow=layers.placeObject(2,2,ob);
+    require(objectRow==2&&layers.at(2,objectRow).drawOrder==16,"new object uses top draw order even when low storage slot reused");
+    require(layers.placeObject(2,2,ob)==-1,"16 object limit");
+
+    MapData composed(24,24);Cell part{};part.object=Object::Sandbag;part.drawOrder=5;part.opacity=60;
+    const int row1=composed.placeObject(10,10,part),row2=composed.placeObject(12,10,part);
+    const auto copy=composed.copySelection({{10,row1},{12,row2}});
+    require(copy.width()==8&&copy.height()==8,"compact multi-selection clipboard");
+    const int group=composed.groupObjects({{10,row1},{12,row2}});
+    require(group>0&&composed.transformPrefab(group,1,1.f),"rotate whole group");
+    auto parts=composed.prefabParts(group);require(parts.objects.size()==2,"group preserves members");
+    require(parts.objects[0].first==parts.objects[1].first&&std::abs(parts.objects[0].second-parts.objects[1].second)==2,"relative locations rotate together");
+    for(auto [x,y]:parts.objects){const auto& cell=composed.at(x,y);require(cell.rotation==1&&cell.opacity==60&&cell.drawOrder==5,"rotation/layer/opacity");}
+    require(composed.transformPrefab(group,0,1.25f),"scale whole group");
+    auto scaled=composed.prefabParts(group);
+    for(auto [x,y]:scaled.objects)require(composed.at(x,y).sizePercent==125,"scale members");
+    require(composed.movePrefab(group,32,32),"move free group");
+    auto prefabCopy=composed.copyPrefab(group);
+    require(composed.canStampPrefab(prefabCopy,0,0),"non-mutating preview accepted");
+    int copied=composed.stampPrefab(prefabCopy,0,0);
+    require(copied>0&&copied!=group&&composed.prefabParts(copied).objects.size()==2,"duplicate group");
+    require(!composed.canStampPrefab(prefabCopy,23,23),"preview rejects map edge");
+    MapData pieces(8,8);pieces.addBarrier({32,32,16,32});
+    const int b=pieces.stampPrefab(prefab,2,2);require(b>0,"terrain stamp");
+    require(pieces.transformPrefab(b,1,1.f),"rotate tile group");
+    auto tileParts=pieces.prefabParts(b).objects;
+    require(tileParts.size()==1&&pieces.at(tileParts[0].first,tileParts[0].second).rotation==1,"floor sprite rotates with group");
+    require(pieces.transformPrefab(b,0,1.25f),"layered floor can scale as normal object");
+    pieces.addBarrier({32,32,16,32,b});pieces.eraseBarrier({32,32,16,32},0);
+    require(pieces.barriers().size()==1&&pieces.barriers().front().prefabId==b,"barrier erase respects prefab");
+
+    MapFile files(root);
+    files.save("tiles",pieces);
+    auto restoredTiles=files.load("tiles");auto tp=restoredTiles.prefabParts(b).objects;
+    require(tp.size()==1&&restoredTiles.at(tp[0].first,tp[0].second).rotation==1,"terrain sprite rotation roundtrip");
+    files.save("roundtrip",composed);
+    auto loaded=files.load("roundtrip");
+    require(loaded.prefabParts(group).objects.size()==2,"group roundtrip");
+    for(auto [x,y]:loaded.prefabParts(group).objects){const auto& c=loaded.at(x,y);require(c.opacity==60&&c.drawOrder==5&&c.sizePercent==125,"new fields roundtrip");}
+    auto invalid=loaded;auto bad=invalid.at(0,0);bad.sizePercent=0;invalid.setCell(0,0,bad);
+    rejected([&]{files.save("roundtrip",invalid);},"reject invalid save");
+    require(files.load("roundtrip").width()==24,"original map preserved after rejected save");
+    // Make a malformed file by editing just one size in a valid JSON.
+    MapData tiny(8,8);files.save("invalid_size",tiny);
+    const auto file=root/"invalid_size.json";
+    std::ifstream in(file);std::string bytes((std::istreambuf_iterator<char>(in)),{});in.close();
+    auto pos=bytes.find(",32,32,100,");require(pos!=std::string::npos,"test fixture");
+    bytes.replace(pos,11,",32,32,0,");std::ofstream out(file);out<<bytes;out.close();
+    rejected([&]{files.load("invalid_size");},"reject malformed scale when reading");
+    std::cout<<"PASS map, layers, prefab copy/move/rotate/scale, filtered barriers, v18 save/load and validation\n";
+}
+void checkLayeredCreator(const std::filesystem::path& root){
+    MapData draft(8,8);draft.prepareCreator();
+    require(draft.creatorLayers().size()==3,"default floor, solid, overhead layers");
+    require(draft.paintCreatorTile(1,1,Terrain::Sand,0),"paint floor");
+    require(draft.paintCreatorTile(1,1,Terrain::RoadX,1),"paint solid over floor");
+    require(draft.paintCreatorTile(1,1,Terrain::Grass2,2),"paint roof over solid");
+    require(!draft.paintCreatorTile(1,1,Terrain::Grass2,2),"repeat tile not duplicated");
+    auto style=draft.creatorLayers()[2];style.seeThrough=false;style.opacity=80;draft.setCreatorLayer(2,style);
+    int floorCount=0,solidCount=0,roofCount=0;
+    for(int y=1;y<draft.objectRows();y+=draft.height()){
+        const auto& c=draft.at(1,y);if(!c.occupied())continue;
+        if(c.drawOrder==0){require(c.movementMode()==WalkMode::OnTop&&!c.blocks(),"floor under player");++floorCount;}
+        if(c.drawOrder==1){require(c.blocks(),"solid layer blocks");++solidCount;}
+        if(c.drawOrder==2){require(c.overhead()&&!c.blocks()&&!c.seeThrough&&c.opacity==80,"roof layer settings apply");++roofCount;}
+    }
+    require(floorCount==1&&solidCount==1&&roofCount==1,"three actual overlapping parts");
+    auto old=draft;draft.setCreatorLayer(1,{WalkMode::Under,true,65});
+    require(draft.at(1,1+draft.height()).overhead()&&old.at(1,1+old.height()).blocks(),"layer-wide style and undo copy");
+    int extra=draft.addCreatorLayer();require(extra==3,"add empty layer");
+    MapFile files(root);files.save("layered",draft);auto saved=files.load("layered");
+    require(saved.creatorLayers().size()==4&&saved.creatorLayers()[2].opacity==80&&saved.creatorLayers()[1].mode==WalkMode::Under,"layer styles including empty layer persist");
+    require(saved.swapCreatorLayers(1,2)&&saved.creatorLayers()[1].opacity==80&&saved.creatorLayers()[2].opacity==65,"layer reorder keeps shared styles");
+    require(saved.swapCreatorLayers(1,2),"restore order");
+    saved.resize(16,16);require(saved.creatorLayers().size()==4,"resize retains creator layer metadata");
+    require(saved.deleteCreatorLayer(1)&&saved.creatorLayers().size()==3,"delete layer");
+    int parts=0;for(int l=0;l<saved.layers();++l)if(saved.at(1,1+l*saved.height()).occupied())++parts;require(parts==2,"delete only chosen layer");
+
+    MapData field(16,16);Cell ground;ground.terrain=Terrain::RoadY;ground.terrainRotation=2;field.setCell(4,4,ground);
+    int first=field.stampPrefab(draft,4,4);require(first>0&&field.canStampPrefab(draft,4,4),"second prefab over existing terrain/objects");
+    int second=field.stampPrefab(draft,4,4);require(second>0&&second!=first,"stamp exact same anchor");
+    auto p1=field.prefabParts(first),p2=field.prefabParts(second);
+    require(p1.objects.size()==3&&p2.objects.size()==3,"both instances retain parts");
+    require(field.at(4,4).terrain==Terrain::RoadY&&field.at(4,4).terrainRotation==2,"base terrain untouched");
+    int top1=-1,low2=maxDrawOrder;for(auto [x,y]:p1.objects)top1=std::max(top1,field.at(x,y).drawOrder);
+    for(auto [x,y]:p2.objects)low2=std::min(low2,field.at(x,y).drawOrder);
+    require(low2>top1,"second group has top draw order");
+    field.removePrefab(second);require(field.prefabParts(first).objects.size()==3,"delete top reveals lower prefab");
+    require(field.movePrefab(first,64,0),"move lower prefab");
+    require(field.at(4,4).terrain==Terrain::RoadY,"move retains ground");
+
+    MapData legacy(8,8);Cell legacyFloor;legacyFloor.terrain=Terrain::Sand;legacyFloor.prefabTerrain=true;legacyFloor.terrainPrefabId=3;legacyFloor.terrainUnderlay=Terrain::RoadX;legacy.setCell(2,2,legacyFloor);
+    legacy.migratePlacedTerrain();require(legacy.at(2,2).terrain==Terrain::RoadX&&legacy.prefabParts(3).objects.size()==1,"legacy placed floor converted");
+    legacy.removePrefab(3);require(legacy.at(2,2).terrain==Terrain::RoadX,"legacy floor removal restores base");
+    legacyFloor.terrainPrefabId=0;legacy.setCell(2,2,legacyFloor);legacy.prepareCreator();
+    require(legacy.at(2,2).terrain==Terrain::Grass&&legacy.at(2,2).occupied(),"old creator floor migrated");
+    int legacyA=field.stampPrefab(legacy,4,4),legacyB=field.stampPrefab(legacy,4,4);
+    require(legacyA>0&&legacyB>0,"legacy custom object overlap");
+    std::cout<<"PASS actual creator layers, shared style, overlap, legacy migration and v18 persistence\n";
+}
+void checkBarrierLayer(const std::filesystem::path& root){
+    MapData map(24,16);
+    for(int x=0;x<512;x+=16)if(x<224||x>=288)map.paintBarrierBlock(320+x,512,16,false);
+    map.paintBarrierBlock(324,512,16,false); // duplicate grid block ignored
+    map.mergeBarriers();
+    require(map.barriers().size()==2,"long straight wall merged into two runs with doorway");
+    require(map.barriers()[0].w==224&&map.barriers()[1].w==224,"run lengths preserve gap");
+    map.paintBarrierBlock(320,512,16,true);map.mergeBarriers();
+    require(map.barriers()[0].x==336,"erase removes exactly one block");
+    MapFile files(root);files.save("barrier_runs",map);auto loaded=files.load("barrier_runs");
+    require(loaded.barriers().size()==2&&loaded.barriers()[0].w==208,"large merged barriers roundtrip");
+    MapData scenario=MapData::teamScenario();
+    for(auto b:loaded.barriers())scenario.addBarrier(b);
+    World w;w.loadMap(scenario);
+    require(w.blocked({400,520},2)&&!w.clearShot({400,450},{400,570}),"merged wall blocks movement and rays");
+    require(!w.blocked({576,520},2)&&w.clearShot({576,450},{576,570}),"door remains open");
+    // Disjoint groups stay independent even when their barriers overlap.
+    MapData g(8,8);g.paintBarrierBlock(16,16,16,false,1);g.paintBarrierBlock(16,16,16,false,2);g.mergeBarriers();
+    g.removePrefab(2);require(g.barriers().size()==1&&g.barriers()[0].prefabId==1,"barrier ownership preserved");
+    std::cout<<"PASS grid barriers, exact union, large rectangle save/load, movement and doorway raycast\n";
+}
+void checkLayerFade(){
+    World w;MapData map=MapData::teamScenario();w.loadMap(map);auto spawn=w.playerPosition();
+    MapData roof(8,8);roof.prepareCreator();roof.paintCreatorTile(0,0,Terrain::Grass2,2);roof.paintCreatorTile(1,0,Terrain::Grass2,2);
+    int x=int(spawn.x/tile),y=int(spawn.y/tile);
+    int id=map.stampPrefab(roof,x,y);require(id>0,"place roof over player spawn");
+    int other=map.stampPrefab(roof,x+3,y);require(other>0,"independent roof");
+    w.loadMap(map);
+    auto parts=map.prefabParts(id);int order=map.at(parts.objects[0].first,parts.objects[0].second).drawOrder;
+    auto faded=w.fadedPrefabLayers(w.team());
+    require(faded.count({id,order})==1,"whole friendly overhead layer fades");
+    for(auto entry:faded)require(entry.first!=other,"other prefab does not fade");
+    require(w.concealed(w.playerPosition()),"existing walk-under concealment reused");
+    std::cout<<"PASS whole-layer friendly-unit fade and independent prefab instances\n";
+}
+void checkExistingMaps(){
+    unsigned count=0;
+    for(const auto& folder:{"maps/custom","maps/objects"}){
+        MapFile files(folder);
+        for(const auto& name:files.list()){auto map=files.load(name);map.validateDraft();++count;std::cout<<"PASS legacy "<<folder<<"/"<<name<<"\n";
+            if(std::string(folder)=="maps/objects"){
+                map.prepareCreator();MapData field(128,128);
+                int first=field.stampPrefab(map,1,1),second=field.stampPrefab(map,1,1);
+                require(first>0&&second>0,"real existing custom object can overlap itself");
+                require(!field.prefabParts(first).empty()&&!field.prefabParts(second).empty(),"both real prefab instances retained");
+                std::cout<<"PASS existing custom object overlap "<<name<<"\n";
+            }}
+    }
+    std::cout<<"Legacy map files tested: "<<count<<"\n";
+}
+void checkWorld(){
+    World w;const auto initial=w.controlled().id;
+    MapData blocked(8,8);Cell h{};h.object=Object::MainBuilding;h.team=0;blocked.setCell(2,2,h);h.team=1;blocked.setCell(5,5,h);
+    for(int y=0;y<512;y+=128)for(int x=0;x<512;x+=128)blocked.addBarrier({x,y,128,128});
+    blocked.validateMatch();
+    rejected([&]{w.loadMatch(blocked,1);},"blocked HQ must reject");
+    require(w.playerCount()==1&&w.controlled().id==initial,"failed playtest preserves old world");
+    MapData shooting(24,24);h.team=0;shooting.setCell(12,12,h);w.loadMap(shooting);
+    auto start=w.playerPosition();int wx=int(start.x+120),wy=int(start.y),x=wx/64,y=wy/64;
+    Cell barrel{};barrel.object=Object::RedBarrel;barrel.offsetX=wx%64;barrel.offsetY=wy%64;barrel.rotation=1;barrel.sizePercent=150;barrel.opacity=80;barrel.drawOrder=4;
+    shooting.setCell(x,y,barrel);w.loadMap(shooting);
+    Vehicles::Input input{};input.aim=90;input.fire=true;
+    for(int i=0;i<180;++i)w.step(input,1.f/60.f);
+    auto wreck=w.at(x,y);
+    require(wreck.object==Object::RedBarrelWreck&&wreck.offsetX==barrel.offsetX&&wreck.offsetY==barrel.offsetY&&wreck.rotation==1&&wreck.sizePercent==150&&wreck.opacity==80&&wreck.drawOrder==4,"wreck preserves transform");
+    MapData barriers=MapData::teamScenario();barriers.addBarrier({512,512,128,128});w.loadMap(barriers);
+    require(w.blocked({550,550},5)&&!w.clearShot({400,550},{700,550})&&w.clearShot({400,700},{700,700}),"indexed barriers preserve collision and ray tests");
+    std::cout<<"PASS failed spawn rollback, gameplay wreck transform, indexed movement/projectile barriers\n";
+}
+void checkLan(const std::filesystem::path& root){
+    using namespace Network;
+    World a,b;Lan host,client;
+    MapData map=MapData::teamScenario();Cell prop{};prop.object=Object::Sandbag;prop.drawOrder=9;prop.opacity=70;map.placeObject(20,15,prop);auto ground=map.at(20,15);ground.terrainRotation=3;map.setCell(20,15,ground);map.addBarrier({900,900,300,16});
+    require(host.host(map,28749)&&!host.singleplayer(),"host TCP");
+    host.setName("Host");client.setName("Peer");client.setMapDirectory(root/"client");
+    auto pump=[&]{host.poll(a,.01f);client.poll(b,.01f);std::this_thread::sleep_for(std::chrono::milliseconds(2));};
+    for(int i=0;i<100&&client.hosts().empty();++i){client.browse();pump();}
+    require(!client.hosts().empty(),"local UDP discovery");
+    require(client.join("127.0.0.1",28749),"TCP join");
+    for(int i=0;i<400&&client.state()!=Lan::State::ClientLobby;++i)pump();
+    require(client.state()==Lan::State::ClientLobby,"client lobby");
+    require(!client.preview(),"map not installed before download");
+    client.downloadMap();
+    for(int i=0;i<2000&&client.downloadingMap();++i)pump();
+    require(client.preview()&&client.preview()->at(20,15).opacity==70&&client.preview()->at(20,15).drawOrder==9&&client.preview()->at(20,15).terrainRotation==3&&client.preview()->barriers().back().w==300,"v18 LAN map transfer");
+    host.setReady(true);client.setReady(true);
+    for(int i=0;i<400&&!host.canStart();++i)pump();
+    require(host.canStart()&&host.start(a),"both ready start");
+    for(int i=0;i<400&&!client.inMatch();++i)pump();
+    require(client.inMatch(),"client match start");
+    for(int i=0;i<125;++i){host.advance(a,1.f/60.f);pump();client.advance(b,0.f);}
+    for(int i=0;i<50;++i){pump();client.advance(b,0.f);if(a.metrics().ticks==b.metrics().ticks)break;}
+    require(client.inMatch()&&a.metrics().ticks==b.metrics().ticks&&a.metrics().ticks>=120,"120+ synchronized ticks/checksums");
+    std::cout<<"PASS UDP discovery, TCP lobby, protocol 58 map download and synchronized match\n";
+}
+}
+int main(){
+    const auto root=std::filesystem::temp_directory_path()/("ap_regression_"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    try{
+        std::filesystem::create_directories(root);
+        checkMaps(root);checkLayeredCreator(root);checkBarrierLayer(root);checkLayerFade();checkExistingMaps();checkWorld();checkLan(root);
+        std::filesystem::remove_all(root);std::cout<<"ALL HEADLESS REGRESSIONS PASSED\n";return 0;
+    }catch(const std::exception& e){std::cerr<<"FAIL: "<<e.what()<<"\n";std::filesystem::remove_all(root);return 1;}
+}

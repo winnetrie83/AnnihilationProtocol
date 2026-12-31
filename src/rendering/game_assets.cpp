@@ -63,18 +63,26 @@ Texture2D GameAssets::deriveTexture(Texture2D source,const std::string& key,bool
     }
     Image image{pixels.data(),w,h,1,PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};return cache.derived(key,image);
 }
-GameAssets::GameAssets() {
+GameAssets::GameAssets(Progress progress) {
+    auto report=[&](float fraction,const char* stage){if(progress)progress(fraction,stage);};
+    report(0.f,"Preparing asset paths");
     assetRoot=std::filesystem::path(GetApplicationDirectory())/"assets";
     if (!std::filesystem::exists(assetRoot)) assetRoot=ANNIHILATION_PROTOCOL_ASSETS;
     {
-        for (std::size_t i=0; i<terrain.size(); ++i) terrain[i]=i<Battlefield::shooterTerrainStart?load(std::string("tiles/")+Battlefield::terrainCatalog[i].sprite):loadAsset(std::string("Topdown Shooter/PNG/Tiles/")+Battlefield::terrainCatalog[i].sprite+".png");
+        for(std::size_t i=0;i<terrain.size();++i){
+            terrain[i]=i<Battlefield::shooterTerrainStart?load(std::string("tiles/")+Battlefield::terrainCatalog[i].sprite):loadAsset(std::string("Topdown Shooter/PNG/Tiles/")+Battlefield::terrainCatalog[i].sprite+".png");
+            if(i%8==0||i+1==terrain.size())report(.02f+.25f*float(i+1)/terrain.size(),"Loading terrain textures");
+        }
         for (std::size_t i=1; i<std::size_t(Battlefield::Object::LightTank); ++i) {
             const auto object=Battlefield::Object(i);
             if(Battlefield::isStructure(object)) continue;
             objects[i]=load(std::string("map_objects/")+Battlefield::objectCatalog[i].sprite);
         }
         for(std::size_t i=Battlefield::shooterObjectStart;i<std::size_t(Battlefield::Object::FlamethrowerTank);++i)objects[i]=terrain[Battlefield::shooterTerrainStart+i-Battlefield::shooterObjectStart];
+        for(int i=0;i<Battlefield::shooterTerrainStart;++i)objects[Battlefield::baseTileObjectStart+i]=terrain[i];
+        report(.29f,"Loading props");
         for (std::size_t i=0; i<Vehicles::teamColorNames.size(); ++i) {
+            report(.30f+.25f*float(i)/Vehicles::teamColorNames.size(),"Loading team textures");
             const std::string color=Vehicles::teamColorNames[i];
             tankTurretBases[i]=loadColoredAsset(color,"towerDefense_tile181");
             mammothSecondaryBarrels[i]=loadColoredAsset(color,"specialBarrel7_outline");
@@ -112,12 +120,14 @@ GameAssets::GameAssets() {
             objects[i]=Battlefield::isStructurePlatform(object)?structurePlatforms[index][0]:structures[index][0];
         }
         for(int i=0;i<8;++i){int n=i+4;neutralPlatforms[i]=loadAsset(std::string("RTS Sci-fi/PNG/Retina/colors/neutral/scifiPlatform_")+(n<10?"0":"")+std::to_string(n)+".png");SetTextureFilter(neutralPlatforms[i],TEXTURE_FILTER_POINT);}
+        report(.56f,"Preparing neutral textures");
         // Neutral previews and turret platforms are derived once from the actual installed sprites.
         for(std::size_t i=0;i<unitBodies.size();++i){neutralBodies[i]=deriveTexture(unitBodies[i][0],"neutral-body-"+std::to_string(i));neutralWeapons[i]=deriveTexture(unitWeapons[i][0],"neutral-weapon-"+std::to_string(i));}
         for(int i=0;i<8;++i)neutralStructures[i]=deriveTexture(structures[i][0],"neutral-structure-"+std::to_string(i));
         neutralAntenna=deriveTexture(radarAntennae[0],"neutral-antenna");neutralTankBase=deriveTexture(tankTurretBases[0],"neutral-tank-base");neutralSecondary=deriveTexture(mammothSecondaryBarrels[0],"neutral-secondary");
         for(int i=0;i<3;++i)for(int color=0;color<=Battlefield::neutralTeam;++color)
             defensePlatforms[i][color]=deriveTexture(unitBodies[Battlefield::unitIndex(Battlefield::Object(int(Battlefield::Object::GatlingTurret)+i))][0],"defense-platform-"+std::to_string(i)+"-"+std::to_string(color),true,color);
+        report(.62f,"Building collision masks");
         // Decode original PNG alpha once on the CPU. No GPU readback or per-tick image decoding.
         std::unordered_map<unsigned,std::shared_ptr<const Physics::SpriteMask>> maskCache;
         auto makeMask=[&](Texture2D texture)->std::shared_ptr<const Physics::SpriteMask>{
@@ -138,7 +148,11 @@ GameAssets::GameAssets() {
             maskCache.emplace(texture.id,mask);return mask;
         };
         for(std::size_t i=1;i<std::size_t(Battlefield::Object::LightTank);++i)masks.objects[i]=makeMask(objects[i]);
-        for(std::size_t i=Battlefield::shooterObjectStart;i<std::size_t(Battlefield::Object::FlamethrowerTank);++i)masks.objects[i]=makeMask(objects[i]);
+        for(std::size_t i=Battlefield::shooterObjectStart;i<std::size_t(Battlefield::Object::FlamethrowerTank);++i){
+            masks.objects[i]=makeMask(objects[i]);
+            if(i%8==0)report(.63f+.20f*float(i-Battlefield::shooterObjectStart)/float(std::size_t(Battlefield::Object::FlamethrowerTank)-Battlefield::shooterObjectStart),"Building terrain collision masks");
+        }
+        for(int i=0;i<Battlefield::shooterTerrainStart;++i)masks.objects[Battlefield::baseTileObjectStart+i]=makeMask(terrain[i]);
         // Identical alpha channels: one immutable mask per building/platform pair.
         for(int i=int(Battlefield::Object::RadarPlatform);i<=int(Battlefield::Object::EnergyPlantPlatform);++i){
             const auto building=Battlefield::baseStructure(Battlefield::Object(i));
@@ -146,8 +160,11 @@ GameAssets::GameAssets() {
             masks.objects[std::size_t(building)]=mask;
             masks.objects[std::size_t(i)]=mask;
         }
-        for(std::size_t u=0;u<unitBodies.size();++u)for(std::size_t t=0;t<Vehicles::teamColorNames.size();++t)
-            masks.units[u][t]=makeMask(unitBodies[u][t]);
+        for(std::size_t u=0;u<unitBodies.size();++u){
+            for(std::size_t t=0;t<Vehicles::teamColorNames.size();++t)masks.units[u][t]=makeMask(unitBodies[u][t]);
+            report(.84f+.11f*float(u+1)/unitBodies.size(),"Building unit collision masks");
+        }
+        report(.95f,"Loading effects and icons");
         // Original CC0 assets selected from the supplied project asset library.
         resourceIcons[0]=loadAsset("Generic Items/PNG/Colored/genericItem_color_159.png");
         resourceIcons[1]=loadAsset("Generic Items/PNG/Colored/genericItem_color_059.png");
@@ -194,6 +211,7 @@ GameAssets::GameAssets() {
         projectile(ProjectileType::Microwave,spark);
         for (std::size_t i=0; i<explosionFrames.size(); ++i)
             explosionFrames[i]=load("neutral/explosion"+std::to_string(i+1));
+        report(1.f,"Textures and masks ready");
     }
 }
 Texture2D GameAssets::objectTexture(Battlefield::Object object,std::uint8_t team) const {
@@ -214,3 +232,4 @@ Texture2D GameAssets::tankBase(std::uint8_t team) const {return team==Battlefiel
 Texture2D GameAssets::secondaryBarrel(std::uint8_t team) const {return team==Battlefield::neutralTeam?neutralSecondary:mammothSecondaryBarrels[Vehicles::colorForTeam(team)];}
 GameAssets::~GameAssets() = default;
 }
+

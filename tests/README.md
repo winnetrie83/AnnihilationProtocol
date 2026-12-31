@@ -1,0 +1,34 @@
+# Headless regression tests – Annihilation Protocol 0.2.6.1
+
+Run from the root of the full project (including its original maps).
+
+- Windows CMD / MinGW: `tests\run_headless.cmd`
+- Linux / GCC: `bash tests/run_headless.sh`
+
+Tests compile only the map, simulation and networking code and require C++17,
+not raylib. Temporary builds and map files are removed. The local networking
+test uses UDP discovery port 27644 and TCP port 28749; close other copies of
+the game first. Firewall or sandbox restrictions can prevent socket tests.
+
+## Verified in the development environment
+- All five existing .json map and prefab files load.
+- Map format 18 validation and save/load, preservation of previous terrain
+  and its rotation, logical layers, opacity, compact copying and group transforms.
+- Actual overlapping floor/solid/roof layers, layer-wide style changes, add/delete/reorder
+  and persistence, legacy object conversion, existing hous1_floor overlap, and
+  whole-roof fade isolated to the relevant prefab instance.
+- Grid-aligned barrier blocks, exact merged rectangles, open doorway and raycast,
+  large barrier file and LAN transfer.
+- Invalid save leaves the previous map readable; failed match spawn leaves
+  the previous world intact.
+- Wreck transform, movement/projectile barrier collision, filtered barrier erase.
+- Local UDP discovery, genuine TCP client/host, map transfer and 120+ synchronized
+  simulation ticks.
+- All game source files pass C++17 syntax checking with raylib 5.5 headers.
+
+Native graphics/audio, Windows build and discovery between physical machines
+are not verified by these tests. The CMD script is provided for target-PC testing.
+
+This incremental patch is based on the previously delivered version 0.2.6
+(original main commit ec4c8a9e74729f7cc5aca0b212c1133fc53c9a59). Extract it into the repository root, not into a new blank game
+folder. It does not replace maps or assets. All clients must use LAN protocol 58.

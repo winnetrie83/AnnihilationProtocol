@@ -45,7 +45,10 @@ void World::damageObject(int index,int damage,std::uint8_t attackerTeam) {
         if(pickups.size()<2048){const bool crate=cell.object==Object::WoodCrate||cell.object==Object::MetalCrate;pickups.push_back({{std::clamp(p.x+24.f,4.f,float(map.width()*tile-4)),p.y},crate?15:20,crate?Economy::ResourceType::Metal:Economy::ResourceType::Fuel});}
     }else if(cell.lootAmount>0&&pickups.size()<2048)pickups.push_back({p,cell.lootAmount,Economy::ResourceType(cell.lootType)});
     const int group=cell.linkGroup;const bool explosion=cell.canExplode;
+    const Cell former=cell;
     cell.clearObject();cell.object=rule.wreck;cell.solid=false;cell.walkMode=WalkMode::OnTop;
+    if(rule.wreck!=Object::None){cell.offsetX=former.offsetX;cell.offsetY=former.offsetY;
+        cell.rotation=former.rotation;cell.sizePercent=former.sizePercent;cell.drawOrder=former.drawOrder;cell.opacity=former.opacity;}
     map.setCell(x,y,cell);emit(Engine::EventType::ObjectDestroyed,p);++destroyed;
     if(explosion){
         // Neutral hazard: nearby units on either team can take damage, but cover blocks the blast.
@@ -74,3 +77,4 @@ void World::destroyLinked(int group){
     for(auto& u:registry.all())if(u.linkGroup==group){u.linkGroup=0;if(u.alive())damageUnit(u,u.health);}
 }
 } // namespace Battlefield
+

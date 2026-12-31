@@ -29,10 +29,13 @@ World::World():map(MapData::training()),originalMap(map){resetBattlefield();}
 World::World(const Physics::MaskCatalog& masks):spriteMasks(&masks),map(MapData::training()),originalMap(map){resetBattlefield();}
 void World::loadMap(const MapData& newMap,int playerNumber){
     newMap.spawnPosition(playerNumber); // Validate before changing the current match.
-    localPlayerId=1;competitive=false;localSpawnSlot=playerNumber;originalMap=newMap;
+    // Build the replacement first. A blocked HQ must not corrupt the running world.
+    World candidate=*this;
+    candidate.localPlayerId=1;candidate.competitive=false;candidate.localSpawnSlot=playerNumber;candidate.originalMap=newMap;
     auto old=players.contains(1)?players.at(1):Players::PlayerState{};
     old.team=newMap.spawnTeam(playerNumber);
-    players.clear();players.add(old);resetBattlefield();
+    candidate.players.clear();candidate.players.add(old);candidate.resetBattlefield();
+    *this=std::move(candidate);
 }
 void World::loadMatch(const MapData& newMap,int playerNumber){newMap.validateMatch();loadMap(newMap,playerNumber);competitive=true;setPlayerTeam(newMap.spawnTeam(playerNumber));}
 void World::loadTraining(){loadMap(MapData::training());}
@@ -83,6 +86,7 @@ void World::resetBattlefield(){
     registry.clear();
     map=originalMap;
     grid.reset(map.width()*tile,map.height()*tile);
+    indexBarriers();
     for(auto& stock:teamResources)stock.reset();
     for(auto& income:passiveIncome) income.fill(0.f);
     pickups.clear();
@@ -165,10 +169,22 @@ bool World::outside(const Physics::Collider& shape) const{
     }
     return false;
 }
+void World::indexBarriers(){
+    barrierColumns=(map.width()*tile+barrierBucketSize-1)/barrierBucketSize;
+    barrierRows=(map.height()*tile+barrierBucketSize-1)/barrierBucketSize;
+    barrierBuckets.assign(barrierColumns*barrierRows,{});
+    for(std::size_t i=0;i<map.barriers().size();++i){
+        const auto& b=map.barriers()[i];
+        for(int y=b.y/barrierBucketSize;y<=std::min(barrierRows-1,(b.y+b.h)/barrierBucketSize);++y)
+            for(int x=b.x/barrierBucketSize;x<=std::min(barrierColumns-1,(b.x+b.w)/barrierBucketSize);++x)
+                barrierBuckets[y*barrierColumns+x].push_back(i);
+    }
+}
 int World::blockingObject(Vec p,float r) const{return blockingObject(Physics::circle(p,r));}
 int World::blockingObject(const Physics::Collider& shape) const{
     auto p=shape.center;float r=Physics::extent(shape);
-    for(const auto& b:map.barriers())if(Physics::overlaps(shape,barrierCollider(b)))return -2;
+    bool barrierHit=false;visitBarriers(p,p,r,[&](const auto& b){if(!barrierHit)barrierHit=Physics::overlaps(shape,barrierCollider(b));});
+    if(barrierHit)return -2;
     for(int layer=0;layer<map.layers();++layer)for(int py=std::max(0,int((p.y-r)/tile)-collisionPadding);py<=std::min(map.height()-1,int((p.y+r)/tile)+collisionPadding);++py)
         for(int x=std::max(0,int((p.x-r)/tile)-collisionPadding);x<=std::min(map.width()-1,int((p.x+r)/tile)+collisionPadding);++x) {
             const int y=py+layer*map.height();
@@ -178,6 +194,20 @@ int World::blockingObject(const Physics::Collider& shape) const{
             if(Physics::overlaps(shape,objectCollider(c,x,y)))return y*map.width()+x;
         }
     return -1;
+}
+std::set<std::pair<int,int>> World::fadedPrefabLayers(std::uint8_t team) const{
+    std::set<std::pair<int,int>> result;
+    for(const auto& u:units())if(u.team==team&&u.alive()&&u.present()){
+        const int ux=int(u.pos.x/tile),uy=int(u.pos.y/tile);
+        for(int l=0;l<map.layers();++l)
+            for(int py=std::max(0,uy-objectSearchPadding);py<=std::min(map.height()-1,uy+objectSearchPadding);++py)
+                for(int x=std::max(0,ux-objectSearchPadding);x<=std::min(map.width()-1,ux+objectSearchPadding);++x){
+                    const int y=py+l*map.height();const auto& c=at(x,y);
+                    if(!c.prefabId||!c.overhead()||!c.seeThrough||result.count({c.prefabId,c.drawOrder}))continue;
+                    if(Physics::overlaps(Physics::circle(u.pos,1),objectCollider(c,x,y)))result.emplace(c.prefabId,c.drawOrder);
+                }
+    }
+    return result;
 }
 bool World::concealed(Vec p) const {
     for(int layer=0;layer<map.layers();++layer)for(int py=std::max(0,int(p.y/tile)-objectSearchPadding);py<=std::min(map.height()-1,int(p.y/tile)+objectSearchPadding);++py)for(int x=std::max(0,int(p.x/tile)-objectSearchPadding);x<=std::min(map.width()-1,int(p.x/tile)+objectSearchPadding);++x){int y=py+layer*map.height();const auto& c=at(x,y);if(c.overhead()&&Physics::overlaps(Physics::circle(p,1),objectCollider(c,x,y)))return true;}
@@ -237,7 +267,8 @@ void World::signal(Vec p,std::uint8_t team,float radius,bool distress,bool headq
     signals.push_back({p,team,radius,tick,distress,headquarters});
 }
 bool World::clearShot(Vec from,Vec to,int targetSite) const {
-    for(const auto& b:map.barriers())if(std::isfinite(Physics::raycast(from,to,barrierCollider(b))))return false;
+    bool barrierHit=false;visitBarriers(from,to,0,[&](const auto& b){if(!barrierHit)barrierHit=std::isfinite(Physics::raycast(from,to,barrierCollider(b)));});
+    if(barrierHit)return false;
     for(int layer=0;layer<map.layers();++layer)for(int py=std::max(0,int(std::min(from.y,to.y)/tile)-collisionPadding);py<=std::min(map.height()-1,int(std::max(from.y,to.y)/tile)+collisionPadding);++py)
         for(int x=std::max(0,int(std::min(from.x,to.x)/tile)-collisionPadding);x<=std::min(map.width()-1,int(std::max(from.x,to.x)/tile)+collisionPadding);++x){
             const int y=py+layer*map.height();
@@ -312,7 +343,7 @@ bool World::advanceShot(Shot& shot,Vec from,Vec to,std::vector<EntityId>* hitUni
     float best=std::numeric_limits<float>::infinity();
     int object=-1;
     EntityId target=0;
-    for(const auto& b:map.barriers()){float t=Physics::raycast(from,to,barrierCollider(b));if(t<best){best=t;object=-2;}}
+    visitBarriers(from,to,0,[&](const auto& b){float t=Physics::raycast(from,to,barrierCollider(b));if(t<best){best=t;object=-2;}});
     for(int layer=0;layer<map.layers();++layer)for(int py=std::max(0,int((std::min(from.y,to.y)-3)/tile)-collisionPadding);py<=std::min(map.height()-1,int((std::max(from.y,to.y)+3)/tile)+collisionPadding);++py)
         for(int x=std::max(0,int((std::min(from.x,to.x)-3)/tile)-collisionPadding);x<=std::min(map.width()-1,int((std::max(from.x,to.x)+3)/tile)+collisionPadding);++x) {
             const int y=py+layer*map.height();
@@ -512,3 +543,4 @@ const char* World::command(PlayerId id,Action action,float aim){
     return "Unknown action";
 }
 }
+

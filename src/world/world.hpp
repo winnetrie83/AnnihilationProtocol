@@ -9,6 +9,7 @@
 #include "mask_catalog.hpp"
 #include "spatial_grid.hpp"
 #include <vector>
+#include <set>
 namespace Battlefield {
 using AnnihilationProtocol::Vec;
 using Vehicles::Input; using Vehicles::TankType; using Weapons::Shot;
@@ -124,6 +125,7 @@ public:
     const std::vector<CombatSignal>& combatSignals() const {return signals;}
     bool clearShot(Vec from,Vec to,int targetSite=-1) const;
     bool concealed(Vec p) const;
+    std::set<std::pair<int,int>> fadedPrefabLayers(std::uint8_t team) const;
     float surfaceSpeed(Vec p) const;
     bool slipperySurface(Vec p) const;
     Vec surfaceMotion(CombatUnit& u,Vec desired,float dt) const;
@@ -135,6 +137,25 @@ private:
     MapData map,originalMap; int localSpawnSlot=1;
     PlayerId localPlayerId=1;
     Entities::Registry registry; Physics::SpatialGrid grid; Players::Roster players;
+    // Static barriers are indexed once per match; each query visits only intersecting buckets.
+    static constexpr int barrierBucketSize=128;
+    int barrierColumns=1,barrierRows=1;
+    std::vector<std::vector<std::size_t>> barrierBuckets;
+    void indexBarriers();
+    template<class Visitor> void visitBarriers(Vec from,Vec to,float padding,Visitor visit) const {
+        if(barrierBuckets.empty())return;
+        auto coord=[](float p,int count){return std::clamp(int(p/barrierBucketSize),0,count-1);};
+        const int x0=coord(std::min(from.x,to.x)-padding,barrierColumns);
+        const int x1=coord(std::max(from.x,to.x)+padding,barrierColumns);
+        const int y0=coord(std::min(from.y,to.y)-padding,barrierRows);
+        const int y1=coord(std::max(from.y,to.y)+padding,barrierRows);
+        for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x)
+            for(auto index:barrierBuckets[y*barrierColumns+x]){
+                const auto& b=map.barriers()[index];
+                // A merged rectangle may occupy multiple buckets; test it only once.
+                if(x==std::max(x0,b.x/barrierBucketSize)&&y==std::max(y0,b.y/barrierBucketSize))visit(b);
+            }
+    }
     std::vector<unsigned char> objectHits;
     int collisionPadding=3; // 256 px structure canvas at 200% plus cell offset
     std::vector<Impact> activeImpacts;
@@ -198,3 +219,4 @@ private:
     void spawnUnits();
 };
 }
+

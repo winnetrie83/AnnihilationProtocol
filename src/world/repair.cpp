@@ -16,7 +16,7 @@ void World::repair(Players::PlayerState& player,float dt){
             const int y=py+layer*map.height();
             const auto& c=map.at(x,y);if(!c.blocks())continue;float t=Physics::raycast(from,to,objectCollider(c,x,y));
             if(t<best){best=t;target=0;}}
-    for(const auto& b:map.barriers()){float t=Physics::raycast(from,to,barrierCollider(b));if(t<best){best=t;target=0;}}
+    visitBarriers(from,to,0,[&](const auto& b){float t=Physics::raycast(from,to,barrierCollider(b));if(t<best){best=t;target=0;}});
     bool valid=false;
     if(target){const auto& u=registry.at(target);valid=u.team==player.team&&(isTank(u.type)||u.type>=Object::HeavyRobot)&&u.health<unitSpec(u.type).health;}
     valid=valid&&teamResources[player.team].amount(Economy::ResourceType::Metal)>0;
@@ -32,3 +32,4 @@ void World::repair(Players::PlayerState& player,float dt){
     if(target){auto& u=registry.at(target);u.health=std::min(unitSpec(u.type).health,u.health+5);}
 }
 }
+
