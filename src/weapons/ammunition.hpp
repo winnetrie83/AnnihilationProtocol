@@ -5,7 +5,7 @@
 
 namespace Weapons {
 // Magazine capacity, spare rounds and reload duration (seconds).
-struct AmmoSpec { int capacity, spare; float reloadSeconds; };
+struct AmmoSpec { int capacity, spare; float reloadSeconds; bool unlimited=false; };
 inline constexpr AmmoSpec ammoSpec(ProjectileType type) {
     switch (type) {
     case ProjectileType::Pistol:        return {12,48,1.1f};
@@ -35,10 +35,11 @@ public:
     int capacity() const { return spec.capacity; }
     bool reloading() const { return reloadLeft>0; }
     bool canFire(int count=1) const { return count>0 && rounds>=count && !reloading(); }
-    bool empty() const { return rounds==0 && reserve==0; }
+    bool unlimited() const { return spec.unlimited; }
+    bool empty() const { return rounds==0 && reserve==0 && !unlimited(); }
     float reloadProgress() const { return reloading()?1.f-reloadLeft/spec.reloadSeconds:0.f; }
     bool startReload() {
-        if (reloading() || rounds==spec.capacity || reserve==0) return false;
+        if (reloading() || rounds==spec.capacity || (reserve==0&&!unlimited())) return false;
         reloadLeft=spec.reloadSeconds;
         return true;
     }
@@ -52,9 +53,9 @@ public:
         if (!reloading() || dt<=0 || !std::isfinite(dt)) return;
         reloadLeft=std::max(0.f,reloadLeft-dt);
         if (reloadLeft>0) return;
-        const int count=std::min(spec.capacity-rounds,reserve);
+        const int count=unlimited()?spec.capacity-rounds:std::min(spec.capacity-rounds,reserve);
         rounds+=count;
-        reserve-=count;
+        if(!unlimited())reserve-=count;
     }
 private:
     AmmoSpec spec;
@@ -62,3 +63,4 @@ private:
     float reloadLeft=0.f;
 };
 } // namespace Weapons
+

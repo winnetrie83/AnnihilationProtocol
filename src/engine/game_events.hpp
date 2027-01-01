@@ -3,7 +3,7 @@
 #include "math.hpp"
 #include "projectile.hpp"
 namespace Engine {
-enum class EventType { WeaponFired, UnitDestroyed, VehicleEntered, VehicleExited, MineExploded, PlayerDied, UnitCaptured, ObjectDestroyed, SentryDeployed, ProjectileImpact, WeaponReloaded, MuzzleFlash, CrateDestroyed, CrateOpened, InfantryHit, InfantryKilled, RobotDestroyed };
+enum class EventType { WeaponFired, UnitDestroyed, VehicleEntered, VehicleExited, MineExploded, PlayerDied, UnitCaptured, ObjectDestroyed, SentryDeployed, ProjectileImpact, WeaponReloaded, MuzzleFlash, CrateDestroyed, CrateOpened, InfantryHit, InfantryKilled, RobotDestroyed, BarrelDestroyed, TankDestroyed, VehicleEjected, SentryDismantled };
 struct Event {
     EventType type;
     Entities::EntityId entity=0;
@@ -11,7 +11,7 @@ struct Event {
     AnnihilationProtocol::Vec position{};
     Weapons::ProjectileType projectile=Weapons::ProjectileType::Pistol;
     float heading=0.f;
-    unsigned variant=0; // Crates: bit 0 metal, bit 1 explosive; infantry: bit 0 dispersed.
+    unsigned variant=0; // Crate/barrel flags: bits 0/1 metal/explosive; tank: object ID in low 16, team in high 16; infantry: bit 0 dispersed.
     float scale=1.f;
 };
 struct Metrics { unsigned ticks=0, collisionChecks=0, targetChecks=0, raycasts=0; };

@@ -310,18 +310,21 @@ void World::damageUnit(CombatUnit& unit,int damage,PlayerId attacker,Weapons::Pr
         unit.dispersed=Weapons::explosive(cause)&&(damage>=60||((unit.id+lastMetrics.ticks)%3==0));
         emit(Engine::EventType::InfantryKilled,unit.pos,unit.id,unit.controller,cause,heading,unit.dispersed?1u:0u,unit.size);
     }else if(unit.type==Object::CombatRobot||unit.type==Object::HeavyRobot)emit(Engine::EventType::RobotDestroyed,unit.pos,unit.id,unit.controller,cause,heading,0,unit.size);
-    else emit(Engine::EventType::UnitDestroyed,unit.pos,unit.id,unit.controller,cause,heading);
+    else if(isTank(unit.type)){
+        unit.dispersed=true;
+        emit(Engine::EventType::TankDestroyed,unit.pos,unit.id,unit.controller,cause,unit.heading,unsigned(unit.type)|(unsigned(unit.team)<<16),unit.size);
+    }else emit(Engine::EventType::UnitDestroyed,unit.pos,unit.id,unit.controller,cause,heading);
     bool playerDeath=false;
     for(PlayerId id=1;id<=Players::Roster::capacity;++id){
         if(!players.contains(id))continue;
         auto& player=players.at(id);
-        if(player.controlled()!=unit.id)continue;
+        if(player.controlled()!=unit.id||player.vehicle)continue;
         playerDeath=true;
         ++player.stats.deaths;player.respawnRemaining=Players::respawnDelay;player.deathRemaining=Players::deathScreenDelay;player.awaitingDeployment=true;
-        if(player.vehicle)soldier(player).health=0;
         emit(Engine::EventType::PlayerDied,unit.pos,unit.id,id);
     }
     unit.crew.reset();
+    if(isTank(unit.type))unit.controller=0;
     if(!playerDeath)++destroyed;
     destroyLinked(group);
 }
@@ -523,7 +526,7 @@ void World::stepPlayers(const std::vector<PlayerInput>& inputs,float dt,Passenge
         advanceTracks(u,old,oldHeading);
         grid.move(u.id,old,u.pos);
     }
-    stepUnits(dt);stepMines(dt);stepShots(dt);stepStructures(dt);stepLoot(dt);stepResources(dt);checkMatchResult();
+    stepUnits(dt);stepMines(dt);stepShots(dt);ejectDestroyedCrews();stepStructures(dt);stepLoot(dt);stepResources(dt);checkMatchResult();
     for(auto& impact:activeImpacts)impact.age+=dt;
     activeImpacts.erase(std::remove_if(activeImpacts.begin(),activeImpacts.end(),[](const Impact& i) {
         return i.age>=.35f;
@@ -536,6 +539,7 @@ const char* World::command(PlayerId id,Action action,float aim){
     if(!players.contains(id))return "Unknown local player";
     auto& player=players.at(id);
     if(player.awaitingDeployment)return "Select a class to deploy";
+    if(soldier(player).ejectionTime>0.f)return "Recovering from vehicle destruction";
     switch(action){
     case Action::Interact:return interact(player);
     case Action::Reload:return reloadWeapon(player);

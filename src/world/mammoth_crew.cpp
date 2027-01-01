@@ -45,7 +45,7 @@ bool World::fireTankWeapon(CombatUnit& u,TurretSlot slot,float interval,float sp
     auto& ammo=slot==TurretSlot::Main?u.nextMainAmmo():u.secondary.ammo;
     auto& cooldown=slot==TurretSlot::Main?u.cooldown:u.secondary.cooldown;
     const float aim=slot==TurretSlot::Main?u.aim:u.secondary.aim;
-    if(cooldown>0||!ammo.canFire())return false;
+    if(!u.alive()||cooldown>0||!ammo.canFire())return false;
     const bool twin=slot==TurretSlot::Main&&type==TankType::Mammoth;
     const int barrel=twin?u.nextBarrel:0;
     const auto center=turretPosition(u.pos,u.heading,u.size,type,slot);
@@ -99,3 +99,4 @@ void World::stepMounted(Players::PlayerState& player,Input input,PassengerInput 
     if(u.type==Object::MammothTank&&((secondarySelected(player)&&input.fire)||(u.crew.passenger()&&passenger.fire)))fireTankWeapon(u,TurretSlot::Secondary,magInterval,magSpeed,magRange,magDamage);
 }
 }
+

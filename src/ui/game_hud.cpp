@@ -24,10 +24,12 @@ const char* weaponName(const Battlefield::World& world) {
 std::string contextHint(const Battlefield::World& world,const Settings::GameSettings& keys){
     using A=Settings::Action;
     if(world.playerHealth()<=0)return "Destroyed - respawn";
-    if(world.playerAmmo().empty()&&world.hasHQ(world.team()))return keys.label(A::Reload)+": resupply near friendly HQ";
-    if(world.inTank())return keys.label(A::Interact)+": leave vehicle";
+        if(world.inTank())return keys.label(A::Interact)+": leave vehicle";
+    if(world.infantry().ejectionTime>0.f)return "Emergency ejection - recovering";
     if(world.nearbyLoot())return keys.label(A::Interact)+": open loot crate";
+    if(world.nearbySentry())return keys.label(A::Interact)+": dismantle friendly sentry (+12 ME, +5 EL)";
     if(world.nearbyTank())return keys.label(A::Interact)+": enter highlighted vehicle";
+    if(world.playerAmmo().empty()&&world.hasHQ(world.team()))return keys.label(A::Reload)+": resupply near friendly HQ";
     if(world.canRedeploy(world.localId()))return keys.label(A::Deployment)+": change loadout at HQ";
     if(Battlefield::canDriveVehicles(world.infantry().type))return "Find an empty vehicle";
     return "On-foot combat";

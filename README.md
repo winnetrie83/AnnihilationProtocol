@@ -5,8 +5,8 @@
 Annihilation Protocol is een in ontwikkeling zijnde tank- en infanteriegame voor het vak C++ binnen de opleiding Elektronica-ICT aan Hogeschool PXL. Je bestuurt zelf een soldaat of voertuig, werkt samen met je team, verovert bouwplaatsen, beheert grondstoffen en probeert het vijandelijke team uit te schakelen. De ingebouwde map editor maakt het mogelijk om eigen speelvelden en herbruikbare objecten te ontwerpen.
 
 - **Auteur:** Timmy Verrept (Winnetrie)
-- **Huidige codeversie:** 0.3.1 (Gameplay & Visual Polish), boven op 0.3.0
-- **Mapformaat:** 20 | **LAN-protocol:** 60
+- **Huidige codeversie:** 0.3.2 (Combat Destruction & Defense), boven op 0.3.1
+- **Mapformaat:** 20 | **LAN-protocol:** 61
 - **Repository:** [winnetrie83/AnnihilationProtocol](https://github.com/winnetrie83/AnnihilationProtocol)
 - **Ontwikkelstatus:** speelbaar prototype; verdere balans, tests en afwerking gepland.
 
@@ -28,7 +28,7 @@ Annihilation Protocol is een in ontwikkeling zijnde tank- en infanteriegame voor
 
 ### Gevechten en voertuigen
 
-Het speelveld wordt van bovenaf weergegeven. Infanterie beweegt vrij, terwijl tanks vooruit/achteruit rijden, hun chassis draaien en onafhankelijk met hun koepel richten. De speler kan geschikte vriendelijke onbemande voertuigen betreden en verlaten. Wapens hebben een magazijn, reservemunitie en een herlaadtijd. Schade, projectielen, explosies en botsingen worden in de simulatie verwerkt; de grafische effecten en geluiden zijn daarvan gescheiden.
+Het speelveld wordt van bovenaf weergegeven. Infanterie beweegt vrij, terwijl tanks vooruit/achteruit rijden, hun chassis draaien en onafhankelijk met hun koepel richten. De speler kan geschikte vriendelijke onbemande voertuigen betreden en verlaten. Wapens hebben een magazijn, reservemunitie en een herlaadtijd. Vaste Gatling-, Cannon- en Rocket-turrets hebben onbeperkte reserve maar moeten nog steeds herladen. De draagbare sentry gun heeft 60 geladen en 540 reserveschoten zonder bevoorrading. Schade, projectielen, explosies en botsingen worden in de simulatie verwerkt; de grafische effecten en geluiden zijn daarvan gescheiden.
 
 | Tank | Rol | Bijzonderheid |
 |---|---|---|
@@ -41,7 +41,7 @@ Het speelveld wordt van bovenaf weergegeven. Infanterie beweegt vrij, terwijl ta
 
 Alle zes tanktypes gebruiken dezelfde abstracte basisklasse `Vehicles::Tank`. De concrete klasse levert voertuigstatistieken; `CombatUnit` bewaart de actuele toestand van iedere eenheid. De vlammenwerper en microwavetank gebruiken pulsen die daadwerkelijk vooruit bewegen en door obstakels worden tegengehouden. De microwavepuls wordt zwakker naarmate ze verder reist.
 
-Infanterierollen omvatten de Crewman, Engineer en gespecialiseerde schutters, waaronder Phantom en Bazooka. De Engineer kan vriendelijke voertuigen en geschikte ondersteunende eenheden herstellen. Er zijn ook autonome infanterie/robots, Gatling-, Cannon- en Rocket-verdedigingstorens, mijnen en sentry guns. De exacte rollen en balans staan in `src/infantry/infantry_classes.hpp`, `src/players/deployment.hpp`, `src/world/combat_units.hpp` en `src/weapons/`.
+Infanterierollen omvatten de Crewman, Engineer en gespecialiseerde schutters, waaronder Phantom en Bazooka. De Engineer kan vriendelijke voertuigen en geschikte ondersteunende eenheden herstellen en bevriende sentry guns ontmantelen. Er zijn ook autonome infanterie/robots, Gatling-, Cannon- en Rocket-verdedigingstorens, mijnen en sentry guns. De exacte rollen en balans staan in `src/infantry/infantry_classes.hpp`, `src/players/deployment.hpp`, `src/world/combat_units.hpp` en `src/weapons/`.
 
 ### Teams, economie en gebouwen
 
@@ -107,7 +107,7 @@ Als de repository privé is, moet Git eerst toegang tot de repository hebben. Bi
 
 CMake kopieert `assets/` na het bouwen naar de uitvoermap. De ontwikkelbuild kent daarnaast de paden van de bronmap en kaarten. Kaarten worden in een ontwikkelomgeving opgeslagen in `maps/custom/`, herbruikbare objecten in `maps/objects/`; voor verpakte builds wordt zo nodig een schrijfbare app-data-map gebruikt.
 
-Gebruik voor een incrementele update altijd de bijbehorende basisversie. Pak de update-ZIP uit in de projecthoofdmap en overschrijf alleen de meegeleverde bestanden. Laat `.git/`, bestaande kaarten, instellingen en niet-meegeleverde assets intact. Deze update bevat geen uitvoerbare bestanden en voegt vijf originele PNG’s met SVG-bronbestanden toe in `assets/Gameplay/`. De bestaande assets blijven behouden. Gebruik op alle LAN-pc’s dezelfde nieuwe versie; oudere clients zijn niet compatibel met protocol 60. Kaarten van eerdere versies blijven leesbaar, maar kaarten in formaat 20 vereisen deze update.
+Gebruik voor een incrementele update altijd de bijbehorende basisversie. Pak de update-ZIP uit in de projecthoofdmap en overschrijf alleen de meegeleverde bestanden. Laat `.git/`, bestaande kaarten, instellingen en niet-meegeleverde assets intact. Deze update bevat geen uitvoerbare bestanden en wijzigt geen assets of kaarten. Gebruik op alle LAN-pc’s dezelfde nieuwe versie; oudere clients zijn niet compatibel met protocol 61. Het kaartformaat blijft 20 en eerdere kaartformaten blijven leesbaar.
 
 **Problemen oplossen:** controleer bij ontbrekende textures of de volledige assetmap aanwezig is; bouw daarna opnieuw. Als FetchContent faalt, controleer internettoegang/GitHub of installeer raylib 5.5 lokaal. Bij linkerfouten controleer de compilerkit en de CMake-cache. Bij Windows LAN-problemen controleer de firewall en hetzelfde protocolnummer op alle computers.
 
@@ -217,7 +217,11 @@ Kies Barrier layer in de creator of map editor. Kies de vaste blokgrootte (8, 16
 
 **Loot tijdens het spel:** een kapotgeschoten houten of metalen crate spat uiteen in korte materiaalspecifieke effecten en verdwijnt volledig. Handmatig openen toont een korte lid-animatie; de bestaande uitbetaling, salvage en respawn blijven gelden. Een crate zonder respawn blijft weg, een solid crate respawnt zodra de plek vrij is.
 
-**Overlijden en respawn:** wie nog geen klasse gekozen heeft, is niet op het slagveld aanwezig. Bij een echte dood verschijnt ongeveer 2,5 seconden YOU DIED; daarna start de bestaande drie seconden respawntijd, met de bestaande energiebonus. De wedstrijd loopt door. Soldaten krijgen gestileerde bloedspetters, bij zware explosies soms verspreide uitrustingsdeeltjes; robots vonken en voertuigen behouden hun wrakken. Fog of War en zichtberekening blijven ongewijzigd.
+**Verdedigingsinstallaties:** een engineer op de grond kan met Interact een nabije, zichtbare friendly sentry ontmantelen voor 12 Metal en 5 Electronics. De sentry verdwijnt zonder kill of explosie en kan maar één keer worden gerecycleerd. Een vrijwillige klassewijziging aan het HQ vult de eenmaal gebruikte sentry-kit niet opnieuw aan; bij een daadwerkelijke respawn komt de kit terug.
+
+**Destructie:** alle vier soorten barrels verdwijnen bij vernietiging en krijgen materiaalspecifieke gekleurde metaalfragmenten. Ingestelde explosies, schade en salvage blijven gelden. Tanks krijgen een visuele explosie die groeit met de voertuiggrootte; delen van de bestaande body-, turret- en barreltextures vliegen uiteen, branden en roken tijdelijk en lossen na 17–21,5 seconden op. Fragmenten zijn alleen grafisch en blokkeren geen doorgangen. Er is geen extra explosieschade toegevoegd. Crewleden (driver en Mammoth-passenger) overleven de vernietiging, verliezen 75% van hun actuele infanterie-HP (minimaal 1 HP over) en worden uitgeworpen. Ze bewegen kort door de kracht van de explosie; botsingen stoppen deze beweging. De nooduitstap gebeurt na de schade van dezelfde simulatietick, zodat diezelfde explosie niet nog eens schade aan de uitgeworpen crew veroorzaakt. Daarna zijn ze weer normaal kwetsbaar.
+
+**Overlijden en respawn:** wie nog geen klasse gekozen heeft, is niet op het slagveld aanwezig. Bij een echte dood verschijnt ongeveer 2,5 seconden YOU DIED; daarna start de bestaande drie seconden respawntijd, met de bestaande energiebonus. De wedstrijd loopt door. Soldaten krijgen gestileerde bloedspetters, bij zware explosies soms verspreide uitrustingsdeeltjes; robots vonken en voertuigen gebruiken tijdelijke brandende wrakstukken. Fog of War en zichtberekening blijven ongewijzigd.
 
 Custom objects hebben een prefab-ID; ze kunnen als groep verplaatst, gekopieerd, geroteerd, geschaald en verwijderd worden. Edit individual parts blijft beschikbaar in de map editor. Destruction links werken onafhankelijk. Kaartformaat 20 bewaart de lootinstellingen en de laaginstellingen (ook lege lagen), de individuele onderdelen en de samengevoegde barrières. Bestaande objectbestanden worden bij het openen in de creator of de Custom-bibliotheek omgezet naar afzonderlijke onderdelen. Oude geplaatste prefabtegels worden bij het laden in de editor waar plaats beschikbaar is omgezet; oude kaarten zonder opgeslagen ondergrond vallen terug op gras. Een volledig bezette legacy-cel blijft ongewijzigd. Bewaar belangrijke kaarten onder een afzonderlijke naam voordat je ze migreert. De bestaande assets blijven ongewijzigd.
 
@@ -259,7 +263,7 @@ Het overkoepelende UML-klassendiagram van de vorige release behandelt de project
 - [UML Studio JSON — bewerkbaar klassendiagram](uml/AnnihilationProtocol.json)
 - [UML-afbeelding op volledige grootte](uml/AnnihilationProtocol.png)
 
-**Diagram bijwerken voor 0.3.1:** open [UML Studio](https://winnetrie.be/techlab/uml_studio.php), gebruik de Free Editor en importeer `uml/AnnihilationProtocol.json`. Exporteer het diagram als PNG en sla deze op als `uml/AnnihilationProtocol.png`. Commit zowel de JSON als de PNG. De afbeelding wordt dan automatisch zichtbaar in deze README. De bestaande JSON en PNG worden in deze update niet vervangen; de aangepaste kaart- en editorvelden worden bij de volgende audit meegenomen. Het diagram is groot; zoom in op de relevante subsystemen. UML Studio tekent rechte verbindingslijnen, waardoor enkele lijnen elkaar of andere klassen kruisen. Voor een schaalbare export, of als de PNG-export te veel browsergeheugen vraagt, exporteer SVG als `uml/AnnihilationProtocol.svg` en vervang de twee `.png`-verwijzingen hierboven door `.svg`.
+**Diagram bijwerken voor 0.3.2:** open [UML Studio](https://winnetrie.be/techlab/uml_studio.php), gebruik de Free Editor en importeer `uml/AnnihilationProtocol.json`. Exporteer het diagram als PNG en sla deze op als `uml/AnnihilationProtocol.png`. Commit zowel de JSON als de PNG. De afbeelding wordt dan automatisch zichtbaar in deze README. De bestaande JSON en PNG worden in deze update niet vervangen; de aangepaste kaart- en editorvelden worden bij de volgende audit meegenomen. Het diagram is groot; zoom in op de relevante subsystemen. UML Studio tekent rechte verbindingslijnen, waardoor enkele lijnen elkaar of andere klassen kruisen. Voor een schaalbare export, of als de PNG-export te veel browsergeheugen vraagt, exporteer SVG als `uml/AnnihilationProtocol.svg` en vervang de twee `.png`-verwijzingen hierboven door `.svg`.
 
 **UML-notatie:** `+` is public, `-` is private. Een lege driehoek wijst naar de basisklasse; de gevulde ruit staat bij het bezittende geheel; een lege ruit stelt gedeeld bezit voor; een gewone lijn is een structurele associatie; een gestippelde pijl stelt afhankelijkheid voor. Multipliciteiten tonen hoeveel onderdelen bij een relatie horen. `GameApplication` gebruikt voornamelijk lokale objecten in `run()`; daarom zijn deze als dependencies weergegeven, niet als fictieve membervariabelen. De C++ structs verschijnen als UML-klassen met publieke attributen. Namespaces maken de concrete typen makkelijk vindbaar. Lange types kunnen in de editor visueel worden afgekapt; de volledige tekst blijft in de JSON beschikbaar. `RenderQueue` is een lokale helper van de vrije renderfunctie `drawWorld()`; zijn eigen onderdeel staat los van de directe klasse-relaties.
 
@@ -310,7 +314,7 @@ Status: **Aanwezig** = implementatie zichtbaar; **Deels** = verdere verificatie,
 
 | Zoekterm | Officiële omschrijving | Status | Bewijs / locatie |
 |---|---|---|---|
-| Vereiste 1: | 1. UML diagram of the entire planned project | Deels | JSON en diagram aanwezig; bijwerken voor 0.3.1 |
+| Vereiste 1: | 1. UML diagram of the entire planned project | Deels | JSON en diagram aanwezig; bijwerken voor 0.3.2 |
 | Vereiste 2: | 2. useful and correct abstraction (explain why) | Aanwezig | [`game_application.hpp`](src/application/game_application.hpp) – execute verbergt lifecycle en hoofdlus |
 | Vereiste 3: | 3. useful and correct encapsulation (explain why) | Aanwezig | [`world.hpp`](src/world/world.hpp) – private simulatiestatus, const views en commando's; ook `ammunition.hpp` |
 | Vereiste 4: | 4. useful and correct inheritance (explain why) | Aanwezig | [`medium_tank.hpp`](src/tanks/medium_tank.hpp) en de vijf andere tankheaders – erfenis van Tank |
@@ -380,7 +384,7 @@ Status: **Aanwezig** = implementatie zichtbaar; **Deels** = verdere verificatie,
 
 Deze release breidt de reproduceerbare C++17-tests uit in [tests/headless_regression.cpp](tests/headless_regression.cpp). Start de tests vanuit de repository met `bash tests/run_headless.sh` (Linux) of `tests\run_headless.cmd` (Windows CMD met MinGW). Raylib is niet vereist voor deze tests; het project behoudt één eigen CMake-target.
 
-Gecontroleerd in de Linux-ontwikkelomgeving: kaartopslag en -validatie (inclusief de vijf bestaande kaart- en objectbestanden), selectie- en prefabmodel, overlappende instanties (inclusief het bestaande object hous1_floor), gezamenlijke laaginstellingen, migratie en ondergrond, volledige laag-fade per prefab, samengevoegde gridbarrières en open doorgangen, wrakpositie, geblokkeerde spawn, UDP-discovery, daadwerkelijke lokale TCP-kaarttransfer en meer dan 120 gesynchroniseerde simulatieticks. Alle C++-translation units zijn daarnaast syntactisch gecontroleerd met de raylib 5.5-header. De native Windows-build, grafische editor, laadscherm en discovery tussen fysieke computers moeten nog op de doelhardware getest worden.
+Gecontroleerd in de Linux-ontwikkelomgeving: kaartopslag en -validatie (inclusief de vijf bestaande kaart- en objectbestanden), selectie- en prefabmodel, overlappende instanties (inclusief het bestaande object hous1_floor), gezamenlijke laaginstellingen, migratie en ondergrond, volledige laag-fade per prefab, samengevoegde gridbarrières en open doorgangen, barrelvernietiging, onbeperkte turretmunitie, 600 sentryschoten, ontmanteling zonder dubbele beloning, echte voertuigvernietiging met overlevende bemanning, vergankelijke fragmenten, geblokkeerde spawn, UDP-discovery, daadwerkelijke lokale TCP-kaarttransfer en meer dan 120 gesynchroniseerde simulatieticks. Alle C++-translation units zijn daarnaast syntactisch gecontroleerd met de raylib 5.5-header. De native Windows-build, grafische editor, laadscherm en discovery tussen fysieke computers moeten nog op de doelhardware getest worden.
 
 ### Praktische acceptatietest (nog uit te voeren op de doel-pc)
 

@@ -82,6 +82,7 @@ public:
     float playerRadius() const{return controlled().radius();}
     const char* playerName() const;
     const CombatUnit* nearbyTank() const;
+    const CombatUnit* nearbySentry() const{return nearbySentry(localPlayer());}
     bool nearbyLoot() const { return nearbyLoot(localPlayer())>=0; }
     const char* interact();
     const char* deploySentry(float aim);
@@ -192,6 +193,8 @@ private:
     std::array<std::array<int,8>,14> structureCounts{};
     void refreshStructureCounts();
     const CombatUnit* nearbyTank(const Players::PlayerState& player,bool allowPassenger) const;
+    const CombatUnit* nearbySentry(const Players::PlayerState& player) const;
+    void ejectDestroyedCrews();
     const char* interact(Players::PlayerState& player);
     bool exitTank(Players::PlayerState& player);
     const char* reloadWeapon(Players::PlayerState& player);

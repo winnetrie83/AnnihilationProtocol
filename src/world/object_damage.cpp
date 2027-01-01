@@ -2,16 +2,15 @@
 
 namespace Battlefield {
 namespace {
-struct DestructionRule { Object wreck; unsigned hits; };
-DestructionRule ruleFor(Object object) {
+unsigned hitsFor(Object object) {
     switch (object) {
-    case Object::WoodCrate: return {Object::WoodCrateWreck, 2};
-    case Object::MetalCrate: return {Object::MetalCrateWreck, 4};
-    case Object::RedBarrel: return {Object::RedBarrelWreck, 1};
-    case Object::GreenBarrel: return {Object::GreenBarrelWreck, 2};
-    case Object::BlackBarrel: return {Object::BlackBarrelWreck, 2};
-    case Object::RustBarrel: return {Object::RustBarrelWreck, 2};
-    default: return {Object::None, 0};
+    case Object::WoodCrate: return 2;
+    case Object::MetalCrate: return 4;
+    case Object::RedBarrel: return 1;
+    case Object::GreenBarrel: return 2;
+    case Object::BlackBarrel: return 2;
+    case Object::RustBarrel: return 2;
+    default: return 0;
     }
 }
 }
@@ -34,10 +33,10 @@ void World::damageObject(int index,int damage,std::uint8_t attackerTeam) {
         map.setCell(x,y,cell);refreshStructureCounts();return;
     }
     if(cell.object==Object::None||cell.indestructible||(!cell.blocks()&&!cell.canBreakLoot())||(cell.configuredLoot()&&cell.lootMode==LootMode::Open))return;
-    auto rule=ruleFor(cell.object);
-    if(!rule.hits&&cell.walkMode!=WalkMode::Block)return;
+    const auto thresholdHits=hitsFor(cell.object);
+    if(!thresholdHits&&cell.walkMode!=WalkMode::Block)return;
     auto& hits=objectHits.at(static_cast<std::size_t>(index));
-    const unsigned threshold=rule.hits?rule.hits:3;
+    const unsigned threshold=thresholdHits?thresholdHits:3;
     if(++hits<threshold)return;
     if(cell.configuredLoot()){finishLoot(index,false,attackerTeam);return;}
     const auto p=map.position(x,y,cell);
@@ -47,11 +46,10 @@ void World::damageObject(int index,int damage,std::uint8_t attackerTeam) {
     }else if(cell.lootAmount>0&&pickups.size()<2048)pickups.push_back({p,cell.lootAmount,Economy::ResourceType(cell.lootType)});
     const int group=cell.linkGroup;const bool explosion=cell.canExplode;
     const Cell former=cell;
-    cell.clearObject();cell.object=isLootCrate(former.object)?Object::None:rule.wreck;cell.solid=false;cell.walkMode=WalkMode::OnTop;
-    if(cell.object!=Object::None){cell.offsetX=former.offsetX;cell.offsetY=former.offsetY;
-        cell.rotation=former.rotation;cell.sizePercent=former.sizePercent;cell.drawOrder=former.drawOrder;cell.opacity=former.opacity;}
+    cell.clearObject();cell.solid=false;cell.walkMode=WalkMode::OnTop;
     map.setCell(x,y,cell);
     if(isLootCrate(former.object))emit(Engine::EventType::CrateDestroyed,p,0,0,Weapons::ProjectileType::Pistol,90.f*former.rotation,(former.object==Object::MetalCrate?1u:0u)|(explosion?2u:0u),former.sizePercent/100.f);
+    else if(isBarrel(former.object))emit(Engine::EventType::BarrelDestroyed,p,0,0,Weapons::ProjectileType::Pistol,90.f*former.rotation,(unsigned(former.object)<<2)|(explosion?2u:0u)|1u,former.sizePercent/100.f);
     else emit(Engine::EventType::ObjectDestroyed,p);
     ++destroyed;
     if(explosion)explodeProp(p);
@@ -129,9 +127,9 @@ void World::destroyLinked(int group){
         if(isStructurePlatform(c.object)||c.indestructible)continue;
         if(isFunctionalStructure(c.object)){damageObject(y*map.width()+x,c.structureHealth,neutralTeam);continue;}
         if(c.object==Object::None)continue;
-        const auto rule=ruleFor(c.object);
-        if(c.blocks()&&(rule.hits||c.walkMode==WalkMode::Block)){objectHits.at(y*map.width()+x)=rule.hits?rule.hits-1:2;damageObject(y*map.width()+x,1,neutralTeam);}
-        else{const Vec p=map.position(x,y,c);const auto former=c;c.clearObject();map.setCell(x,y,c);if(isLootCrate(former.object))emit(Engine::EventType::CrateDestroyed,p,0,0,Weapons::ProjectileType::Pistol,90.f*former.rotation,former.object==Object::MetalCrate?1u:0u,former.sizePercent/100.f);else emit(Engine::EventType::ObjectDestroyed,p);++destroyed;}
+        const auto hits=hitsFor(c.object);
+        if(c.blocks()&&(hits||c.walkMode==WalkMode::Block)){objectHits.at(y*map.width()+x)=hits?hits-1:2;damageObject(y*map.width()+x,1,neutralTeam);}
+        else{const Vec p=map.position(x,y,c);const auto former=c;c.clearObject();map.setCell(x,y,c);if(isLootCrate(former.object))emit(Engine::EventType::CrateDestroyed,p,0,0,Weapons::ProjectileType::Pistol,90.f*former.rotation,former.object==Object::MetalCrate?1u:0u,former.sizePercent/100.f);else if(isBarrel(former.object))emit(Engine::EventType::BarrelDestroyed,p,0,0,Weapons::ProjectileType::Pistol,90.f*former.rotation,(unsigned(former.object)<<2)|1u,former.sizePercent/100.f);else emit(Engine::EventType::ObjectDestroyed,p);++destroyed;}
     }
     for(auto& u:registry.all())if(u.linkGroup==group){u.linkGroup=0;if(u.alive())damageUnit(u,u.health);}
 }

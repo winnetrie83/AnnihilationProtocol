@@ -59,6 +59,15 @@ inline constexpr Object tankObjectFor(Vehicles::TankType type) {
     default: return Object::MediumTank;
     }
 }
+// Stationary installed defenses keep their magazine and reload, but never exhaust
+// their supply. Portable sentries cannot be resupplied.
+inline Weapons::Ammunition unitAmmo(Object type){
+    if(isTank(type))return Vehicles::mainAmmo(tankTypeFor(type));
+    auto spec=Weapons::ammoSpec(unitSpec(type).projectile);
+    if(isTurret(type)){spec.unlimited=true;spec.spare=0;}
+    if(type==Object::SentryGun)spec.spare=540; // 60 loaded + 540 reserve
+    return Weapons::Ammunition(spec);
+}
 struct CombatUnit {
     Object type;
     AnnihilationProtocol::Vec pos;
@@ -67,7 +76,7 @@ struct CombatUnit {
     int health=0;
     bool solid=true;
     bool unmanned=false;
-    Weapons::Ammunition ammo=isTank(type)?Vehicles::mainAmmo(tankTypeFor(type)):Weapons::Ammunition(unitSpec(type).projectile);
+    Weapons::Ammunition ammo=unitAmmo(type);
     Vehicles::SecondaryTurret secondary{aim};
     float stillness=0;
     bool camouflaged=false;
@@ -91,6 +100,8 @@ struct CombatUnit {
     // Wreck lifetime is simulation time; keep entity IDs stable for player references.
     static constexpr float wreckHold=25.f, wreckFade=5.f;
     float wreckAge=0.f;
+    float ejectionTime=0.f;
+    AnnihilationProtocol::Vec ejectionVelocity{};
     bool deploymentPlaceholder=false, dispersed=false; // Initial slot is not a casualty.
     static constexpr float infantryWreckHold=7.f, infantryWreckFade=4.f;
     float passiveRepair=0.f;
@@ -103,8 +114,8 @@ struct CombatUnit {
     float wreckOpacity() const {
         if(deploymentPlaceholder||dispersed)return 0.f;
         if(alive())return 1.f;
-        if(isDefenseTurret(type))return 0.f;
-        const float hold=isTank(type)?wreckHold:infantryWreckHold,fade=isTank(type)?wreckFade:infantryWreckFade;
+        if(isDefenseTurret(type)||isTank(type))return 0.f;
+        const float hold=infantryWreckHold,fade=infantryWreckFade;
         return std::clamp((hold+fade-wreckAge)/fade,0.f,1.f);
     }
     bool alive() const { return health>0; }

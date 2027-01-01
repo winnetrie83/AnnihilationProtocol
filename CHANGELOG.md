@@ -1,3 +1,11 @@
+## 0.3.2 - Combat Destruction & Defense
+- Fixed Gatling, Cannon and Rocket defense turrets reload from unlimited reserve; portable sentries have 600 total rounds (60 + 540) and cannot be resupplied.
+- Engineers can dismantle nearby friendly sentries via Interact for 12 Metal and 5 Electronics. No kill, duplicate reward, or replenishment of a used sentry kit through voluntary HQ redeployment.
+- All destructible colored barrels vanish and scatter matching metal fragments instead of destroyed textures. Existing configured explosions and loot stay intact.
+- Replace destroyed vehicle sprites with size-scaled explosions and scattered pieces from original tank body, turret and barrel textures. Larger pieces settle, emit slowly diminishing fire/smoke, and fade out after 17–21.5 seconds; no collision or added blast damage.
+- Eject living drivers and registered Mammoth passengers on tank destruction after the damage tick. Keep 25% of current infantry HP (minimum 1), separate crew, sweep knockback movement against barriers, clear vehicle references and avoid triggering respawn.
+- Map format 20 unchanged; LAN protocol 61 and replicated ammo/ejection state diagnostics. No new or replaced assets or maps. Extend headless combat and particle tests.
+
 ## 0.3.1 - Gameplay & Visual Polish
 - Add an original rotatable, scalable, non-solid entrance marker above roof layers, categorized under Entrances; save and group it with custom objects without changing the barrier geometry.
 - Remove destroyed crate remains for configured and legacy loot crates; use material-specific fragments, sparks/dust and a short lid animation for manual opening. Keep collection, salvage amounts, respawn settings and collision rules.

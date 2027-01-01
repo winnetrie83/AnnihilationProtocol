@@ -14,7 +14,7 @@ bool World::needsDeployment(PlayerId id) const {
 bool World::canRedeploy(PlayerId id) const {
     if(!players.contains(id)||matchFinished())return false;
     const auto& p=players.at(id);
-    return !p.vehicle&&!p.awaitingDeployment&&soldier(p).alive()&&
+    return !p.vehicle&&!p.awaitingDeployment&&soldier(p).alive()&&soldier(p).ejectionTime<=0.f&&
         structuresInRange(p.team,Object::MainBuilding,soldier(p).pos,spawnRadius)>0;
 }
 const char* World::deployPlayer(PlayerId id,Object type,Object vehicle){
@@ -27,6 +27,7 @@ const char* World::deployPlayer(PlayerId id,Object type,Object vehicle){
     if(vehicle!=Object::None&&(!isTank(vehicle)||!canDriveVehicles(type)))return "Selected class cannot drive this vehicle";
     const auto cost=Players::deploymentCost(type,vehicle);
     if(!teamResources[p.team].canAfford(cost))return "Not enough resources";
+    const bool newLife=p.awaitingDeployment;
     const Vec previousPosition=soldier(p).pos;
     const Vec* nearbyHQ=p.awaitingDeployment?nullptr:&previousPosition;
     CombatUnit replacement{type,{},p.team};
@@ -48,7 +49,9 @@ const char* World::deployPlayer(PlayerId id,Object type,Object vehicle){
     grid.move(old.id,old.pos,replacement.pos);old=replacement;
     teamResources[p.team].spend(cost);
     p.vehicle=mounted;p.passenger=false;p.awaitingDeployment=false;p.respawnRemaining=0;p.deathRemaining=0;
-    p.sentry=true;p.mines=3;p.repairSelected=false;p.repairCredit=0;p.repairTarget=0;
+    // A free voluntary class change must not create another salvageable sentry.
+    if(newLife)p.sentry=true;
+    p.mines=3;p.repairSelected=false;p.repairCredit=0;p.repairTarget=0;
     for(int i=0;i<5;++i)p.ammo[i]=Weapons::Ammunition(unitSpec(Object(int(Object::PistolSoldier)+i)).projectile);
     return nullptr;
 }

@@ -6,13 +6,16 @@
 #include <algorithm>
 #include <unordered_map>
 namespace Rendering {
-enum class ParticleKind { Flash, Smoke, Dust, Fire, Casing, Track, Spark, Burst, CrateFragment, CrateLid, BloodDrop, BloodStain, GearFragment };
+enum class ParticleKind { Flash, Smoke, Dust, Fire, Casing, Track, Spark, Burst, CrateFragment, CrateLid, BloodDrop, BloodStain, GearFragment, BarrelFragment, TankFragment, TankExplosion };
 struct Particle {
     AnnihilationProtocol::Vec pos, velocity;
     float age, lifetime, radius;
     ParticleKind kind;
     float heading=0;
     unsigned variant=0;
+    Battlefield::Object source=Battlefield::Object::None;
+    std::uint8_t team=Battlefield::neutralTeam;
+    float spriteScale=1.f;
 };
 // Kenney paired tread textures have a 16-source-pixel vertical repeat.
 struct TrackStyle { unsigned texture; float sourceWidth,bodyWidth; };
@@ -29,15 +32,37 @@ class ParticleSystem {
 public:
     void clear(){particles.clear();groundTracks.clear();trackOrigins.clear();sampleTime=0;}
     void update(float dt){
+        // Emissions from large resting pieces are staged separately so push_back
+        // never invalidates a fragment reference during the particle update.
+        std::vector<Particle> emissions;
         for(auto& p:particles){
-            p.age+=dt;p.pos.x+=p.velocity.x*dt;p.pos.y+=p.velocity.y*dt;
-            if(p.kind==ParticleKind::CrateFragment||p.kind==ParticleKind::CrateLid||p.kind==ParticleKind::GearFragment||p.kind==ParticleKind::BloodDrop){
+            const float previousAge=p.age;
+            const float travel=p.kind==ParticleKind::TankFragment?std::min(dt,std::max(0.f,1.15f-previousAge)):dt;
+            p.age+=dt;p.pos.x+=p.velocity.x*travel;p.pos.y+=p.velocity.y*travel;
+            if(p.kind==ParticleKind::TankFragment){
+                p.heading+=travel*(p.variant%2?70.f:-60.f)*std::max(0.f,1.f-previousAge/1.15f);
+                const float drag=std::exp(-travel*4.2f);
+                p.velocity.x*=drag;p.velocity.y*=drag;
+                if(p.age>=1.15f)p.velocity={};
+                // Only selected large pieces burn. Smoke and fire gradually
+                // shrink, stop before the piece fades and are purely cosmetic.
+                const float burn=8.5f+float(p.variant%3)*1.5f;
+                if(p.variant%2==0&&p.age<burn&&int(previousAge*7.f)!=int(p.age*7.f)){
+                    const float heat=std::clamp(1.f-p.age/burn,0.f,1.f);
+                    const float r=std::max(1.5f,p.radius*.75f*heat);
+                    emissions.push_back({p.pos,{3.f,-9.f},0,.85f+heat*.6f,r,ParticleKind::Smoke,p.heading});
+                    if(p.age<burn*.72f)emissions.push_back({p.pos,{1.f,-4.f},0,.30f,r*.8f,ParticleKind::Fire,p.heading});
+                }
+                continue;
+            }
+            if(p.kind==ParticleKind::CrateFragment||p.kind==ParticleKind::BarrelFragment||p.kind==ParticleKind::CrateLid||p.kind==ParticleKind::GearFragment||p.kind==ParticleKind::BloodDrop){
                 const float drag=std::exp(-dt*3.5f);
                 p.velocity.x*=drag;p.velocity.y*=drag;
                 if(p.kind!=ParticleKind::BloodDrop)p.heading+=dt*(p.variant&1u?180.f:-145.f);
             }
         }
         particles.erase(std::remove_if(particles.begin(),particles.end(),[](const Particle& p){return p.age>=p.lifetime;}),particles.end());
+        for(const auto& e:emissions)add(e);
         for(auto& p:groundTracks)p.age+=dt;
         groundTracks.erase(std::remove_if(groundTracks.begin(),groundTracks.end(),[](const Particle& p){return p.age>=p.lifetime;}),groundTracks.end());
     }
@@ -64,6 +89,59 @@ public:
             }
             add({e.position,{},0,.42f,14.f*s,ParticleKind::Dust});
             if(explosive)add({e.position,{},0,.26f,17.f*s,ParticleKind::Burst});
+        }else if(e.type==EventType::BarrelDestroyed){
+            const float s=std::clamp(e.scale,.5f,3.f);
+            const bool explosive=(e.variant&2u)!=0;
+            const int count=explosive?16:12;
+            for(int i=0;i<count;++i){
+                const float angle=e.heading+360.f*i/count+float((i*17)%19)-9.f;
+                const auto d=AnnihilationProtocol::forward(angle);
+                const float speed=(55.f+float((i*31)%65))*(explosive?1.4f:1.f)*s;
+                add({e.position,{d.x*speed,d.y*speed},0,.62f+.05f*(i%6),(3.8f+float(i%3))*s,ParticleKind::BarrelFragment,angle,e.variant});
+                if(i%2==0)add({e.position,{d.x*speed,d.y*speed},0,.22f,3.8f*s,ParticleKind::Spark,angle});
+            }
+            add({e.position,{},0,.5f,15.f*s,ParticleKind::Dust});
+            if(explosive){
+                add({e.position,{},0,.42f,27.f*s,ParticleKind::TankExplosion});
+                add({e.position,{3,-9},0,1.25f,13.f*s,ParticleKind::Smoke});
+            }
+        }else if(e.type==EventType::TankDestroyed){
+            using Battlefield::Object;
+            const auto type=Object(e.variant&0xffffu);
+            const auto team=static_cast<std::uint8_t>(e.variant>>16);
+            if(!Battlefield::isTank(type))return;
+            const float size=std::clamp(e.scale,.5f,3.f);
+            const float bodyRadius=Battlefield::unitSpec(type).radius*size;
+            // Original body, turret and barrel textures become separate pieces.
+            // Six body panels + turret + barrel; Mammoth also ejects its MAG.
+            const int count=type==Object::MammothTank?10:8;
+            add({e.position,{},0,.50f,bodyRadius*1.65f+12.f,ParticleKind::TankExplosion,e.heading});
+            add({e.position,{},0,.34f,bodyRadius*1.20f,ParticleKind::Burst,e.heading});
+            add({e.position,{},0,.70f,bodyRadius*1.15f,ParticleKind::Dust,e.heading});
+            for(int i=0;i<count;++i){
+                const float heading=e.heading+360.f*i/count+float((i*17)%23)-11.f;
+                const auto dir=AnnihilationProtocol::forward(heading);
+                const float speed=(70.f+float((i*31)%45))*std::clamp(bodyRadius/27.f,.65f,3.f);
+                const float r=bodyRadius*(i<6?.44f:.36f);
+                Particle piece{{e.position.x+dir.x*bodyRadius*.28f,e.position.y+dir.y*bodyRadius*.28f},{dir.x*speed,dir.y*speed},0,17.f+float(i%4)*1.5f,r,ParticleKind::TankFragment,e.heading+180.f+float(i*13),unsigned(i)};
+                piece.source=type;piece.team=team;piece.spriteScale=size;add(piece);
+            }
+            const int sparks=14+int(bodyRadius*.4f);
+            for(int i=0;i<sparks;++i){
+                const float a=e.heading+360.f*i/sparks;
+                const auto d=AnnihilationProtocol::forward(a);
+                const float speed=90.f+float((i*37)%85);
+                add({e.position,{d.x*speed,d.y*speed},0,.20f+.04f*(i%5),3.2f,ParticleKind::Spark,a});
+                if(i%3==0)add({e.position,{d.x*35.f,d.y*35.f},0,1.2f+.1f*(i%5),bodyRadius*.35f,ParticleKind::Smoke,a});
+            }
+        }else if(e.type==EventType::VehicleEjected){
+            auto d=AnnihilationProtocol::forward(e.heading);
+            add({e.position,{d.x*12,d.y*12},0,.35f,8.f,ParticleKind::Dust,e.heading});
+        }else if(e.type==EventType::SentryDismantled){
+            for(int i=0;i<5;++i){
+                auto d=AnnihilationProtocol::forward(i*72.f);
+                add({e.position,{d.x*22,d.y*22},0,.25f,3.2f,ParticleKind::Spark,i*72.f});
+            }
         }else if(e.type==EventType::CrateOpened){
             const float s=std::clamp(e.scale,.5f,2.f);
             auto dir=AnnihilationProtocol::forward(e.heading);

@@ -25,6 +25,19 @@ const CombatUnit* World::nearbyTank(const Players::PlayerState& player,bool allo
     });
     return best;
 }
+const CombatUnit* World::nearbySentry(const Players::PlayerState& player) const {
+    const auto& s=soldier(player);
+    if(player.vehicle||player.awaitingDeployment||!s.alive()||!isEngineer(s.type)||s.ejectionTime>0)return nullptr;
+    const CombatUnit* best=nullptr;float nearest=40.f;
+    grid.visit(s.pos,180.f,[&](EntityId id){
+        const auto& u=registry.at(id);
+        if(u.type!=Object::SentryGun||u.team!=player.team||!u.alive()||!u.present())return;
+        const float gap=distance(s.pos,u.pos)-Physics::anchorExtent(collider(s))-Physics::anchorExtent(collider(u));
+        if(gap>nearest||(gap==nearest&&best&&id>best->id)||!clearShot(s.pos,u.pos))return;
+        best=&u;nearest=gap;
+    });
+    return best;
+}
 int World::nearbyLoot(const Players::PlayerState& player) const {
     const auto& s=soldier(player);
     if(player.vehicle||player.awaitingDeployment||!s.alive())return -1;
@@ -45,6 +58,7 @@ int World::nearbyLoot(const Players::PlayerState& player) const {
 const char* World::interact() { return interact(local()); }
 const char* World::interact(Players::PlayerState& player) {
     if(!active(player).alive())return "Destroyed - reset training";
+    if(soldier(player).ejectionTime>0.f)return "Recovering from vehicle destruction";
     if(player.vehicle){
         if(!player.passenger&&active(player).crew.passenger())return "Passenger must leave first";
         const bool passenger=player.passenger;
@@ -53,6 +67,15 @@ const char* World::interact(Players::PlayerState& player) {
     auto& s=soldier(player);
     const int loot=nearbyLoot(player);
     if(loot>=0){finishLoot(loot,true,player.team);return "Loot collected";}
+    if(const auto* near=nearbySentry(player)){
+        auto& sentry=registry.at(near->id);
+        // A recovery is not a kill or destroyed linked group; award only once.
+        sentry.health=0;sentry.solid=false;sentry.dispersed=true;sentry.linkGroup=0;
+        teamResources[player.team].add(Economy::ResourceType::Metal,12);
+        teamResources[player.team].add(Economy::ResourceType::Electronics,5);
+        emit(Engine::EventType::SentryDismantled,sentry.pos,sentry.id,player.id);
+        return "Sentry dismantled: +12 Metal, +5 Electronics";
+    }
     const auto* nearby=nearbyTank(player,true);
     if(!nearby)return !canDriveVehicles(s.type)?"This class cannot operate vehicles":
         canHackVehicles(s.type)?"Move near an empty friendly or enemy vehicle":"Move near a friendly empty vehicle";
@@ -114,9 +137,71 @@ const char* World::reloadWeapon(Players::PlayerState& player) {
     emit(Engine::EventType::WeaponReloaded,u.pos,u.id,player.id,secondarySelected(player)?Weapons::ProjectileType::Mag:unitSpec(u.type).projectile);
     return "Reloading";
 }
+// Defer emergency exits until after all projectile/mine impacts in this tick.
+// That avoids damaging a passenger twice in one blast or moving grid buckets
+// while they are being traversed by a splash query.
+void World::ejectDestroyedCrews(){
+    for(PlayerId id=1;id<=Players::Roster::capacity;++id){
+        if(!players.contains(id))continue;
+        auto& player=players.at(id);
+        if(!player.vehicle||active(player).alive())continue;
+        const auto& tank=active(player);auto& s=soldier(player);
+        const Vec origin=tank.pos,old=s.pos;
+        const float preferred=tank.heading+(player.passenger?-90.f:90.f);
+        // Find free launch points inside/near the now non-blocking tank footprint.
+        // Separate driver and passenger and prefer opposite sides.
+        bool found=false;float angle=preferred;Vec launch=origin;
+        const float start=s.radius()+4.f;
+        for(float r=start;r<=tank.radius()+36.f&&!found;r+=6.f){
+            for(int i=0;i<16;++i){
+                const float a=preferred+(i%2?1.f:-1.f)*((i+1)/2)*22.5f;
+                const auto d=AnnihilationProtocol::forward(a);
+                const Vec q{origin.x+d.x*r,origin.y+d.y*r};
+                if(blockedUnit(s,q,a)||!clearShot(origin,q))continue;
+                launch=q;angle=a;found=true;break;
+            }
+        }
+        // In a narrow passage there may be no side exit; use the vacated center
+        // or the nearest free position within the surrounding footprint.
+        if(!found&&!blockedUnit(s,origin,preferred)){found=true;launch=origin;}
+        if(!found){
+            for(float r=4.f;r<=tank.radius()+72.f&&!found;r+=4.f)
+                for(int i=0;i<24;++i){
+                    const float a=preferred+i*15.f;const auto d=AnnihilationProtocol::forward(a);
+                    Vec q{origin.x+d.x*r,origin.y+d.y*r};
+                    if(!blockedUnit(s,q,a)){launch=q;angle=a;found=true;break;}
+                }
+        }
+        // Authoring errors can make even the vacated hull impassable.
+        // Fall back to an operational HQ if there is genuinely no local landing.
+        if(!found){CombatUnit probe=s;if(findSpawn(player.team,probe)){launch=probe.pos;found=true;}}
+        player.vehicle=0;player.passenger=false;player.repairSelected=false;player.repairCredit=0;player.repairTarget=0;
+        s.aboard=0;s.pos=launch;s.aim=s.heading=angle;s.surfaceVelocity={};s.camouflaged=false;s.stillness=0;
+        // A living crew member keeps one quarter of their current infantry HP.
+        s.health=std::max(1,s.health/4);
+        grid.move(s.id,old,launch);
+        const auto d=AnnihilationProtocol::forward(angle);
+        const float speed=std::clamp(125.f+tank.radius()*2.2f,150.f,300.f);
+        s.ejectionTime=.32f;s.ejectionVelocity={d.x*speed,d.y*speed};
+        emit(Engine::EventType::VehicleEjected,launch,s.id,id,Weapons::ProjectileType::CannonShell,angle,0,s.size);
+    }
+}
 void World::stepInfantry(Players::PlayerState& player,Input input,float dt){
     auto& s=soldier(player);
     const auto& spec=unitSpec(s.type);
+    if(s.ejectionTime>0.f){
+        const float step=std::min(dt,s.ejectionTime);
+        const Vec next{s.pos.x+s.ejectionVelocity.x*step,s.pos.y+s.ejectionVelocity.y*step};
+        // Sweep every step; the launch may stop at a wall or another player.
+        if(unitPathClear(s,s.pos,next,s.heading,s.id))s.pos=next;
+        else s.ejectionTime=0.f;
+        s.ejectionTime=std::max(0.f,s.ejectionTime-step);
+        const float drag=std::exp(-step*5.f);
+        s.ejectionVelocity.x*=drag;s.ejectionVelocity.y*=drag;
+        if(s.ejectionTime<=0.f)s.ejectionVelocity={};
+        s.cooldown=std::max(0.f,s.cooldown-dt);s.ammo.update(dt);
+        return;
+    }
     // A turn is allowed unless opaque sprite pixels actually intersect.
     if(!blockedUnit(s,s.pos,input.aim))s.aim=s.heading=input.aim;
     auto f=AnnihilationProtocol::forward(input.aim),r=AnnihilationProtocol::forward(input.aim+90.f);

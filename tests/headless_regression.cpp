@@ -192,14 +192,17 @@ void checkWorld(){
     MapData shooting(24,24);h.team=0;shooting.setCell(12,12,h);w.loadMap(shooting);
     auto start=w.playerPosition();int wx=int(start.x+120),wy=int(start.y),x=wx/64,y=wy/64;
     Cell barrel{};barrel.object=Object::RedBarrel;barrel.offsetX=wx%64;barrel.offsetY=wy%64;barrel.rotation=1;barrel.sizePercent=150;barrel.opacity=80;barrel.drawOrder=4;
-    shooting.setCell(x,y,barrel);w.loadMap(shooting);
     Vehicles::Input input{};input.aim=90;input.fire=true;
-    for(int i=0;i<180;++i)w.step(input,1.f/60.f);
-    auto wreck=w.at(x,y);
-    require(wreck.object==Object::RedBarrelWreck&&wreck.offsetX==barrel.offsetX&&wreck.offsetY==barrel.offsetY&&wreck.rotation==1&&wreck.sizePercent==150&&wreck.opacity==80&&wreck.drawOrder==4,"wreck preserves transform");
+    for(Object type:{Object::RedBarrel,Object::GreenBarrel,Object::BlackBarrel,Object::RustBarrel}){
+        barrel.object=type;shooting.setCell(x,y,barrel);w.loadMap(shooting);
+        for(int i=0;i<180;++i)w.step(input,1.f/60.f);
+        require(w.at(x,y).object==Object::None,"barrel is gone, no destroyed sprite");
+        require(!w.salvage().empty(),"barrel salvage preserved");
+        require(std::any_of(w.events().begin(),w.events().end(),[&](const auto& e){return e.type==Engine::EventType::BarrelDestroyed&&e.variant>>2==unsigned(type)&&e.heading==90&&e.scale==1.5f;}),"barrel event retains color and transform");
+    }
     MapData barriers=MapData::teamScenario();barriers.addBarrier({512,512,128,128});w.loadMap(barriers);
     require(w.blocked({550,550},5)&&!w.clearShot({400,550},{700,550})&&w.clearShot({400,700},{700,700}),"indexed barriers preserve collision and ray tests");
-    std::cout<<"PASS failed spawn rollback, gameplay wreck transform, indexed movement/projectile barriers\n";
+    std::cout<<"PASS failed spawn rollback, barrel destruction transforms, indexed movement/projectile barriers\n";
 }
 void checkLoot(const std::filesystem::path& root){
     require(terrainCatalog.size()==609&&objectCatalog.size()==679,"all 45 roof IDs appended");
@@ -316,6 +319,113 @@ void checkPolish(const std::filesystem::path& root){
     effects.onEvent({EventType::RobotDestroyed});require(has(ParticleKind::Spark)&&!has(ParticleKind::BloodDrop),"robots use sparks");
     std::cout<<"PASS entrances, initial deployment, combat death, delayed respawn and cosmetic particle events\n";
 }
+void checkDestruction(){
+    using namespace Weapons;
+    // All three permanent defenses retain the original reload duration and
+    // cycle their magazines even beyond their previous finite reserve.
+    for(Object type:{Object::GatlingTurret,Object::CannonTurret,Object::RocketTurret}){
+        auto ammo=unitAmmo(type);const auto spec=ammoSpec(unitSpec(type).projectile);
+        require(ammo.unlimited()&&ammo.capacity()==spec.capacity,"installed turret infinite reserve");
+        for(int i=0;i<spec.capacity+spec.spare+100;++i){
+            require(ammo.consume(),"turret keeps firing beyond old reserve");
+            if(ammo.reloading()){require(!ammo.canFire(),"turret still reloads");ammo.update(spec.reloadSeconds*.5f);require(ammo.reloading(),"reload duration preserved");ammo.update(spec.reloadSeconds);}
+        }
+    }
+    auto sentry=unitAmmo(Object::SentryGun);require(!sentry.unlimited()&&sentry.loaded()+sentry.remaining()==600,"portable sentry ammo");
+    for(int i=0;i<600;++i){require(sentry.consume(),"sentry ammo consumption");if(sentry.reloading())sentry.update(3.f);}
+    require(sentry.empty()&&!sentry.startReload()&&!sentry.consume(),"sentry permanently runs dry");
+
+    MapData field(24,24);Cell h;h.object=Object::MainBuilding;h.team=0;field.setCell(12,12,h);
+    World w;w.loadMap(field);w.beginDeployment(1);w.setInitialResources(Economy::sandboxStock);
+    require(!w.deployPlayer(1,Object::ShotgunSoldier),"probe engineer");
+    const auto position=w.playerPosition();const int x=int(position.x+39),y=int(position.y);
+    Cell gun;gun.object=Object::SentryGun;gun.team=0;gun.offsetX=x%tile;gun.offsetY=y%tile;field.setCell(x/tile,y/tile,gun);
+    w.loadMap(field);w.beginDeployment(1);w.setInitialResources(Economy::sandboxStock);require(!w.deployPlayer(1,Object::ShotgunSoldier),"engineer near gun");
+    require(w.nearbySentry(),"engineer finds friendly sentry");
+    auto id=w.nearbySentry()->id;
+    const auto metal=w.resources(0,Economy::ResourceType::Metal),electronics=w.resources(0,Economy::ResourceType::Electronics);
+    require(std::string(w.interact()).find("dismantled")!=std::string::npos,"manual dismantle");
+    require(!w.entity(id).alive()&&!w.nearbySentry()&&w.resources(0,Economy::ResourceType::Metal)==metal+12&&w.resources(0,Economy::ResourceType::Electronics)==electronics+5,"sentry disappears and recovery paid once");
+    w.interact();require(w.resources(0,Economy::ResourceType::Metal)==metal+12,"no repeated reward");
+    gun.team=1;field.setCell(x/tile,y/tile,gun);w.loadMap(field);w.beginDeployment(1);w.setInitialResources(Economy::sandboxStock);
+    require(!w.deployPlayer(1,Object::ShotgunSoldier)&&!w.nearbySentry(),"enemy sentry cannot be dismantled");
+    gun.team=0;field.setCell(x/tile,y/tile,gun);w.loadMap(field);w.beginDeployment(1);w.setInitialResources(Economy::sandboxStock);
+    require(!w.deployPlayer(1,Object::PistolSoldier)&&!w.nearbySentry(),"other classes cannot dismantle");
+
+    MapData arena(32,32);arena.setCell(12,12,h);
+    w.loadMap(arena);w.beginDeployment(1);w.setInitialResources(Economy::sandboxStock);
+    require(!w.deployPlayer(1,Object::PistolSoldier,Object::LightTank),"probe tank");
+    const auto p=w.playerPosition();
+    for(int i=0;i<3;++i){
+        Cell enemy;enemy.object=Object::RocketTurret;enemy.team=1;enemy.rotation=3;
+        const int wx=int(p.x+210+i*75),wy=int(p.y-40+i*40);
+        enemy.offsetX=wx%tile;enemy.offsetY=wy%tile;arena.setCell(wx/tile,wy/tile,enemy);
+    }
+    w.loadMap(arena);w.beginDeployment(1);w.setInitialResources(Economy::sandboxStock);
+    require(!w.deployPlayer(1,Object::PistolSoldier,Object::LightTank),"crew enters tank");
+    const auto tank=w.controlled().id;const auto initialHp=w.infantry().health;
+    for(int i=0;i<1800&&w.inTank();++i)w.step({},1.f/60.f);
+    require(!w.inTank()&&w.infantry().alive()&&!w.needsDeployment(1),"driver survives actual tank destruction");
+    require(w.infantry().health==std::max(1,initialHp/4)&&w.localPlayer().stats.deaths==0,"75 percent of current infantry HP lost, no death");
+    require(!w.entity(tank).alive()&&w.entity(tank).wreckOpacity()==0&&w.infantry().ejectionTime>0&&!w.blockedUnit(w.infantry(),w.infantry().pos,w.infantry().heading),"tank replaced with effect, safe ejection");
+    require(std::any_of(w.events().begin(),w.events().end(),[](const auto& e){return e.type==Engine::EventType::TankDestroyed;}),"tank explosion event");
+    require(std::any_of(w.events().begin(),w.events().end(),[](const auto& e){return e.type==Engine::EventType::VehicleEjected;}),"crew ejected event");
+    const auto launch=w.playerPosition();w.step({},1.f/60.f);
+    require(std::hypot(w.playerPosition().x-launch.x,w.playerPosition().y-launch.y)>0.f,"physical knockback moves crew");
+
+    // A real registered passenger (not the local test seat) must also survive.
+    MapData shared(40,40);h.team=0;shared.setCell(12,12,h);h.team=1;shared.setCell(32,32,h);
+    auto deployCrew=[&](World& game,const MapData& map){
+        game.startLanMatch(map,{0,0,1},1);game.setInitialResources(Economy::sandboxStock);
+        require(!game.deployPlayer(1,Object::PistolSoldier,Object::MammothTank),"Mammoth driver");
+        require(!game.deployPlayer(2,Object::ShotgunSoldier),"second registered player");
+    };
+    deployCrew(w,shared);const auto center=w.playerPosition();
+    for(int i=0;i<5;++i){
+        Cell enemy;enemy.object=Object::RocketTurret;enemy.team=1;enemy.rotation=3;
+        const int wx=int(center.x+230+(i%2)*75),wy=int(center.y-125+i*60);
+        enemy.offsetX=wx%tile;enemy.offsetY=wy%tile;shared.setCell(wx/tile,wy/tile,enemy);
+    }
+    deployCrew(w,shared);
+    for(int i=0;i<150&&!w.playerState(2).vehicle;++i){
+        w.command(2,Action::Interact);
+        if(w.playerState(2).vehicle)break;
+        const auto q=w.entity(w.playerState(2).infantry).pos,t=w.playerPosition();
+        Vehicles::Input move{};move.aim=std::atan2(t.x-q.x,-(t.y-q.y))*180.f/AnnihilationProtocol::pi;move.throttle=1.f;
+        w.stepPlayers({{2,move}},1.f/60.f);
+    }
+    require(w.playerState(2).passenger&&w.playerState(2).vehicle==w.localPlayer().vehicle,"registered Mammoth passenger boards");
+    const auto driverHp=w.entity(w.localPlayer().infantry).health,passengerHp=w.entity(w.playerState(2).infantry).health;
+    for(int i=0;i<2400&&w.inTank();++i)w.stepPlayers({},1.f/60.f);
+    require(!w.inTank()&&!w.playerState(2).vehicle&&!w.playerState(2).passenger,"both crew exit destroyed Mammoth");
+    const auto& driver=w.entity(w.localPlayer().infantry);const auto& rider=w.entity(w.playerState(2).infantry);
+    require(driver.alive()&&rider.alive()&&driver.health==std::max(1,driverHp/4)&&rider.health==std::max(1,passengerHp/4),"driver and passenger each keep quarter of own HP");
+    require(w.localPlayer().stats.deaths==0&&w.playerState(2).stats.deaths==0&&!w.needsDeployment(1)&&!w.needsDeployment(2),"no crew death or deployment screen");
+    require(!Physics::overlaps(w.collider(driver),w.collider(rider))&&!w.blockedUnit(driver,driver.pos,driver.heading)&&!w.blockedUnit(rider,rider.pos,rider.heading),"separate safe crew launch points");
+
+    // A voluntary HQ redeployment cannot create free infinite dismantle income.
+    h.team=0;MapData kit(24,24);kit.setCell(12,12,h);w.loadMap(kit);w.beginDeployment(1);
+    require(!w.deployPlayer(1,Object::RifleSoldier),"assault deployment");
+    require(std::string(w.deploySentry(90.f))=="Sentry deployed"&&!w.hasSentry(),"one sentry used");
+    require(!w.deployPlayer(1,Object::RifleSoldier)&&!w.hasSentry(),"voluntary redeploy does not refill sentry kit");
+
+    Rendering::ParticleSystem effects;using Engine::EventType;using Rendering::ParticleKind;
+    auto has=[&](ParticleKind kind){return std::any_of(effects.all().begin(),effects.all().end(),[&](const auto& p){return p.kind==kind;});};
+    Engine::Event barrel{EventType::BarrelDestroyed};barrel.variant=(unsigned(Object::RedBarrel)<<2)|1u;effects.onEvent(barrel);
+    require(has(ParticleKind::BarrelFragment)&&!has(ParticleKind::TankExplosion),"ordinary barrel flakes without explosive blast");effects.clear();
+    barrel.variant|=2u;effects.onEvent(barrel);require(has(ParticleKind::TankExplosion),"explosive barrels have blast");effects.clear();
+    Engine::Event e{EventType::TankDestroyed};e.variant=unsigned(Object::LightTank);effects.onEvent(e);
+    const auto maxBlast=[&]{float max=0;for(auto& part:effects.all())if(part.kind==ParticleKind::TankExplosion)max=std::max(max,part.radius);return max;};
+    const float small=maxBlast();require(small>0&&has(ParticleKind::TankFragment),"light tank fragments and blast");effects.clear();
+    e.variant=unsigned(Object::MammothTank);effects.onEvent(e);require(maxBlast()>small,"Mammoth blast scales with size");
+    for(int i=0;i<180;++i)effects.update(1.f/60.f);
+    require(has(ParticleKind::TankFragment)&&has(ParticleKind::Fire)&&has(ParticleKind::Smoke)&&!has(ParticleKind::TankExplosion),"debris burns after blast");
+    for(int i=0;i<700;++i)effects.update(1.f/60.f);
+    require(has(ParticleKind::TankFragment)&&!has(ParticleKind::Fire)&&!has(ParticleKind::Smoke),"debris extinguishes before fade");
+    for(int i=0;i<700;++i)effects.update(1.f/60.f);
+    require(effects.all().empty(),"all destruction particles expire");
+    std::cout<<"PASS infinite fixed turret ammo, finite sentry, dismantle, actual tank destruction, safe ejection, scalable burning debris\n";
+}
 void checkLan(const std::filesystem::path& root){
     using namespace Network;
     World a,b;Lan host,client;
@@ -355,14 +465,14 @@ void checkLan(const std::filesystem::path& root){
     for(int i=0;i<50;++i){pump();client.advance(b,0.f);if(a.metrics().ticks==b.metrics().ticks)break;}
     require(client.inMatch()&&a.metrics().ticks==b.metrics().ticks&&a.metrics().ticks>=120,"120+ synchronized ticks/checksums");
     require(a.at(lx,lr).lootCycle==1&&b.at(lx,lr).lootCycle==1&&a.resources(a.team(),Economy::ResourceType::Electronics)==b.resources(a.team(),Economy::ResourceType::Electronics),"LAN loot collected and respawned identically");
-    std::cout<<"PASS UDP discovery, TCP lobby, protocol 60 map download and synchronized match\n";
+    std::cout<<"PASS UDP discovery, TCP lobby, protocol 61 map download and synchronized match\n";
 }
 }
 int main(){
     const auto root=std::filesystem::temp_directory_path()/("ap_regression_"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     try{
         std::filesystem::create_directories(root);
-        checkMaps(root);checkLayeredCreator(root);checkBarrierLayer(root);checkLayerFade();checkExistingMaps();checkWorld();checkLoot(root);checkPolish(root);checkLan(root);
+        checkMaps(root);checkLayeredCreator(root);checkBarrierLayer(root);checkLayerFade();checkExistingMaps();checkWorld();checkLoot(root);checkPolish(root);checkDestruction();checkLan(root);
         std::filesystem::remove_all(root);std::cout<<"ALL HEADLESS REGRESSIONS PASSED\n";return 0;
     }catch(const std::exception& e){std::cerr<<"FAIL: "<<e.what()<<"\n";std::filesystem::remove_all(root);return 1;}
 }

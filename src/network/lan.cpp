@@ -50,14 +50,14 @@ std::uint64_t stateDigest(const World& world){
     auto mix=[&](std::uint64_t v){hash^=v;hash*=1099511628211ull;};
     auto real=[&](float v){std::uint32_t bits=0;if(v!=0.f)std::memcpy(&bits,&v,sizeof(bits));mix(bits);};
     auto vec=[&](Vec p){real(p.x);real(p.y);};
-    auto ammo=[&](const Weapons::Ammunition& a){mix(a.loaded());mix(a.remaining());real(a.reloadProgress());};
+    auto ammo=[&](const Weapons::Ammunition& a){mix(a.loaded());mix(a.remaining());mix(a.unlimited());real(a.reloadProgress());};
     mix(world.matchFinished());mix(world.winningTeam());mix(world.metrics().ticks);
     for(int t=0;t<neutralTeam;++t){mix(world.teamEliminated(t));for(std::size_t i=0;i<Economy::resourceCount;++i)mix(world.resources(t,Economy::ResourceType(i)));}
     for(PlayerId id=1;id<=Players::Roster::capacity;++id)if(world.hasPlayer(id)){
         const auto& p=world.playerState(id);mix(id);mix(p.team);mix(p.infantry);mix(p.vehicle);mix(p.passenger);mix(p.awaitingDeployment);real(p.respawnRemaining);real(p.deathRemaining);mix(p.sentry);mix(p.mines);mix(p.repairSelected);real(p.repairCredit);mix(p.repairTarget);mix(p.stats.kills);mix(p.stats.deaths);mix(p.stats.damage);mix(p.stats.vehiclesDestroyed);mix(p.stats.vehiclesCaptured);
     }
     for(const auto& u:world.units()){
-        mix(u.id);mix(u.linkGroup);mix(int(u.type));mix(u.team);mix(u.health);mix(u.deploymentPlaceholder);mix(u.dispersed);real(u.wreckAge);vec(u.pos);vec(u.surfaceVelocity);real(u.heading);real(u.aim);real(u.cooldown);real(u.size);mix(u.controller);mix(u.aboard);mix(u.unmanned);mix(u.crew.driver());mix(u.crew.passenger());mix(int(u.crew.driverSlot()));mix(u.spreadSeed);mix(u.nextBarrel);ammo(u.ammo);ammo(u.rightBarrel);ammo(u.secondary.ammo);real(u.secondary.aim);real(u.secondary.targetAim);real(u.secondary.cooldown);mix(u.secondary.turning);real(u.passiveRepair);real(u.captureProgress);mix(u.capturingTeam);real(u.stillness);mix(u.camouflaged);
+        mix(u.id);mix(u.linkGroup);mix(int(u.type));mix(u.team);mix(u.health);mix(u.deploymentPlaceholder);mix(u.dispersed);real(u.wreckAge);real(u.ejectionTime);vec(u.ejectionVelocity);vec(u.pos);vec(u.surfaceVelocity);real(u.heading);real(u.aim);real(u.cooldown);real(u.size);mix(u.controller);mix(u.aboard);mix(u.unmanned);mix(u.crew.driver());mix(u.crew.passenger());mix(int(u.crew.driverSlot()));mix(u.spreadSeed);mix(u.nextBarrel);ammo(u.ammo);ammo(u.rightBarrel);ammo(u.secondary.ammo);real(u.secondary.aim);real(u.secondary.targetAim);real(u.secondary.cooldown);mix(u.secondary.turning);real(u.passiveRepair);real(u.captureProgress);mix(u.capturingTeam);real(u.stillness);mix(u.camouflaged);
     }
     const auto& map=world.mapData();mix(map.width());mix(map.height());
     for(int y=0;y<map.objectRows();++y)for(int x=0;x<map.width();++x){const auto& c=map.at(x,y);mix(int(c.object));mix(c.linkGroup);mix(c.team);mix(c.structureHealth);real(c.buildRemaining);real(c.captureProgress);mix(c.capturingTeam);real(c.lootRemaining);mix(c.lootCycle);}

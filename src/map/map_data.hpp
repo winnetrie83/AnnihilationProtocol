@@ -30,6 +30,7 @@ enum class WalkMode : std::uint8_t { Legacy, Under, OnTop, Block };
 struct CreatorLayer { WalkMode mode=WalkMode::Block; bool seeThrough=true; int opacity=100; bool interactive=false; };
 enum class LootMode : std::uint8_t { Break, Open, Both };
 inline constexpr bool isEntranceMarker(Object o){return o==Object::EntranceMarker;}
+inline constexpr bool isBarrel(Object o){return o==Object::RedBarrel||o==Object::GreenBarrel||o==Object::BlackBarrel||o==Object::RustBarrel;}
 inline constexpr bool isLootCrate(Object o){return o==Object::WoodCrate||o==Object::MetalCrate;}
 inline constexpr Object tileObject(Terrain terrain) {
     return Object(int(terrain)>=roofTerrainStart?roofObjectStart+int(terrain)-roofTerrainStart:int(terrain)<shooterTerrainStart?baseTileObjectStart+int(terrain):shooterObjectStart+int(terrain)-shooterTerrainStart);

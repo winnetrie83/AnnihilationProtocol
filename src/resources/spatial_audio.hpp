@@ -79,18 +79,21 @@ public:
             pitch=std::uniform_real_distribution<float>(.97f,1.03f)(random);
             break;}
         case EventType::ProjectileImpact:sound=impact;gain*=.45f;break;
-        case EventType::UnitDestroyed:
+        case EventType::TankDestroyed:case EventType::UnitDestroyed:
             for(auto& voice:voices)if(voice.sourceEntity==e.entity&&e.entity)StopSound(voice.sound);
-            pruneVoices();sound=heavyExplosion;gain*=.60f;break;
+            pruneVoices();sound=heavyExplosion;gain*=.60f;
+            if(e.type==EventType::TankDestroyed){const auto type=Battlefield::Object(e.variant&0xffffu);if(Battlefield::isTank(type))pitch=std::clamp(1.15f-Battlefield::unitSpec(type).radius*e.scale*.005f,.72f,1.10f);}
+            break;
         case EventType::MineExploded:sound=heavyExplosion;gain*=.60f;break;
         case EventType::ObjectDestroyed:sound=explosion;break;
-        case EventType::CrateDestroyed:sound=(e.variant&2u)?explosion:impact;gain*=.65f;break;
+        case EventType::BarrelDestroyed:case EventType::CrateDestroyed:sound=(e.variant&2u)?explosion:impact;gain*=.65f;break;
         case EventType::CrateOpened:sound=impact;gain*=.20f;break;
         case EventType::InfantryKilled:case EventType::RobotDestroyed:
             for(auto& voice:voices)if(voice.sourceEntity==e.entity&&e.entity)StopSound(voice.sound);
             pruneVoices();sound=impact;gain*=.45f;break;
         case EventType::VehicleEntered:sound=enter;break;
         case EventType::VehicleExited:sound=leave;break;
+        case EventType::SentryDismantled:sound=impact;gain*=.35f;break;
         case EventType::WeaponReloaded:{
             sound=choose(reloads[std::size_t(weaponAudio(source,e.projectile))]);
             if(!sound.frameCount)sound=reloadFallback;

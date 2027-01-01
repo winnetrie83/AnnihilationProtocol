@@ -1,4 +1,4 @@
-# Headless regression tests – Annihilation Protocol 0.3.1
+# Headless regression tests – Annihilation Protocol 0.3.2
 
 Run from the root of the full project (including its original maps).
 
@@ -23,7 +23,9 @@ the game first. Firewall or sandbox restrictions can prevent socket tests.
   large barrier file and LAN transfer.
 - Invalid save leaves the previous map readable; failed match spawn leaves
   the previous world intact.
-- Wreck transform, movement/projectile barrier collision, filtered barrier erase.
+- All four destroyed barrel types vanish, preserving color/scale events and salvage; movement/projectile barrier collision and filtered barrier erase.
+- Unlimited installed turret reserve with normal reload, exactly 600 sentry rounds, friendly engineer recovery and no repeated reward.
+- Tank destruction, driver and registered passenger ejection, 75% HP loss, no death screen, collision-safe landing, knockback, scaled blast and expiring burning fragments.
 - 45 roof asset aliases, category assignment, interactive layer and independent collision, loot modes, random amounts, respawn, cover and salvage.
 - Local UDP discovery, genuine TCP client/host, map transfer and 120+ synchronized
   simulation ticks.
@@ -32,5 +34,5 @@ the game first. Firewall or sandbox restrictions can prevent socket tests.
 Native graphics/audio, Windows build and discovery between physical machines
 are not verified by these tests. The CMD script is provided for target-PC testing.
 
-This incremental patch is based on the previously delivered version 0.2.6.1. Extract it into the repository root, not into a new blank game
-folder. It does not replace maps or existing assets; five new gameplay PNGs and their editable SVG sources are added. All clients must use LAN protocol 60.
+This incremental patch is based on the previously delivered version 0.3.1. Extract it into the repository root, not into a new blank game
+folder. It does not replace maps or existing assets; no new assets are needed. All clients must use LAN protocol 61.

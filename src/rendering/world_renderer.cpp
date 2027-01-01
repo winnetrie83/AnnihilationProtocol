@@ -203,6 +203,9 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
     if(const auto* near=world.nearbyTank();near&&seen(near->pos))queue.add(Layer::Debug,0,[&world,near] {
         DrawCircleLines(int(near->pos.x),int(near->pos.y),Physics::anchorExtent(world.collider(*near))+5,GOLD);
     });
+    if(const auto* near=world.nearbySentry();near&&seen(near->pos))queue.add(Layer::Debug,0,[&world,near] {
+        DrawCircleLines(int(near->pos.x),int(near->pos.y),Physics::anchorExtent(world.collider(*near))+5,LIME);
+    });
     for(const auto& shot:world.projectiles())if((visible(shot.pos,24)&&seen(shot.pos))||(Weapons::areaBeam(shot.type)&&visible(shot.beamStart,24)&&seen(shot.beamStart)))queue.add(Layer::Effects,0,[&assets,&shot] {
         drawProjectile(shot,assets);
     });
@@ -219,8 +222,8 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
             DrawTexturePro(texture,{0,0,float(texture.width),16.f},{mark.pos.x,mark.pos.y,width,height},{width*.5f,height*.5f},mark.heading,Fade(WHITE,fade));
         });
         for(const auto& particle:particles->all())if(visible(particle.pos,particle.radius*3.f)&&seen(particle.pos)){
-            const bool decal=particle.kind==ParticleKind::Casing||particle.kind==ParticleKind::BloodStain;
-            const bool groundEffect=particle.kind==ParticleKind::BloodDrop||particle.kind==ParticleKind::GearFragment||particle.kind==ParticleKind::CrateFragment||particle.kind==ParticleKind::CrateLid;
+            const bool decal=particle.kind==ParticleKind::Casing||particle.kind==ParticleKind::BloodStain||particle.kind==ParticleKind::TankFragment;
+            const bool groundEffect=particle.kind==ParticleKind::BloodDrop||particle.kind==ParticleKind::GearFragment||particle.kind==ParticleKind::CrateFragment||particle.kind==ParticleKind::BarrelFragment||particle.kind==ParticleKind::CrateLid;
             queue.add(decal?Layer::Decals:groundEffect?Layer::Weapons:Layer::Effects,2,[&assets,&particle]{
                 const float fraction=particle.age/particle.lifetime,fade=1.f-fraction;
                 Texture2D texture{};Color tint=WHITE;float radius=particle.radius,angle=particle.heading;
@@ -236,6 +239,47 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
                 case ParticleKind::BloodDrop:{
                     const Color blood=particle.variant==1?Color{160,35,36,255}:Color{127,22,25,255};
                     DrawCircleV({particle.pos.x,particle.pos.y},std::max(.65f,radius*(1.f-.35f*fraction)),Fade(blood,fade));
+                    return;
+                }
+                case ParticleKind::TankFragment:{
+                    const auto type=particle.source;
+                    if(!Battlefield::isTank(type))return;
+                    const auto& spec=Battlefield::unitSpec(type);
+                    const auto tankType=Battlefield::tankTypeFor(type);
+                    const unsigned i=particle.variant;
+                    Texture2D t{};Rectangle src{};float scale=particle.spriteScale;
+                    if(i<6){
+                        t=assets.unitBody(type,particle.team);
+                        const float w=t.width*.5f,h=t.height/3.f;
+                        src={w*(i%2),h*(i/2),w,h};scale*=spec.scale;
+                    }else{
+                        const auto slot=i>=8?Vehicles::TurretSlot::Secondary:Vehicles::TurretSlot::Main;
+                        const auto layout=Vehicles::turretLayout(tankType,slot);
+                        const bool base=i%2==0;
+                        t=base?assets.tankBase(particle.team):(slot==Vehicles::TurretSlot::Secondary?assets.secondaryBarrel(particle.team):assets.unitWeapon(type,particle.team));
+                        src={0,0,float(t.width),float(t.height)};scale*=base?layout.baseScale:layout.barrelScale;
+                    }
+                    const float a=std::clamp((particle.lifetime-particle.age)/4.5f,0.f,1.f);
+                    const float w=src.width*scale,h=src.height*scale;
+                    const Vector2 center{particle.pos.x,particle.pos.y};
+                    const Color tint=Fade({116,106,96,255},a);
+                    if(t.id)DrawTexturePro(t,src,{center.x,center.y,w,h},{w*.5f,h*.5f},angle,tint);
+                    return;
+                }
+                case ParticleKind::TankExplosion:{
+                    const auto frame=std::min(assets.explosionFrames.size()-1,std::size_t(fraction*assets.explosionFrames.size()));
+                    texture=assets.explosionFrames[frame];tint=Fade(WHITE,std::min(1.f,fade*3.f));break;
+                }
+                case ParticleKind::BarrelFragment:{
+                    using Battlefield::Object;
+                    const auto type=Object(particle.variant>>2);
+                    Color color=type==Object::RedBarrel?Color{177,58,47,255}:type==Object::GreenBarrel?Color{93,121,73,255}:type==Object::BlackBarrel?Color{77,83,91,255}:Color{156,98,57,255};
+                    const float w=radius*1.9f,h=radius*.90f;
+                    const Vector2 p{particle.pos.x,particle.pos.y};
+                    const float a=std::min(1.f,fade*2.7f);
+                    DrawRectanglePro({p.x,p.y,w+1.6f,h+1.6f},{(w+1.6f)/2,(h+1.6f)/2},angle,Fade({45,42,40,255},a));
+                    DrawRectanglePro({p.x,p.y,w,h},{w/2,h/2},angle,Fade(color,a));
+                    DrawRectanglePro({p.x,p.y,w*.84f,1.8f},{w*.42f,.9f},angle,Fade({168,171,166,255},a));
                     return;
                 }
                 case ParticleKind::GearFragment:case ParticleKind::CrateFragment:case ParticleKind::CrateLid:{
