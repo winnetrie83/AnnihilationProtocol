@@ -81,6 +81,7 @@ GameAssets::GameAssets(Progress progress) {
         for(std::size_t i=Battlefield::shooterObjectStart;i<std::size_t(Battlefield::Object::FlamethrowerTank);++i)objects[i]=terrain[Battlefield::shooterTerrainStart+i-Battlefield::shooterObjectStart];
         for(int i=0;i<Battlefield::shooterTerrainStart;++i)objects[Battlefield::baseTileObjectStart+i]=terrain[i];
         for(int i=0;i<Battlefield::roofTileCount;++i)objects[Battlefield::roofObjectStart+i]=terrain[Battlefield::roofTerrainStart+i];
+        objects[int(Battlefield::Object::EntranceMarker)]=loadAsset("Gameplay/entrance_marker.png");
         report(.29f,"Loading props");
         for (std::size_t i=0; i<Vehicles::teamColorNames.size(); ++i) {
             report(.30f+.25f*float(i)/Vehicles::teamColorNames.size(),"Loading team textures");
@@ -155,6 +156,7 @@ GameAssets::GameAssets(Progress progress) {
         }
         for(int i=0;i<Battlefield::shooterTerrainStart;++i)masks.objects[Battlefield::baseTileObjectStart+i]=makeMask(terrain[i]);
         for(int i=0;i<Battlefield::roofTileCount;++i)masks.objects[Battlefield::roofObjectStart+i]=makeMask(terrain[Battlefield::roofTerrainStart+i]);
+        masks.objects[int(Battlefield::Object::EntranceMarker)]=makeMask(objects[int(Battlefield::Object::EntranceMarker)]);
         // Identical alpha channels: one immutable mask per building/platform pair.
         for(int i=int(Battlefield::Object::RadarPlatform);i<=int(Battlefield::Object::EnergyPlantPlatform);++i){
             const auto building=Battlefield::baseStructure(Battlefield::Object(i));
@@ -167,11 +169,9 @@ GameAssets::GameAssets(Progress progress) {
             report(.84f+.11f*float(u+1)/unitBodies.size(),"Building unit collision masks");
         }
         report(.95f,"Loading effects and icons");
-        // Original CC0 assets selected from the supplied project asset library.
-        resourceIcons[0]=loadAsset("Generic Items/PNG/Colored/genericItem_color_159.png");
-        resourceIcons[1]=loadAsset("Generic Items/PNG/Colored/genericItem_color_059.png");
-        resourceIcons[2]=loadAsset("Generic Items/PNG/Colored/genericItem_color_075.png");
-        resourceIcons[3]=objects[std::size_t(Battlefield::Object::RedBarrel)];
+        // Original, coordinated resource pictograms used by HUD, deployment and salvage.
+        const char* resourceNames[]={"credits","metal","electronics","oil"};
+        for(std::size_t i=0;i<resourceIcons.size();++i)resourceIcons[i]=loadAsset(std::string("Gameplay/")+resourceNames[i]+".png");
         trackTextures={load("neutral/tracksSmall"),load("neutral/tracksLarge"),load("neutral/tracksDouble")};
         const char* crosshairNames[]={"020","089","022","025","009","047","055","031","089","047"};
         for(std::size_t i=0;i<crosshairs.size();++i)

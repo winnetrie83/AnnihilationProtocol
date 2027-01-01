@@ -6,7 +6,7 @@ void World::beginDeployment(PlayerId id){
     if(!players.contains(id))return;
     auto& p=players.at(id);
     // Initial class selection is only allowed before the first simulation tick.
-    if(lastMetrics.ticks==0&&!p.vehicle&&soldier(p).alive()){p.awaitingDeployment=true;soldier(p).health=0;}
+    if(lastMetrics.ticks==0&&!p.vehicle&&soldier(p).alive()){p.awaitingDeployment=true;soldier(p).health=0;soldier(p).deploymentPlaceholder=true;p.deathRemaining=0;p.respawnRemaining=0;}
 }
 bool World::needsDeployment(PlayerId id) const {
     return players.contains(id)&&players.at(id).awaitingDeployment;
@@ -22,7 +22,7 @@ const char* World::deployPlayer(PlayerId id,Object type,Object vehicle){
     auto& p=players.at(id);
     if(matchFinished()||teamEliminated(p.team))return "Team eliminated";
     if(!p.awaitingDeployment&&!canRedeploy(id))return "Return to a friendly Main Building on foot";
-    if(p.respawnRemaining>0)return "Respawn not ready";
+    if(p.deathRemaining>0||p.respawnRemaining>0)return "Respawn not ready";
     if(!isPlayableClass(type))return "Invalid class";
     if(vehicle!=Object::None&&(!isTank(vehicle)||!canDriveVehicles(type)))return "Selected class cannot drive this vehicle";
     const auto cost=Players::deploymentCost(type,vehicle);
@@ -47,7 +47,7 @@ const char* World::deployPlayer(PlayerId id,Object type,Object vehicle){
     auto& old=soldier(p);
     grid.move(old.id,old.pos,replacement.pos);old=replacement;
     teamResources[p.team].spend(cost);
-    p.vehicle=mounted;p.passenger=false;p.awaitingDeployment=false;p.respawnRemaining=0;
+    p.vehicle=mounted;p.passenger=false;p.awaitingDeployment=false;p.respawnRemaining=0;p.deathRemaining=0;
     p.sentry=true;p.mines=3;p.repairSelected=false;p.repairCredit=0;p.repairTarget=0;
     for(int i=0;i<5;++i)p.ammo[i]=Weapons::Ammunition(unitSpec(Object(int(Object::PistolSoldier)+i)).projectile);
     return nullptr;
@@ -57,7 +57,9 @@ void World::stepResources(float dt){
         if(!players.contains(id))continue;
         auto& p=players.at(id);
         const float respawnBoost=energyMultiplier(p.team);
-        p.respawnRemaining=std::max(0.f,p.respawnRemaining-dt*respawnBoost);
+        const float deathTime=std::min(dt,p.deathRemaining);
+        p.deathRemaining=std::max(0.f,p.deathRemaining-deathTime);
+        p.respawnRemaining=std::max(0.f,p.respawnRemaining-(dt-deathTime)*respawnBoost);
         if(p.awaitingDeployment||!active(p).alive())continue;
         auto& u=active(p);
         for(auto& drop:pickups){
@@ -97,3 +99,4 @@ void World::stepResources(float dt){
     }
 }
 }
+

@@ -199,8 +199,8 @@ private:
     const char* deployMine(Players::PlayerState& player,float aim);
     const char* selectTurret(Players::PlayerState& player,Vehicles::TurretSlot slot);
     EntityId addUnit(CombatUnit unit);
-    void emit(Engine::EventType type,Vec p,EntityId id=0,PlayerId player=0,Weapons::ProjectileType projectile=Weapons::ProjectileType::Pistol,float heading=0.f);
-    void damageUnit(CombatUnit& unit,int damage,PlayerId attacker=0);
+    void emit(Engine::EventType type,Vec p,EntityId id=0,PlayerId player=0,Weapons::ProjectileType projectile=Weapons::ProjectileType::Pistol,float heading=0.f,unsigned variant=0,float scale=1.f);
+    void damageUnit(CombatUnit& unit,int damage,PlayerId attacker=0,Weapons::ProjectileType cause=Weapons::ProjectileType::Pistol,float heading=0.f);
     void damageObject(int index,int damage,std::uint8_t attackerTeam);
     int nearbyLoot(const Players::PlayerState& player) const;
     void finishLoot(int index,bool opened,std::uint8_t team);

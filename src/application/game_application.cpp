@@ -254,6 +254,19 @@ int GameApplication::run() {
             }
             if(deploymentActive()){
                 tactical=false;scoreboard=false;paused=false;fieldPointer.reset();lastSimInside=false;
+                const float deathRemaining=world.playerState(world.localId()).deathRemaining;
+                if(deathRemaining>0.f){
+                    redeployOpen=false;selectedStructure=-1;
+                    camera.target=toVector2(world.playerPosition());camera.offset=layout.cameraCenter();camera.zoom=zoom;
+                    Rendering::drawWorld(world,assets,camera,layout.field,grid,teamColor,debug,&particles,&intel,&fog,-1);
+                    DrawRectangle(0,0,sw,sh,Fade(BLACK,.72f));
+                    const float w=std::min(460.f,float(sw-32)),x=(sw-w)/2.f,y=(sh-180.f)/2.f;
+                    skin.panel({x,y,w,180});
+                    UI::Skin::label("YOU DIED",{x+12,y+18,w-24,62},42,RED,true);
+                    UI::Skin::label("Preparing for redeployment",{x+12,y+89,w-24,30},20,LIGHTGRAY,true);
+                    skin.bar({x+32,y+137,w-64,12},1.f-deathRemaining/Players::deathScreenDelay);
+                    break;
+                }
                 auto purchase=[&](Battlefield::Object type,Battlefield::Object vehicle){
                     if(online){lan.request({Network::Request::Deploy,int(type),int(vehicle),0});deployment.pending=true;deployment.notice.clear();}
                     else {const auto* error=world.deployPlayer(world.localId(),type,vehicle);if(error)deployment.notice=error;else {redeployOpen=false;deployment={};}}
@@ -357,7 +370,7 @@ int GameApplication::run() {
 // Een fout bij het laden van assets wordt gelogd; daarna sluiten audio en venster.
 int GameApplication::execute() {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE|FLAG_VSYNC_HINT);
-    InitWindow(1280,800,"Annihilation Protocol v0.3.0");
+    InitWindow(1280,800,"Annihilation Protocol v0.3.1");
     SetWindowMinSize(800,600);
     SetExitKey(KEY_NULL);
     SetTargetFPS(60);

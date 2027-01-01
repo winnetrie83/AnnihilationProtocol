@@ -277,16 +277,18 @@ bool World::clearShot(Vec from,Vec to,int targetSite) const {
         }
     return true;
 }
-void World::emit(Engine::EventType type,Vec p,EntityId id,PlayerId player,Weapons::ProjectileType projectile,float heading) {
-    pendingEvents.push_back({type,id,player,p,projectile,heading});
+void World::emit(Engine::EventType type,Vec p,EntityId id,PlayerId player,Weapons::ProjectileType projectile,float heading,unsigned variant,float scale) {
+    pendingEvents.push_back({type,id,player,p,projectile,heading,variant,scale});
     if(type==Engine::EventType::WeaponFired&&id){const auto& source=registry.at(id);signal(p,source.team,isStealth(source.type)?140.f:Weapons::explosive(projectile)?620.f:420.f,false);}
-    if(type==Engine::EventType::UnitDestroyed||type==Engine::EventType::MineExploded||type==Engine::EventType::ObjectDestroyed)activeImpacts.push_back({p,0.f});
+    if(type==Engine::EventType::UnitDestroyed||type==Engine::EventType::MineExploded||type==Engine::EventType::ObjectDestroyed||(type==Engine::EventType::CrateDestroyed&&(variant&2u)))activeImpacts.push_back({p,0.f});
 }
-void World::damageUnit(CombatUnit& unit,int damage,PlayerId attacker){
-    if(!unit.alive())return;
+void World::damageUnit(CombatUnit& unit,int damage,PlayerId attacker,Weapons::ProjectileType cause,float heading){
+    if(!unit.alive()||unit.deploymentPlaceholder)return;
     if(attacker&&players.contains(attacker))players.at(attacker).stats.damage+=unsigned(std::min(unit.health,damage));
     signal(unit.pos,unit.team,0,true);
-    unit.health=std::max(0,unit.health-damage);if(unit.health)return;
+    const bool human=isPlayableClass(unit.type);
+    unit.health=std::max(0,unit.health-damage);
+    if(unit.health){if(human)emit(Engine::EventType::InfantryHit,unit.pos,unit.id,unit.controller,cause,heading,0,unit.size);return;}
     const int group=unit.linkGroup;unit.linkGroup=0;
     if(isTurret(unit.type)&&unit.turretSite>=0){
         const int x=unit.turretSite%map.width(),y=unit.turretSite/map.width();
@@ -303,14 +305,19 @@ void World::damageUnit(CombatUnit& unit,int damage,PlayerId attacker){
     if(pickups.size()<2048 && isTank(unit.type))pickups.push_back({{std::clamp(unit.pos.x+24.f,4.f,float(map.width()*tile-4)),unit.pos.y},25,Economy::ResourceType::Metal});
     if(pickups.size()<2048 && (unit.type==Object::CombatRobot||unit.type==Object::HeavyRobot||unit.type==Object::GatlingTurret||unit.type==Object::CannonTurret||unit.type==Object::RocketTurret||unit.type==Object::SentryGun))
         pickups.push_back({{std::clamp(unit.pos.x+24.f,4.f,float(map.width()*tile-4)),unit.pos.y},15,Economy::ResourceType::Electronics});
-    emit(Engine::EventType::UnitDestroyed,unit.pos,unit.id,unit.controller);
+    if(human){
+        // Heavy explosive hits sometimes disperse a stylized infantry sprite.
+        unit.dispersed=Weapons::explosive(cause)&&(damage>=60||((unit.id+lastMetrics.ticks)%3==0));
+        emit(Engine::EventType::InfantryKilled,unit.pos,unit.id,unit.controller,cause,heading,unit.dispersed?1u:0u,unit.size);
+    }else if(unit.type==Object::CombatRobot||unit.type==Object::HeavyRobot)emit(Engine::EventType::RobotDestroyed,unit.pos,unit.id,unit.controller,cause,heading,0,unit.size);
+    else emit(Engine::EventType::UnitDestroyed,unit.pos,unit.id,unit.controller,cause,heading);
     bool playerDeath=false;
     for(PlayerId id=1;id<=Players::Roster::capacity;++id){
         if(!players.contains(id))continue;
         auto& player=players.at(id);
         if(player.controlled()!=unit.id)continue;
         playerDeath=true;
-        ++player.stats.deaths;player.respawnRemaining=Players::respawnDelay;player.awaitingDeployment=true;
+        ++player.stats.deaths;player.respawnRemaining=Players::respawnDelay;player.deathRemaining=Players::deathScreenDelay;player.awaitingDeployment=true;
         if(player.vehicle)soldier(player).health=0;
         emit(Engine::EventType::PlayerDied,unit.pos,unit.id,id);
     }
@@ -329,7 +336,7 @@ void World::stepMines(float dt){
             ++counters.collisionChecks;
             if(Physics::overlaps(Physics::circle(mine.pos,mine.triggerRadius),collider(u))) {
                 mine.active=false;
-                damageUnit(u,180,mine.owner);
+                damageUnit(u,180,mine.owner,Weapons::ProjectileType::CannonShell);
                 emit(Engine::EventType::MineExploded,mine.pos,id);
             }
         });
@@ -384,7 +391,7 @@ bool World::advanceShot(Shot& shot,Vec from,Vec to,std::vector<EntityId>* hitUni
         else if(target) {
             auto& u=registry.at(target);
             const int amount=int(std::lround(damageAgainst(shot.type,u.type,shot.damage)*strength));
-            if(amount>0)damageUnit(u,amount,shot.owner);
+            if(amount>0)damageUnit(u,amount,shot.owner,shot.type,shot.heading);
         }
         const float splash=Weapons::splashRadius(shot.type);
         if(splash>0){
@@ -404,7 +411,7 @@ bool World::advanceShot(Shot& shot,Vec from,Vec to,std::vector<EntityId>* hitUni
                     }
                 }
                 const int amount=std::max(1,int(shot.damage*.5f*(1.f-gap/splash)));
-                damageUnit(u,damageAgainst(shot.type,u.type,amount),shot.owner);
+                damageUnit(u,damageAgainst(shot.type,u.type,amount),shot.owner,shot.type,shot.heading);
             });
         }
         return false;

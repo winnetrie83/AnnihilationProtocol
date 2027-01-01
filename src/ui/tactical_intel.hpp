@@ -83,7 +83,8 @@ public:
         // Preserve only actually observed wrecks. Debug visibility never writes intel.
         for(auto& entry:wrecks)entry.second.ageWreck(elapsed);
         for(const auto& unit:units) {
-            if(!unit.present()||unit.alive()||!actuallySees(unit.pos))continue;
+            if(!unit.present()||!actuallySees(unit.pos))continue;
+            if(unit.alive()){wrecks.erase(unit.id);continue;}
             if(unit.wreckOpacity()>0.f)wrecks.insert_or_assign(unit.id,unit);
             else wrecks.erase(unit.id);
         }
@@ -156,3 +157,4 @@ private:
     }
 };
 }
+

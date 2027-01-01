@@ -3,6 +3,8 @@
 #include "map_file.hpp"
 #include "world.hpp"
 #include "lan.hpp"
+#include "particles.hpp"
+#include "tactical_intel.hpp"
 #include <iostream>
 #include <filesystem>
 #include <fstream>
@@ -79,7 +81,7 @@ void checkMaps(const std::filesystem::path& root){
     auto pos=bytes.find(",32,32,100,");require(pos!=std::string::npos,"test fixture");
     bytes.replace(pos,11,",32,32,0,");std::ofstream out(file);out<<bytes;out.close();
     rejected([&]{files.load("invalid_size");},"reject malformed scale when reading");
-    std::cout<<"PASS map, layers, prefab copy/move/rotate/scale, filtered barriers, v19 save/load and validation\n";
+    std::cout<<"PASS map, layers, prefab copy/move/rotate/scale, filtered barriers, v20 save/load and validation\n";
 }
 void checkLayeredCreator(const std::filesystem::path& root){
     MapData draft(8,8);draft.prepareCreator();
@@ -128,7 +130,7 @@ void checkLayeredCreator(const std::filesystem::path& root){
     require(legacy.at(2,2).terrain==Terrain::Grass&&legacy.at(2,2).occupied(),"old creator floor migrated");
     int legacyA=field.stampPrefab(legacy,4,4),legacyB=field.stampPrefab(legacy,4,4);
     require(legacyA>0&&legacyB>0,"legacy custom object overlap");
-    std::cout<<"PASS actual creator layers, shared style, overlap, legacy migration and v19 persistence\n";
+    std::cout<<"PASS actual creator layers, shared style, overlap, legacy migration and v20 persistence\n";
 }
 void checkBarrierLayer(const std::filesystem::path& root){
     MapData map(24,16);
@@ -200,7 +202,7 @@ void checkWorld(){
     std::cout<<"PASS failed spawn rollback, gameplay wreck transform, indexed movement/projectile barriers\n";
 }
 void checkLoot(const std::filesystem::path& root){
-    require(terrainCatalog.size()==609&&objectCatalog.size()==678,"all 45 roof IDs appended");
+    require(terrainCatalog.size()==609&&objectCatalog.size()==679,"all 45 roof IDs appended");
     for(int i=0;i<roofTileCount;++i){
         auto t=Terrain(roofTerrainStart+i);auto o=tileObject(t);
         require(int(o)==roofObjectStart+i&&terrainCategory(int(t))==AssetCategory::Roofs&&objectCategory(int(o))==AssetCategory::Roofs,"stable roof ID aliases");
@@ -216,6 +218,15 @@ void checkLoot(const std::filesystem::path& root){
     require(!crate.blocks()&&crate.canOpenLoot()&&crate.canBreakLoot(),"interactive layer keeps independent collision");
     draft.placeObject(1,1,crate);
     MapFile files(root);files.save("loot",draft);auto saved=files.load("loot");
+    // v19 has the same field layout, but must reject the new marker ID.
+    std::ifstream v20(root/"loot.json");
+    std::string v19((std::istreambuf_iterator<char>(v20)),{});
+    const auto versionOffset=v19.find("\"version\": 20");
+    require(versionOffset!=std::string::npos,"map writer uses version 20");
+    v19.replace(versionOffset,13,"\"version\": 19");
+    {std::ofstream old(root/"loot_v19.json");old<<v19;}
+    auto old=files.load("loot_v19");
+    require(old.at(1,1+old.height()).lootMin==10,"version 19 loot map remains readable");
     auto restored=saved.at(1,1+saved.height());require(restored.lootMode==LootMode::Both&&restored.lootMin==10&&restored.lootRespawn==1&&restored.lootType==2&&saved.creatorLayers()[3].interactive,"loot serialization");
     MapData instance(16,16);int prefabId=instance.stampPrefab(saved,2,2);require(prefabId>0,"stamp roof and loot prefab");
     bool foundCrate=false;for(auto [a,b]:instance.prefabParts(prefabId).objects){const auto& c=instance.at(a,b);if(isLootCrate(c.object)){foundCrate=true;require(c.lootMin==10&&c.lootMode==LootMode::Both&&!c.blocks(),"loot configuration survives prefab stamp");}}require(foundCrate,"stamped loot component");
@@ -229,8 +240,9 @@ void checkLoot(const std::filesystem::path& root){
     require(!w.blocked({float(wx),float(wy)},3,w.controlled().id),"non-solid crate does not block movement");
     require(std::string(w.interact())=="Loot collected","interact opens loot");
     int gain=w.resources(w.team(),Economy::ResourceType::Electronics)-initial;
-    require(gain>=10&&gain<=30&&w.at(x,y).object==Object::WoodCrateWreck,"bounded resource roll and wreck");
+    require(gain>=10&&gain<=30&&w.at(x,y).object==Object::None&&w.at(x,y).lootRemaining>0,"bounded resource roll and invisible respawning crate");
     require(!w.nearbyLoot(),"no duplicate loot");
+    require(std::any_of(w.events().begin(),w.events().end(),[](const auto& e){return e.type==Engine::EventType::CrateOpened;}),"opening emits lid event");
     for(int i=0;i<65;++i)w.step({},1.f/60.f);
     require(w.at(x,y).object==Object::WoodCrate&&w.at(x,y).lootCycle==1&&w.nearbyLoot(),"respawn restores configuration");
     // Interact cannot reach through a wall.
@@ -245,13 +257,69 @@ void checkLoot(const std::filesystem::path& root){
     require(w.at(x,y).object==Object::WoodCrate,"open-only crate is not destroyed");
     crate.lootMode=LootMode::Both;shooting.setCell(x,y,crate);w.loadMap(shooting);
     for(int i=0;i<180;++i)w.step(input,1.f/60.f);
-    require(w.at(x,y).object==Object::WoodCrateWreck&&!w.salvage().empty(),"non-solid crate shooting drops salvage");
+    require(w.at(x,y).object==Object::None&&!w.salvage().empty(),"non-solid crate shooting drops salvage");
+    require(std::any_of(w.events().begin(),w.events().end(),[](const auto& e){return e.type==Engine::EventType::CrateDestroyed;}),"shooting emits fragments");
+    crate=Cell{};crate.object=Object::MetalCrate;crate.offsetX=wx%tile;crate.offsetY=wy%tile;
+    shooting.setCell(x,y,crate);w.loadMap(shooting);
+    for(int i=0;i<240;++i)w.step(input,1.f/60.f);
+    require(w.at(x,y).object==Object::None&&!w.salvage().empty(),"legacy metal crate vanishes and drops loot");
+    require(std::any_of(w.events().begin(),w.events().end(),[](const auto& e){return e.type==Engine::EventType::CrateDestroyed&&(e.variant&1u);}),"metal crate event");
     std::cout<<"PASS 45 roof assets, categories, independent loot layer, save/load, interact, random roll, respawn, wall cover and shooting\n";
+}
+void checkPolish(const std::filesystem::path& root){
+    require(objectCategory(int(Object::EntranceMarker))==AssetCategory::Entrances&&!isTileObject(Object::EntranceMarker),"entrance marker category");
+    for(const char* name:{"credits","metal","electronics","oil","entrance_marker"})
+        require(std::filesystem::exists(std::string("assets/Gameplay/")+name+".png"),"new gameplay texture included");
+    MapData draft(8,8);draft.prepareCreator();
+    require(draft.paintCreatorTile(1,1,Terrain(roofTerrainStart),2),"roof for marker overlap");
+    Cell m;m.object=Object::EntranceMarker;m.walkMode=WalkMode::Block;m.solid=true;m.indestructible=false;m.rotation=1;m.sizePercent=125;m.linkGroup=5;
+    int row=draft.placeObject(1,1,m);require(row>=0,"marker on roof");
+    require(!draft.at(1,row).blocks()&&draft.at(1,row).indestructible&&draft.at(1,row).linkGroup==0,"marker canonical non-solid");
+    MapFile files(root);files.save("entrance",draft);auto saved=files.load("entrance");
+    auto cell=saved.at(1,row);require(cell.object==Object::EntranceMarker&&cell.rotation==1&&cell.sizePercent==125,"marker saved with transform");
+    MapData map(16,16);int id=map.stampPrefab(saved,2,2);require(id>0,"stamp marker prefab");
+    bool found=false;for(auto [x,y]:map.prefabParts(id).objects){if(map.at(x,y).object==Object::EntranceMarker){found=true;require(!map.at(x,y).blocks(),"stamped marker non-solid");}}
+    require(found,"marker included in group");
+
+    World w;w.startLanMatch(MapData::teamScenario(),{0,1},1);
+    for(unsigned i=1;i<=2;++i){
+        const auto& player=w.playerState(i);const auto& unit=w.entity(player.infantry);
+        require(w.needsDeployment(i)&&player.deathRemaining==0&&player.respawnRemaining==0&&player.stats.deaths==0&&!unit.present()&&unit.wreckOpacity()==0,"initial player is waiting, not dead");
+    }
+    UI::TacticalIntel intel;intel.update(w.mapData(),w.units(),w.team(),w.controlled().id);
+    require(intel.rememberedWrecks().empty()&&w.events().empty(),"no initial wreck intel or deaths");
+    require(!w.deployPlayer(1,Object::PistolSoldier)&&w.controlled().present()&&w.controlled().alive(),"first deployment is immediate");
+
+    MapData field(24,24);Cell h;h.object=Object::MainBuilding;h.team=0;field.setCell(12,12,h);
+    w.loadMap(field);w.beginDeployment(1);require(!w.deployPlayer(1,Object::PistolSoldier),"probe infantry spawn");
+    auto p=w.playerPosition();int wx=int(p.x+120),wy=int(p.y);Cell enemy;enemy.object=Object::BazookaSoldier;enemy.team=1;enemy.offsetX=wx%tile;enemy.offsetY=wy%tile;enemy.rotation=3;
+    field.setCell(wx/tile,wy/tile,enemy);
+    w.loadMap(field);w.beginDeployment(1);require(!w.deployPlayer(1,Object::PistolSoldier),"infantry deployed");
+    for(int i=0;i<1200&&!w.needsDeployment(1);++i)w.step({},1.f/60.f);
+    require(w.needsDeployment(1)&&w.localPlayer().stats.deaths==1,"actual combat death");
+    require(w.localPlayer().deathRemaining>2.45f&&w.localPlayer().respawnRemaining>2.99f,"death screen before respawn countdown");
+    require(w.deployPlayer(1,Object::PistolSoldier)!=nullptr,"no deployment during death screen");
+    require(std::any_of(w.events().begin(),w.events().end(),[](const auto& e){return e.type==Engine::EventType::InfantryKilled;}),"infantry death event");
+    for(int i=0;i<151;++i)w.step({},1.f/60.f);
+    require(w.localPlayer().deathRemaining==0&&w.localPlayer().respawnRemaining>2.9f,"respawn starts after death screen");
+    for(int i=0;i<181;++i)w.step({},1.f/60.f);
+    require(w.localPlayer().respawnRemaining==0&&!w.deployPlayer(1,Object::PistolSoldier)&&w.controlled().alive(),"respawn allowed after both timers");
+
+    Rendering::ParticleSystem effects;
+    using Engine::EventType;using Rendering::ParticleKind;
+    auto has=[&](ParticleKind kind){return std::any_of(effects.all().begin(),effects.all().end(),[&](const auto& p){return p.kind==kind;});};
+    effects.onEvent({EventType::CrateOpened});require(has(ParticleKind::CrateLid)&&!has(ParticleKind::Burst),"manual crate only lid effect");effects.clear();
+    effects.onEvent({EventType::CrateDestroyed});require(has(ParticleKind::CrateFragment)&&!has(ParticleKind::BloodDrop),"wood crate fragments");effects.clear();
+    Engine::Event ev{EventType::InfantryKilled};ev.variant=1;effects.onEvent(ev);
+    require(has(ParticleKind::BloodStain)&&has(ParticleKind::BloodDrop)&&has(ParticleKind::GearFragment),"heavy infantry effect");
+    effects.update(20.f);require(effects.all().empty(),"particles and stains expire");
+    effects.onEvent({EventType::RobotDestroyed});require(has(ParticleKind::Spark)&&!has(ParticleKind::BloodDrop),"robots use sparks");
+    std::cout<<"PASS entrances, initial deployment, combat death, delayed respawn and cosmetic particle events\n";
 }
 void checkLan(const std::filesystem::path& root){
     using namespace Network;
     World a,b;Lan host,client;
-    MapData map=MapData::teamScenario();Cell prop{};prop.object=Object::Sandbag;prop.drawOrder=9;prop.opacity=70;map.placeObject(20,15,prop);auto ground=map.at(20,15);ground.terrainRotation=3;map.setCell(20,15,ground);map.addBarrier({900,900,300,16});Cell loot;loot.object=Object::MetalCrate;loot.walkMode=WalkMode::Block;loot.lootAmount=55;loot.lootMin=15;loot.lootMode=LootMode::Both;loot.lootRespawn=30;map.placeObject(18,15,loot);map.setCreatorLayers({{WalkMode::Block,true,100,true}});
+    MapData map=MapData::teamScenario();Cell prop{};prop.object=Object::Sandbag;prop.drawOrder=9;prop.opacity=70;map.placeObject(20,15,prop);auto ground=map.at(20,15);ground.terrainRotation=3;map.setCell(20,15,ground);map.addBarrier({900,900,300,16});Cell loot;loot.object=Object::MetalCrate;loot.walkMode=WalkMode::Block;loot.lootAmount=55;loot.lootMin=15;loot.lootMode=LootMode::Both;loot.lootRespawn=30;map.placeObject(18,15,loot);map.setCreatorLayers({{WalkMode::Block,true,100,true}});Cell marker;marker.object=Object::EntranceMarker;map.placeObject(19,15,marker);
     // Find the deterministic host deployment point, then place an openable crate
     // there without introducing a spawn collision.
     World probe;probe.startLanMatch(map,{0,1},1);require(!probe.deployPlayer(1,Object::PistolSoldier),"probe deploy");
@@ -271,7 +339,7 @@ void checkLan(const std::filesystem::path& root){
     require(!client.preview(),"map not installed before download");
     client.downloadMap();
     for(int i=0;i<2000&&client.downloadingMap();++i)pump();
-    require(client.preview()&&client.preview()->at(20,15).opacity==70&&client.preview()->at(20,15).drawOrder==9&&client.preview()->at(20,15).terrainRotation==3&&client.preview()->barriers().back().w==300&&client.preview()->at(18,15).lootMin==15&&client.preview()->at(18,15).lootRespawn==30&&client.preview()->at(18,15).lootMode==LootMode::Both&&client.preview()->creatorLayers()[0].interactive,"v19 LAN map transfer");
+    require(client.preview()&&client.preview()->at(20,15).opacity==70&&client.preview()->at(20,15).drawOrder==9&&client.preview()->at(20,15).terrainRotation==3&&client.preview()->barriers().back().w==300&&client.preview()->at(18,15).lootMin==15&&client.preview()->at(18,15).lootRespawn==30&&client.preview()->at(18,15).lootMode==LootMode::Both&&client.preview()->creatorLayers()[0].interactive&&client.preview()->at(19,15).object==Object::EntranceMarker,"v20 LAN map transfer");
     host.setReady(true);client.setReady(true);
     for(int i=0;i<400&&!host.canStart();++i)pump();
     require(host.canStart()&&host.start(a),"both ready start");
@@ -287,14 +355,14 @@ void checkLan(const std::filesystem::path& root){
     for(int i=0;i<50;++i){pump();client.advance(b,0.f);if(a.metrics().ticks==b.metrics().ticks)break;}
     require(client.inMatch()&&a.metrics().ticks==b.metrics().ticks&&a.metrics().ticks>=120,"120+ synchronized ticks/checksums");
     require(a.at(lx,lr).lootCycle==1&&b.at(lx,lr).lootCycle==1&&a.resources(a.team(),Economy::ResourceType::Electronics)==b.resources(a.team(),Economy::ResourceType::Electronics),"LAN loot collected and respawned identically");
-    std::cout<<"PASS UDP discovery, TCP lobby, protocol 59 map download and synchronized match\n";
+    std::cout<<"PASS UDP discovery, TCP lobby, protocol 60 map download and synchronized match\n";
 }
 }
 int main(){
     const auto root=std::filesystem::temp_directory_path()/("ap_regression_"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     try{
         std::filesystem::create_directories(root);
-        checkMaps(root);checkLayeredCreator(root);checkBarrierLayer(root);checkLayerFade();checkExistingMaps();checkWorld();checkLoot(root);checkLan(root);
+        checkMaps(root);checkLayeredCreator(root);checkBarrierLayer(root);checkLayerFade();checkExistingMaps();checkWorld();checkLoot(root);checkPolish(root);checkLan(root);
         std::filesystem::remove_all(root);std::cout<<"ALL HEADLESS REGRESSIONS PASSED\n";return 0;
     }catch(const std::exception& e){std::cerr<<"FAIL: "<<e.what()<<"\n";std::filesystem::remove_all(root);return 1;}
 }

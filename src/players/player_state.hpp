@@ -15,7 +15,7 @@ struct PlayerState {
     std::array<Weapons::Ammunition,5> ammo{Weapons::Ammunition{},Weapons::Ammunition{},Weapons::Ammunition{},Weapons::Ammunition{},Weapons::Ammunition{}};
     bool sentry=true;
     bool awaitingDeployment=false;
-    float respawnRemaining=0;
+    float respawnRemaining=0, deathRemaining=0;
     MatchStats stats{};
     int mines=3;
     bool repairSelected=false;
@@ -24,3 +24,4 @@ struct PlayerState {
     Entities::EntityId controlled() const { return vehicle?vehicle:infantry; }
 };
 }
+

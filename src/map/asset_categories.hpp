@@ -4,9 +4,9 @@
 #include <cstdlib>
 #include <string>
 namespace Battlefield {
-enum class AssetCategory { All, Nature, Roads, Floors, Walls, Roofs, Furniture, Crates, Industrial, Decorations, Loot, Units, Bases, Other, Favorites, Recent };
-inline constexpr const char* assetCategoryNames[]={"All assets","Nature","Roads & markings","Floors & ground","Walls & doors","Roofs","Furniture & interior","Crates & containers","Industrial & barriers","Decorations & debris","Loot crates","Units","Bases & turrets","Other","Favorites","Recently used"};
-inline constexpr int assetCategoryCount=int(AssetCategory::Recent)+1;
+enum class AssetCategory { All, Nature, Roads, Floors, Walls, Roofs, Furniture, Crates, Industrial, Decorations, Loot, Units, Bases, Other, Favorites, Recent, Entrances };
+inline constexpr const char* assetCategoryNames[]={"All assets","Nature","Roads & markings","Floors & ground","Walls & doors","Roofs","Furniture & interior","Crates & containers","Industrial & barriers","Decorations & debris","Loot crates","Units","Bases & turrets","Other","Favorites","Recently used","Entrances"};
+inline constexpr int assetCategoryCount=int(AssetCategory::Entrances)+1;
 // The repository's original tilesheet is numbered from left to right, 27 columns.
 // Classification changes display only, never persisted catalogue IDs.
 inline AssetCategory shooterCategory(int n){
@@ -32,7 +32,8 @@ inline AssetCategory objectCategory(int id){
     const auto o=Object(id);
     if(isStructure(o)||isDefenseTurret(o))return C::Bases;
     if(isCombatUnit(o))return C::Units;
-    if(id>=roofObjectStart)return C::Roofs;
+    if(isEntranceMarker(o))return C::Entrances;
+    if(id>=roofObjectStart&&id<roofObjectStart+roofTileCount)return C::Roofs;
     if(id>=baseTileObjectStart)return terrainCategory(id-baseTileObjectStart);
     if(id>=shooterObjectStart)return terrainCategory(id-shooterObjectStart+shooterTerrainStart);
     if(isLootCrate(o))return C::Loot;

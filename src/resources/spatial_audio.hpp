@@ -84,6 +84,11 @@ public:
             pruneVoices();sound=heavyExplosion;gain*=.60f;break;
         case EventType::MineExploded:sound=heavyExplosion;gain*=.60f;break;
         case EventType::ObjectDestroyed:sound=explosion;break;
+        case EventType::CrateDestroyed:sound=(e.variant&2u)?explosion:impact;gain*=.65f;break;
+        case EventType::CrateOpened:sound=impact;gain*=.20f;break;
+        case EventType::InfantryKilled:case EventType::RobotDestroyed:
+            for(auto& voice:voices)if(voice.sourceEntity==e.entity&&e.entity)StopSound(voice.sound);
+            pruneVoices();sound=impact;gain*=.45f;break;
         case EventType::VehicleEntered:sound=enter;break;
         case EventType::VehicleExited:sound=leave;break;
         case EventType::WeaponReloaded:{
@@ -317,3 +322,4 @@ private:
     std::vector<RepairChannel> repairing;
 };
 }
+

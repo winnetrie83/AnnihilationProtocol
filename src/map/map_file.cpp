@@ -31,7 +31,7 @@ void MapFile::save(const std::string& name, const MapData& map) const {
     struct Cleanup {std::filesystem::path path;~Cleanup(){std::error_code ec;std::filesystem::remove(path,ec);}} cleanup{temporary};
     std::ofstream out(temporary);
     if (!out) throw std::runtime_error("Cannot open map for writing");
-    out << "{\n  \"version\": 19,\n  \"width\": " << map.width() << ",\n  \"height\": " << map.height() << ",\n  \"layers\": " << map.layers() << ",\n  \"cells\": [\n";
+    out << "{\n  \"version\": 20,\n  \"width\": " << map.width() << ",\n  \"height\": " << map.height() << ",\n  \"layers\": " << map.layers() << ",\n  \"cells\": [\n";
     for (int y = 0; y < map.objectRows(); ++y) {
         for (int x = 0; x < map.width(); ++x) {
             const Cell& cell = map.at(x,y);
@@ -92,7 +92,7 @@ MapData MapFile::load(const std::string& name) const {
     std::ifstream in(path(name));
     if (!in) throw std::runtime_error("Map file not found");
     expect(in,'{'); key(in,"version");
-    const int version = number(in,19);
+    const int version = number(in,20);
     if (version == 0) throw std::runtime_error("Unsupported map version");
     int width=defaultCols, height=defaultRows, legacyPlayer=0;
     if (version>=3) {
@@ -106,7 +106,7 @@ MapData MapFile::load(const std::string& name) const {
     for (int i = 0; i < width*height*layers; ++i) {
         if (i != 0) expect(in,',');
         expect(in,'['); int terrain = number(in,version == 1 ? 4 : int(terrainCatalog.size())-1);
-        expect(in,','); int object = number(in,version == 1 ? 2 : version<7 ? 46 : version<9 ? 56 : version==9 ? 60 : version==10 ? 47 : version==11 ? 63 : version<15 ? 590 : int(objectCatalog.size())-1);
+        expect(in,','); int object = number(in,version == 1 ? 2 : version<7 ? 46 : version<9 ? 56 : version==9 ? 60 : version==10 ? 47 : version==11 ? 63 : version<15 ? 590 : version<20 ? 677 : int(objectCatalog.size())-1);
         expect(in,','); int spawn = number(in,version>=3 ? maxPlayers : 1);
         if (version<3 && spawn) {
             spawn=++legacyPlayer;

@@ -91,18 +91,24 @@ struct CombatUnit {
     // Wreck lifetime is simulation time; keep entity IDs stable for player references.
     static constexpr float wreckHold=25.f, wreckFade=5.f;
     float wreckAge=0.f;
+    bool deploymentPlaceholder=false, dispersed=false; // Initial slot is not a casualty.
+    static constexpr float infantryWreckHold=7.f, infantryWreckFade=4.f;
     float passiveRepair=0.f;
     int linkGroup=0;
     AnnihilationProtocol::Vec surfaceVelocity{};
     int turretSite=-1; // map index for rebuildable defense turrets; never for sentries
     float captureProgress=0.f;
     std::uint8_t capturingTeam=neutralTeam;
-    void ageWreck(float dt) { if(!alive()&&isTank(type))wreckAge=std::min(wreckHold+wreckFade,wreckAge+dt); }
+    void ageWreck(float dt) { if(!alive()&&!deploymentPlaceholder)wreckAge=std::min(wreckHold+wreckFade,wreckAge+dt); }
     float wreckOpacity() const {
-        return !alive()&&isDefenseTurret(type)?0.f:!alive()&&isTank(type)?std::clamp((wreckHold+wreckFade-wreckAge)/wreckFade,0.f,1.f):1.f;
+        if(deploymentPlaceholder||dispersed)return 0.f;
+        if(alive())return 1.f;
+        if(isDefenseTurret(type))return 0.f;
+        const float hold=isTank(type)?wreckHold:infantryWreckHold,fade=isTank(type)?wreckFade:infantryWreckFade;
+        return std::clamp((hold+fade-wreckAge)/fade,0.f,1.f);
     }
     bool alive() const { return health>0; }
-    bool present() const { return aboard==0; }
+    bool present() const { return aboard==0&&!deploymentPlaceholder; }
     float radius() const { return unitSpec(type).radius*size; }
 };
 inline void advanceTracks(CombatUnit& u,AnnihilationProtocol::Vec old,float oldHeading){
@@ -122,3 +128,4 @@ struct Mine {
     Entities::PlayerId owner=0;
 };
 }
+

@@ -1,3 +1,11 @@
+## 0.3.1 - Gameplay & Visual Polish
+- Add an original rotatable, scalable, non-solid entrance marker above roof layers, categorized under Entrances; save and group it with custom objects without changing the barrier geometry.
+- Remove destroyed crate remains for configured and legacy loot crates; use material-specific fragments, sparks/dust and a short lid animation for manual opening. Keep collection, salvage amounts, respawn settings and collision rules.
+- Add four matching resource icons for credits, metal, electronics and oil; retain existing assets and include editable SVG sources.
+- Distinguish initial deployment placeholders from real destroyed players, including AI and tactical intel; add a 2.5-second death overlay before the existing respawn countdown.
+- Add stylized infantry hit/death particles and temporary ground stains, occasional heavy explosive dispersion, and robot sparks. Preserve vehicle wrecks and existing Fog of War.
+- Map format 20, LAN protocol 60; existing map IDs and backward reading retained. Extend headless tests for markers, loot, deployment and real combat death, cosmetic effects and LAN map transfer.
+
 ## 0.3.0 - Asset Library, Roof Tiles & Interactive Loot
 - Append 45 roof terrain/object aliases and their original modular PNG tiles (flat, terracotta, slate and steel); preserve all existing asset IDs and graphics.
 - Categorize existing shooter tiles using the repository tilesheet; searchable thumbnail grid, category filter, persistent favorites and session recents. Custom object list remains searchable.

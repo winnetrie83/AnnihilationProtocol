@@ -47,10 +47,13 @@ void World::damageObject(int index,int damage,std::uint8_t attackerTeam) {
     }else if(cell.lootAmount>0&&pickups.size()<2048)pickups.push_back({p,cell.lootAmount,Economy::ResourceType(cell.lootType)});
     const int group=cell.linkGroup;const bool explosion=cell.canExplode;
     const Cell former=cell;
-    cell.clearObject();cell.object=rule.wreck;cell.solid=false;cell.walkMode=WalkMode::OnTop;
-    if(rule.wreck!=Object::None){cell.offsetX=former.offsetX;cell.offsetY=former.offsetY;
+    cell.clearObject();cell.object=isLootCrate(former.object)?Object::None:rule.wreck;cell.solid=false;cell.walkMode=WalkMode::OnTop;
+    if(cell.object!=Object::None){cell.offsetX=former.offsetX;cell.offsetY=former.offsetY;
         cell.rotation=former.rotation;cell.sizePercent=former.sizePercent;cell.drawOrder=former.drawOrder;cell.opacity=former.opacity;}
-    map.setCell(x,y,cell);emit(Engine::EventType::ObjectDestroyed,p);++destroyed;
+    map.setCell(x,y,cell);
+    if(isLootCrate(former.object))emit(Engine::EventType::CrateDestroyed,p,0,0,Weapons::ProjectileType::Pistol,90.f*former.rotation,(former.object==Object::MetalCrate?1u:0u)|(explosion?2u:0u),former.sizePercent/100.f);
+    else emit(Engine::EventType::ObjectDestroyed,p);
+    ++destroyed;
     if(explosion)explodeProp(p);
     destroyLinked(group);
 }
@@ -59,7 +62,7 @@ void World::explodeProp(Vec p){
 
         // Neutral hazard: nearby units on either team can take damage, but cover blocks the blast.
         for(auto& u:registry.all())if(u.alive()&&u.present()){
-            float d=std::hypot(u.pos.x-p.x,u.pos.y-p.y);if(d<96.f&&clearShot(p,u.pos))damageUnit(u,std::max(1,int(100.f*(1.f-d/96.f))));
+            float d=std::hypot(u.pos.x-p.x,u.pos.y-p.y);if(d<96.f&&clearShot(p,u.pos))damageUnit(u,std::max(1,int(100.f*(1.f-d/96.f))),0,Weapons::ProjectileType::CannonShell);
         }
         // Chain reaction only through nearby destructible props; clear the source first.
         for(int yy=0;yy<map.objectRows();++yy)for(int xx=0;xx<map.width();++xx){const auto& other=map.at(xx,yy);if(other.object==Object::None||!other.canExplode||other.indestructible||(!other.blocks()&&!other.canBreakLoot())||isStructure(other.object))continue;auto q=map.position(xx,yy,other);if(std::hypot(q.x-p.x,q.y-p.y)<96.f){auto& h=objectHits[yy*map.width()+xx];h=255-1;damageObject(yy*map.width()+xx,100,neutralTeam);}}
@@ -83,17 +86,16 @@ void World::finishLoot(int index,bool opened,std::uint8_t team){
     const auto resource=Economy::ResourceType(former.lootType);
     if(opened&&team<teamResources.size())teamResources[team].add(resource,amount);
     else if(pickups.size()<2048)pickups.push_back({p,amount,resource});
-    Cell wreck=former;wreck.clearObject();wreck.object=ruleFor(former.object).wreck;
-    wreck.offsetX=former.offsetX;wreck.offsetY=former.offsetY;wreck.rotation=former.rotation;
-    wreck.sizePercent=former.sizePercent;wreck.drawOrder=former.drawOrder;wreck.opacity=former.opacity;
-    wreck.prefabId=former.prefabId;wreck.solid=false;wreck.walkMode=WalkMode::OnTop;
-    wreck.lootCycle=former.lootCycle;
-    wreck.lootRemaining=float(former.lootRespawn);
-    map.setCell(x,y,wreck);objectHits.at(index)=0;
+    Cell empty=former;empty.clearObject();empty.solid=false;empty.walkMode=WalkMode::OnTop;
+    empty.lootCycle=former.lootCycle;
+    empty.lootRemaining=float(former.lootRespawn);
+    map.setCell(x,y,empty);objectHits.at(index)=0;
     if(former.lootRespawn>0)respawningLoot.push_back(index);
-    // Safe opening must not play the destruction sound/particles or trigger linked damage.
+    // Opening plays only a lid animation; destruction generates fragments.
+    const unsigned variant=(former.object==Object::MetalCrate?1u:0u)|(!opened&&former.canExplode?2u:0u);
+    emit(opened?Engine::EventType::CrateOpened:Engine::EventType::CrateDestroyed,p,0,0,Weapons::ProjectileType::Pistol,90.f*former.rotation,variant,former.sizePercent/100.f);
     if(!opened){
-        emit(Engine::EventType::ObjectDestroyed,p);++destroyed;
+        ++destroyed;
         if(former.canExplode)explodeProp(p);
         destroyLinked(former.linkGroup);
     }
@@ -129,7 +131,7 @@ void World::destroyLinked(int group){
         if(c.object==Object::None)continue;
         const auto rule=ruleFor(c.object);
         if(c.blocks()&&(rule.hits||c.walkMode==WalkMode::Block)){objectHits.at(y*map.width()+x)=rule.hits?rule.hits-1:2;damageObject(y*map.width()+x,1,neutralTeam);}
-        else{const Vec p{float(x*tile+c.offsetX),float(map.physicalY(y)*tile+c.offsetY)};c.clearObject();map.setCell(x,y,c);emit(Engine::EventType::ObjectDestroyed,p);++destroyed;}
+        else{const Vec p=map.position(x,y,c);const auto former=c;c.clearObject();map.setCell(x,y,c);if(isLootCrate(former.object))emit(Engine::EventType::CrateDestroyed,p,0,0,Weapons::ProjectileType::Pistol,90.f*former.rotation,former.object==Object::MetalCrate?1u:0u,former.sizePercent/100.f);else emit(Engine::EventType::ObjectDestroyed,p);++destroyed;}
     }
     for(auto& u:registry.all())if(u.linkGroup==group){u.linkGroup=0;if(u.alive())damageUnit(u,u.health);}
 }

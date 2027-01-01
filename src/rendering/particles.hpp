@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <unordered_map>
 namespace Rendering {
-enum class ParticleKind { Flash, Smoke, Dust, Fire, Casing, Track, Spark, Burst };
+enum class ParticleKind { Flash, Smoke, Dust, Fire, Casing, Track, Spark, Burst, CrateFragment, CrateLid, BloodDrop, BloodStain, GearFragment };
 struct Particle {
     AnnihilationProtocol::Vec pos, velocity;
     float age, lifetime, radius;
@@ -29,7 +29,14 @@ class ParticleSystem {
 public:
     void clear(){particles.clear();groundTracks.clear();trackOrigins.clear();sampleTime=0;}
     void update(float dt){
-        for(auto& p:particles){p.age+=dt;p.pos.x+=p.velocity.x*dt;p.pos.y+=p.velocity.y*dt;}
+        for(auto& p:particles){
+            p.age+=dt;p.pos.x+=p.velocity.x*dt;p.pos.y+=p.velocity.y*dt;
+            if(p.kind==ParticleKind::CrateFragment||p.kind==ParticleKind::CrateLid||p.kind==ParticleKind::GearFragment||p.kind==ParticleKind::BloodDrop){
+                const float drag=std::exp(-dt*3.5f);
+                p.velocity.x*=drag;p.velocity.y*=drag;
+                if(p.kind!=ParticleKind::BloodDrop)p.heading+=dt*(p.variant&1u?180.f:-145.f);
+            }
+        }
         particles.erase(std::remove_if(particles.begin(),particles.end(),[](const Particle& p){return p.age>=p.lifetime;}),particles.end());
         for(auto& p:groundTracks)p.age+=dt;
         groundTracks.erase(std::remove_if(groundTracks.begin(),groundTracks.end(),[](const Particle& p){return p.age>=p.lifetime;}),groundTracks.end());
@@ -44,6 +51,44 @@ public:
         }else if(e.type==EventType::ProjectileImpact){
             add({e.position,{},0,.15f,heavy?12.f:5.f,ParticleKind::Spark});
             if(heavy)add({e.position,{2,-7},0,.7f,9,ParticleKind::Smoke});
+        }else if(e.type==EventType::CrateDestroyed){
+            const float s=std::clamp(e.scale,.5f,2.f);
+            const bool metal=(e.variant&1u)!=0,explosive=(e.variant&2u)!=0;
+            const int count=metal?11:14;
+            for(int i=0;i<count;++i){
+                const float angle=e.heading+360.f*i/count+float((i*17)%19)-9.f;
+                const auto dir=AnnihilationProtocol::forward(angle);
+                const float speed=(47.f+float((i*31)%65))*(explosive?1.4f:1.f)*s;
+                add({{e.position.x+dir.x*3*s,e.position.y+dir.y*3*s},{dir.x*speed,dir.y*speed},0,.53f+.04f*(i%6),(metal?2.8f:4.7f)*s,ParticleKind::CrateFragment,angle,e.variant});
+                if(metal&&i%2==0)add({e.position,{dir.x*speed,dir.y*speed},0,.22f,3.8f*s,ParticleKind::Spark,angle});
+            }
+            add({e.position,{},0,.42f,14.f*s,ParticleKind::Dust});
+            if(explosive)add({e.position,{},0,.26f,17.f*s,ParticleKind::Burst});
+        }else if(e.type==EventType::CrateOpened){
+            const float s=std::clamp(e.scale,.5f,2.f);
+            auto dir=AnnihilationProtocol::forward(e.heading);
+            add({e.position,{dir.x*30*s,dir.y*30*s},0,.38f,10.f*s,ParticleKind::CrateLid,e.heading,e.variant});
+        }else if(e.type==EventType::InfantryHit||e.type==EventType::InfantryKilled){
+            const bool killed=e.type==EventType::InfantryKilled,dispersed=killed&&(e.variant&1u);
+            const float s=std::clamp(e.scale,.5f,2.f);
+            const int count=dispersed?17:killed?10:4;
+            for(int i=0;i<count;++i){
+                const float angle=e.heading+(killed?360.f*i/count:float(i*20-30))+float((i*13)%15)-7.f;
+                const auto dir=AnnihilationProtocol::forward(angle);
+                const float speed=(26.f+(i*29)%65)*(dispersed?1.6f:1.f)*s;
+                add({e.position,{dir.x*speed,dir.y*speed},0,.22f+.035f*(i%4),(1.2f+.45f*(i%3))*s,ParticleKind::BloodDrop,angle,unsigned(i%3)});
+                const auto stain=AnnihilationProtocol::Vec{e.position.x+dir.x*speed*.09f,e.position.y+dir.y*speed*.09f};
+                if(killed||i==0)add({stain,{},0,killed?17.f:9.f,(killed?2.4f:1.7f)*s,ParticleKind::BloodStain,angle,unsigned(i%3)});
+                if(dispersed&&i%3==0)add({e.position,{dir.x*speed,dir.y*speed},0,.60f,3.8f*s,ParticleKind::GearFragment,angle,unsigned(i%2)});
+            }
+            if(killed)add({e.position,{},0,18.f,(dispersed?8.f:6.f)*s,ParticleKind::BloodStain,e.heading,1});
+        }else if(e.type==EventType::RobotDestroyed){
+            for(int i=0;i<10;++i){
+                auto dir=AnnihilationProtocol::forward(36.f*i);
+                add({e.position,{dir.x*62,dir.y*62},0,.6f,3.5f,ParticleKind::GearFragment,36.f*i,1});
+                add({e.position,{dir.x*82,dir.y*82},0,.25f,4.f,ParticleKind::Spark,36.f*i});
+            }
+            add({e.position,{},0,.65f,10.f,ParticleKind::Smoke});
         }else if(e.type==EventType::MineExploded||e.type==EventType::UnitDestroyed||e.type==EventType::ObjectDestroyed){
             add({e.position,{},0,.25f,e.type==EventType::UnitDestroyed?23.f:16.f,ParticleKind::Burst});
             for(int i=0;i<8;++i){
@@ -105,3 +150,4 @@ private:
     float sampleTime=0;
 };
 }
+

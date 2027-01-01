@@ -41,7 +41,7 @@ void Editor::palette(const Rendering::GameAssets& assets,int height){
     skin.field(search,editingSearch);UI::Skin::label(assetSearch.empty()?"Search assets...":assetSearch.c_str(),search,14,assetSearch.empty()?GRAY:RAYWHITE);
     if(paletteTab!=4){
         std::vector<int> choices{0};
-        if(paletteTab<=1){for(int c=1;c<=int(C::Decorations);++c)choices.push_back(c);if(paletteTab==1)choices.push_back(int(C::Loot));choices.push_back(int(C::Other));}
+        if(paletteTab<=1){for(int c=1;c<=int(C::Decorations);++c)choices.push_back(c);if(paletteTab==1){choices.push_back(int(C::Loot));choices.push_back(int(C::Entrances));}choices.push_back(int(C::Other));}
         choices.push_back(int(C::Favorites));choices.push_back(int(C::Recent));
         if(std::find(choices.begin(),choices.end(),category)==choices.end())category=0;
         int choice=int(std::find(choices.begin(),choices.end(),category)-choices.begin());
@@ -131,9 +131,9 @@ void Editor::palette(const Rendering::GameAssets& assets,int height){
         if(hover)hoverName=label;
         if(!hover||!IsMouseButtonPressed(MOUSE_BUTTON_LEFT))continue;
         skin.selectionSound();int group=editingPrefab;cancelTool();editingPrefab=group;use(paletteTab,id);
-        const bool roof=terrainTab?id>=roofTerrainStart:id>=roofObjectStart;
+        const bool roof=terrainTab?id>=roofTerrainStart:id>=roofObjectStart&&id<roofObjectStart+roofTileCount;
         if(roof&&!chooseLayer(false))continue;
-        if(!terrainTab&&isLootCrate(Object(id))&&!chooseLayer(true))continue;
+        if(!terrainTab&&(isLootCrate(Object(id))||isEntranceMarker(Object(id)))&&!chooseLayer(true))continue;
         if(terrainTab&&(!roof||creator)){mode=Mode::Terrain;terrainId=id;}
         else {
             mode=Mode::Object;brush=Cell{};brush.object=terrainTab?tileObject(Terrain(id)):Object(id);
@@ -142,6 +142,7 @@ void Editor::palette(const Rendering::GameAssets& assets,int height){
             brush.team=(isStructurePlatform(brush.object)||isDefenseTurret(brush.object)||!supportsTeamOwnership(brush.object))?neutralTeam:activeTeam;
             if(isFunctionalStructure(brush.object)&&brush.team==neutralTeam)brush.team=0;
             if(roof){brush.walkMode=WalkMode::Under;brush.solid=false;brush.indestructible=true;if(terrainTab){paletteTab=1;category=int(C::Roofs);page=0;}}
+            if(isEntranceMarker(brush.object)){brush.walkMode=WalkMode::OnTop;brush.solid=false;brush.indestructible=true;brush.seeThrough=false;message="Place at the doorway; rotate arrow towards interior";}
             if(isLootCrate(brush.object)){brush.walkMode=WalkMode::Block;brush.solid=true;brush.lootAmount=20;brush.lootMode=LootMode::Both;}
         }
         // Selection can switch tab; stop processing the old results immediately.

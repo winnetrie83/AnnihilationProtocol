@@ -22,19 +22,20 @@ enum class Object : std::uint16_t { None, Sandbag, Tree, BeigeSandbag, OpenSandb
     MetalBarricade, WoodBarricade, RedFence, YellowFence, LargeOilSpill, SmallOilSpill, GreenTwigs, BrownTwigs,
     BeigeOpenSandbag, CrookedWire, StraightWire, GreenLeaf, BrownLeaf, WoodCrateWreck, MetalCrateWreck, RedBarrelWreck, GreenBarrelWreck, BlackBarrelWreck, RustBarrelWreck, LightTank, MediumTank, HeavyTank, MammothTank, PistolSoldier, ShotgunSoldier, RifleSoldier, BazookaSoldier, PhantomSoldier, HeavyRobot, GatlingTurret, CannonTurret, RocketTurret, SentryGun, CombatRobot,
     RadarPlatform, OilRefineryPlatform, VehicleRepairPlatform, HospitalPlatform, ElectronicsPlatform, MetalPlantPlatform, MainBuildingPlatform, EnergyPlantPlatform,
-    RadarStation, OilRefinery, VehicleRepairCenter, Hospital, ElectronicsPlant, MetalProcessingPlant, MainBuilding, EnergyPlant, GatlingPlatform, CannonPlatform, RocketPlatform, FlamethrowerTank=591, MicrowaveTank=592 };
+    RadarStation, OilRefinery, VehicleRepairCenter, Hospital, ElectronicsPlant, MetalProcessingPlant, MainBuilding, EnergyPlant, GatlingPlatform, CannonPlatform, RocketPlatform, FlamethrowerTank=591, MicrowaveTank=592, EntranceMarker=678 };
 inline constexpr int objectSearchPadding=6, maxObjectLayers=16, maxBarrierBlocks=65535, maxBarrierSpan=maxMapSize*tile;
 inline constexpr int maxCreatorLayers=64;
 enum class WalkMode : std::uint8_t { Legacy, Under, OnTop, Block };
 // Creator layers define a shared behavior for scenery. Empty layers are saved too.
 struct CreatorLayer { WalkMode mode=WalkMode::Block; bool seeThrough=true; int opacity=100; bool interactive=false; };
 enum class LootMode : std::uint8_t { Break, Open, Both };
+inline constexpr bool isEntranceMarker(Object o){return o==Object::EntranceMarker;}
 inline constexpr bool isLootCrate(Object o){return o==Object::WoodCrate||o==Object::MetalCrate;}
 inline constexpr Object tileObject(Terrain terrain) {
     return Object(int(terrain)>=roofTerrainStart?roofObjectStart+int(terrain)-roofTerrainStart:int(terrain)<shooterTerrainStart?baseTileObjectStart+int(terrain):shooterObjectStart+int(terrain)-shooterTerrainStart);
 }
 inline constexpr bool isTileObject(Object object) {
-    return (int(object)>=shooterObjectStart&&int(object)<int(Object::FlamethrowerTank))||int(object)>=baseTileObjectStart;
+    return (int(object)>=shooterObjectStart&&int(object)<int(Object::FlamethrowerTank))||(int(object)>=baseTileObjectStart&&int(object)<roofObjectStart+roofTileCount);
 }
 
 inline constexpr int maxPrefabId=65535, maxDrawOrder=65535;
@@ -78,9 +79,9 @@ inline constexpr Object baseStructure(Object object) {
 inline constexpr Object platformFor(Object object) {return isTurret(object)?Object(int(Object::GatlingPlatform)+int(object)-int(Object::GatlingTurret)):isFunctionalStructure(object)?Object(int(object)-8):object;}
 // Default placement collision; the editor can still override it.
 inline constexpr bool defaultSolid(Object object) {
-    return int(object)>=shooterObjectStart || (object != Object::None && object < Object::LargeOilSpill) ||
+    return !isEntranceMarker(object) && (int(object)>=shooterObjectStart || (object != Object::None && object < Object::LargeOilSpill) ||
            object == Object::BeigeOpenSandbag || object == Object::CrookedWire ||
-           object == Object::StraightWire || isCombatUnit(object) || isStructure(object);
+           object == Object::StraightWire || isCombatUnit(object) || isStructure(object));
 }
 // Background and object data are separate layers, even when stored in one grid cell.
 struct Cell {
@@ -104,7 +105,7 @@ struct Cell {
     bool configuredLoot() const { return isLootCrate(object)&&lootAmount>0&&walkMode!=WalkMode::Legacy; }
     bool canOpenLoot() const { return configuredLoot()&&lootMode!=LootMode::Break; }
     bool canBreakLoot() const { return configuredLoot()&&lootMode!=LootMode::Open&&!indestructible; }
-    WalkMode movementMode() const { return isStructure(object)||isCombatUnit(object)?WalkMode::Block:walkMode==WalkMode::Legacy?(solid?WalkMode::Block:WalkMode::OnTop):walkMode; }
+    WalkMode movementMode() const { return isEntranceMarker(object)?WalkMode::OnTop:isStructure(object)||isCombatUnit(object)?WalkMode::Block:walkMode==WalkMode::Legacy?(solid?WalkMode::Block:WalkMode::OnTop):walkMode; }
     bool overhead() const { return object!=Object::None && movementMode()==WalkMode::Under; }
     // Match-only state; map files contain initial ownership and object type.
     int structureHealth=0;
@@ -133,6 +134,7 @@ struct Cell {
 
 inline void applyCreatorLayer(Cell& c,const CreatorLayer& layer) {
     if(c.object==Object::None||supportsTeamOwnership(c.object))return;
+    if(isEntranceMarker(c.object)){c.solid=false;c.walkMode=WalkMode::OnTop;c.seeThrough=false;c.indestructible=true;c.linkGroup=0;c.slippery=c.sticky=c.canExplode=false;return;}
     if(layer.interactive){c.linkGroup=0;if(c.movementMode()==WalkMode::Under)c.walkMode=WalkMode::OnTop;return;}
     c.walkMode=layer.mode;c.solid=layer.mode==WalkMode::Block;
     c.seeThrough=layer.seeThrough;c.opacity=layer.opacity;

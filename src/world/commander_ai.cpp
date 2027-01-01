@@ -81,7 +81,7 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick){
     observe(w,in,p.team,tick);
     const bool armored=type==2,defensive=type==3,engineer=type==6,economic=type==7,aggressive=type==5;
     if(w.needsDeployment(id)){
-        if(p.respawnRemaining>0||!w.hasHQ(p.team)||tick%30!=id%30)return order;
+        if(p.deathRemaining>0||p.respawnRemaining>0||!w.hasHQ(p.team)||tick%30!=id%30)return order;
         b={};Object role=Object::RifleSoldier,vehicle=Object::None;
         if(armored){role=Object::PistolSoldier;for(auto v:{Object::MicrowaveTank,Object::HeavyTank,Object::FlamethrowerTank,Object::MediumTank,Object::LightTank})if(w.canAfford(p.team,Players::deploymentCost(role,v))){vehicle=v;break;}}
         else if(engineer&&w.canAfford(p.team,Players::classCost(Object::ShotgunSoldier)))role=Object::ShotgunSoldier;

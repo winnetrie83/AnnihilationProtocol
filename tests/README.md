@@ -1,4 +1,4 @@
-# Headless regression tests – Annihilation Protocol 0.3.0
+# Headless regression tests – Annihilation Protocol 0.3.1
 
 Run from the root of the full project (including its original maps).
 
@@ -12,7 +12,9 @@ the game first. Firewall or sandbox restrictions can prevent socket tests.
 
 ## Verified in the development environment
 - All five existing .json map and prefab files load.
-- Map format 19 validation and save/load, preservation of previous terrain
+- Entrance marker category, non-solid canonicalization, prefab stamp and map roundtrip.
+- Crate removal and effects, initial deployment invisibility, actual combat death, sequential respawn timers and particle expiry.
+- Map format 20 validation and save/load, preservation of previous terrain
   and its rotation, logical layers, opacity, compact copying and group transforms.
 - Actual overlapping floor/solid/roof layers, layer-wide style changes, add/delete/reorder
   and persistence, legacy object conversion, existing hous1_floor overlap, and
@@ -31,4 +33,4 @@ Native graphics/audio, Windows build and discovery between physical machines
 are not verified by these tests. The CMD script is provided for target-PC testing.
 
 This incremental patch is based on the previously delivered version 0.2.6.1. Extract it into the repository root, not into a new blank game
-folder. It does not replace maps or existing assets; 45 roof PNGs are added. All clients must use LAN protocol 59.
+folder. It does not replace maps or existing assets; five new gameplay PNGs and their editable SVG sources are added. All clients must use LAN protocol 60.

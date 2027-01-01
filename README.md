@@ -5,8 +5,8 @@
 Annihilation Protocol is een in ontwikkeling zijnde tank- en infanteriegame voor het vak C++ binnen de opleiding Elektronica-ICT aan Hogeschool PXL. Je bestuurt zelf een soldaat of voertuig, werkt samen met je team, verovert bouwplaatsen, beheert grondstoffen en probeert het vijandelijke team uit te schakelen. De ingebouwde map editor maakt het mogelijk om eigen speelvelden en herbruikbare objecten te ontwerpen.
 
 - **Auteur:** Timmy Verrept (Winnetrie)
-- **Huidige codeversie:** 0.3.0 (Asset Library, Roof Tiles & Interactive Loot), boven op 0.2.6.1
-- **Mapformaat:** 19 | **LAN-protocol:** 59
+- **Huidige codeversie:** 0.3.1 (Gameplay & Visual Polish), boven op 0.3.0
+- **Mapformaat:** 20 | **LAN-protocol:** 60
 - **Repository:** [winnetrie83/AnnihilationProtocol](https://github.com/winnetrie83/AnnihilationProtocol)
 - **Ontwikkelstatus:** speelbaar prototype; verdere balans, tests en afwerking gepland.
 
@@ -107,7 +107,7 @@ Als de repository privé is, moet Git eerst toegang tot de repository hebben. Bi
 
 CMake kopieert `assets/` na het bouwen naar de uitvoermap. De ontwikkelbuild kent daarnaast de paden van de bronmap en kaarten. Kaarten worden in een ontwikkelomgeving opgeslagen in `maps/custom/`, herbruikbare objecten in `maps/objects/`; voor verpakte builds wordt zo nodig een schrijfbare app-data-map gebruikt.
 
-Gebruik voor een incrementele update altijd de bijbehorende basisversie. Pak de update-ZIP uit in de projecthoofdmap en overschrijf alleen de meegeleverde bestanden. Laat `.git/`, bestaande kaarten, instellingen en niet-meegeleverde assets intact. Deze update bevat geen uitvoerbare bestanden of vervangende assets; alleen 45 nieuwe daktiles in assets/RoofTiles/ worden toegevoegd. Gebruik op alle LAN-pc’s dezelfde nieuwe versie; oudere clients zijn niet compatibel met protocol 59. Kaarten van eerdere versies blijven leesbaar, maar kaarten in formaat 19 vereisen deze update.
+Gebruik voor een incrementele update altijd de bijbehorende basisversie. Pak de update-ZIP uit in de projecthoofdmap en overschrijf alleen de meegeleverde bestanden. Laat `.git/`, bestaande kaarten, instellingen en niet-meegeleverde assets intact. Deze update bevat geen uitvoerbare bestanden en voegt vijf originele PNG’s met SVG-bronbestanden toe in `assets/Gameplay/`. De bestaande assets blijven behouden. Gebruik op alle LAN-pc’s dezelfde nieuwe versie; oudere clients zijn niet compatibel met protocol 60. Kaarten van eerdere versies blijven leesbaar, maar kaarten in formaat 20 vereisen deze update.
 
 **Problemen oplossen:** controleer bij ontbrekende textures of de volledige assetmap aanwezig is; bouw daarna opnieuw. Als FetchContent faalt, controleer internettoegang/GitHub of installeer raylib 5.5 lokaal. Bij linkerfouten controleer de compilerkit en de CMake-cache. Bij Windows LAN-problemen controleer de firewall en hetzelfde protocolnummer op alle computers.
 
@@ -213,7 +213,13 @@ Reguliere kaarten en objecten uit oudere versies behouden hun vorige instellinge
 
 Kies Barrier layer in de creator of map editor. Kies de vaste blokgrootte (8, 16, 32 of 64 wereldpixels), plaats blokjes met links en verwijder met rechts. Slepen plaatst alleen rasteruitgelijnde blokjes. Bij het loslaten worden aangrenzende en overlappende blokken per prefab samengevoegd tot een exacte verzameling niet-overlappende rechthoeken. Dat is één logische collisionlaag, geen grote rechthoek die gaten of deuren dichtmaakt. Barrières worden alleen in de editor getoond; ze blokkeren beweging en projectielen in de game.
 
-Custom objects hebben een prefab-ID; ze kunnen als groep verplaatst, gekopieerd, geroteerd, geschaald en verwijderd worden. Edit individual parts blijft beschikbaar in de map editor. Destruction links werken onafhankelijk. Kaartformaat 19 bewaart de lootinstellingen en de laaginstellingen (ook lege lagen), de individuele onderdelen en de samengevoegde barrières. Bestaande objectbestanden worden bij het openen in de creator of de Custom-bibliotheek omgezet naar afzonderlijke onderdelen. Oude geplaatste prefabtegels worden bij het laden in de editor waar plaats beschikbaar is omgezet; oude kaarten zonder opgeslagen ondergrond vallen terug op gras. Een volledig bezette legacy-cel blijft ongewijzigd. Bewaar belangrijke kaarten onder een afzonderlijke naam voordat je ze migreert. De bestaande assets blijven ongewijzigd.
+**Ingangen markeren:** selecteer in Props de categorie Entrances. Plaats de Entrance Marker op de rand van het dak (eventueel vrij plaatsen in plaats van grid snap) en draai de pijl naar binnen. Deze marker ligt altijd boven het dak, is niet solid en wordt met het custom object opgeslagen, verplaatst en geroteerd. De marker opent zelf geen muur: laat bij het tekenen van de barrier grid een echte doorgang vrij.
+
+**Loot tijdens het spel:** een kapotgeschoten houten of metalen crate spat uiteen in korte materiaalspecifieke effecten en verdwijnt volledig. Handmatig openen toont een korte lid-animatie; de bestaande uitbetaling, salvage en respawn blijven gelden. Een crate zonder respawn blijft weg, een solid crate respawnt zodra de plek vrij is.
+
+**Overlijden en respawn:** wie nog geen klasse gekozen heeft, is niet op het slagveld aanwezig. Bij een echte dood verschijnt ongeveer 2,5 seconden YOU DIED; daarna start de bestaande drie seconden respawntijd, met de bestaande energiebonus. De wedstrijd loopt door. Soldaten krijgen gestileerde bloedspetters, bij zware explosies soms verspreide uitrustingsdeeltjes; robots vonken en voertuigen behouden hun wrakken. Fog of War en zichtberekening blijven ongewijzigd.
+
+Custom objects hebben een prefab-ID; ze kunnen als groep verplaatst, gekopieerd, geroteerd, geschaald en verwijderd worden. Edit individual parts blijft beschikbaar in de map editor. Destruction links werken onafhankelijk. Kaartformaat 20 bewaart de lootinstellingen en de laaginstellingen (ook lege lagen), de individuele onderdelen en de samengevoegde barrières. Bestaande objectbestanden worden bij het openen in de creator of de Custom-bibliotheek omgezet naar afzonderlijke onderdelen. Oude geplaatste prefabtegels worden bij het laden in de editor waar plaats beschikbaar is omgezet; oude kaarten zonder opgeslagen ondergrond vallen terug op gras. Een volledig bezette legacy-cel blijft ongewijzigd. Bewaar belangrijke kaarten onder een afzonderlijke naam voordat je ze migreert. De bestaande assets blijven ongewijzigd.
 
 
 ## Technische architectuur
@@ -253,7 +259,7 @@ Het overkoepelende UML-klassendiagram van de vorige release behandelt de project
 - [UML Studio JSON — bewerkbaar klassendiagram](uml/AnnihilationProtocol.json)
 - [UML-afbeelding op volledige grootte](uml/AnnihilationProtocol.png)
 
-**Diagram bijwerken voor 0.3.0:** open [UML Studio](https://winnetrie.be/techlab/uml_studio.php), gebruik de Free Editor en importeer `uml/AnnihilationProtocol.json`. Exporteer het diagram als PNG en sla deze op als `uml/AnnihilationProtocol.png`. Commit zowel de JSON als de PNG. De afbeelding wordt dan automatisch zichtbaar in deze README. De bestaande JSON en PNG worden in deze update niet vervangen; de aangepaste kaart- en editorvelden worden bij de volgende audit meegenomen. Het diagram is groot; zoom in op de relevante subsystemen. UML Studio tekent rechte verbindingslijnen, waardoor enkele lijnen elkaar of andere klassen kruisen. Voor een schaalbare export, of als de PNG-export te veel browsergeheugen vraagt, exporteer SVG als `uml/AnnihilationProtocol.svg` en vervang de twee `.png`-verwijzingen hierboven door `.svg`.
+**Diagram bijwerken voor 0.3.1:** open [UML Studio](https://winnetrie.be/techlab/uml_studio.php), gebruik de Free Editor en importeer `uml/AnnihilationProtocol.json`. Exporteer het diagram als PNG en sla deze op als `uml/AnnihilationProtocol.png`. Commit zowel de JSON als de PNG. De afbeelding wordt dan automatisch zichtbaar in deze README. De bestaande JSON en PNG worden in deze update niet vervangen; de aangepaste kaart- en editorvelden worden bij de volgende audit meegenomen. Het diagram is groot; zoom in op de relevante subsystemen. UML Studio tekent rechte verbindingslijnen, waardoor enkele lijnen elkaar of andere klassen kruisen. Voor een schaalbare export, of als de PNG-export te veel browsergeheugen vraagt, exporteer SVG als `uml/AnnihilationProtocol.svg` en vervang de twee `.png`-verwijzingen hierboven door `.svg`.
 
 **UML-notatie:** `+` is public, `-` is private. Een lege driehoek wijst naar de basisklasse; de gevulde ruit staat bij het bezittende geheel; een lege ruit stelt gedeeld bezit voor; een gewone lijn is een structurele associatie; een gestippelde pijl stelt afhankelijkheid voor. Multipliciteiten tonen hoeveel onderdelen bij een relatie horen. `GameApplication` gebruikt voornamelijk lokale objecten in `run()`; daarom zijn deze als dependencies weergegeven, niet als fictieve membervariabelen. De C++ structs verschijnen als UML-klassen met publieke attributen. Namespaces maken de concrete typen makkelijk vindbaar. Lange types kunnen in de editor visueel worden afgekapt; de volledige tekst blijft in de JSON beschikbaar. `RenderQueue` is een lokale helper van de vrije renderfunctie `drawWorld()`; zijn eigen onderdeel staat los van de directe klasse-relaties.
 
@@ -304,7 +310,7 @@ Status: **Aanwezig** = implementatie zichtbaar; **Deels** = verdere verificatie,
 
 | Zoekterm | Officiële omschrijving | Status | Bewijs / locatie |
 |---|---|---|---|
-| Vereiste 1: | 1. UML diagram of the entire planned project | Deels | JSON en diagram aanwezig; bijwerken voor 0.3.0 |
+| Vereiste 1: | 1. UML diagram of the entire planned project | Deels | JSON en diagram aanwezig; bijwerken voor 0.3.1 |
 | Vereiste 2: | 2. useful and correct abstraction (explain why) | Aanwezig | [`game_application.hpp`](src/application/game_application.hpp) – execute verbergt lifecycle en hoofdlus |
 | Vereiste 3: | 3. useful and correct encapsulation (explain why) | Aanwezig | [`world.hpp`](src/world/world.hpp) – private simulatiestatus, const views en commando's; ook `ammunition.hpp` |
 | Vereiste 4: | 4. useful and correct inheritance (explain why) | Aanwezig | [`medium_tank.hpp`](src/tanks/medium_tank.hpp) en de vijf andere tankheaders – erfenis van Tank |
@@ -396,7 +402,7 @@ Bekende beperkingen: AI-navigatie en balans zijn voorlopig; native raylib-render
 
 ### Planning
 
-- 0.3.0: native editor- en multiplayeracceptatietests, resterende UX en gameplay-stabiliteit. UML en beoordelingsvereisten bijwerken op basis van de werkende versie.
+- 0.3.x: native editor- en multiplayeracceptatietests, resterende UX en gameplay-stabiliteit. UML en beoordelingsvereisten bijwerken op basis van de werkende versie.
 - Basisvereisten demonstreren en OOP-review afronden; aanvullende criteria één voor één auditen.
 - Native clean build en multiplayeracceptatietests uitvoeren; eventuele echte bugtickets oplossen.
 - AI, gevechtsbalans, performance, geluid en gebruikersinterface verder verfijnen.

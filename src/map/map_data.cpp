@@ -33,6 +33,7 @@ MapData::MapData(int width, int height, const std::vector<Cell>& cells)
 const Cell& MapData::at(int x, int y) const { return cells.at(index(x, y)); }
 void MapData::setCell(int x, int y, Cell cell) {
     if(!supportsTeamOwnership(cell.object)) cell.team=neutralTeam;
+    if(isEntranceMarker(cell.object)){cell.solid=false;cell.walkMode=WalkMode::OnTop;cell.indestructible=true;cell.seeThrough=false;cell.linkGroup=0;cell.slippery=cell.sticky=cell.canExplode=false;}
     if(y>=rows){cell.terrain=Terrain::Grass;cell.prefabTerrain=false;cell.terrainPrefabId=0;cell.terrainUnderlay=Terrain::Grass;cell.terrainRotation=cell.terrainUnderlayRotation=0;}
     if(!cell.occupied()){cell.prefabId=0;cell.drawOrder=-1;}
     else if(cell.drawOrder<0)cell.drawOrder=y/rows;

@@ -35,6 +35,7 @@ inline constexpr Economy::ResourceCost deploymentCost(Battlefield::Object type,B
     for(std::size_t i=0;i<cost.size();++i)cost[i]+=v[i];
     return cost;
 }
-inline constexpr float respawnDelay=3.f;
+inline constexpr float respawnDelay=3.f, deathScreenDelay=2.5f;
 struct MatchStats { unsigned kills=0,deaths=0,damage=0,vehiclesDestroyed=0,vehiclesCaptured=0; };
 }
+

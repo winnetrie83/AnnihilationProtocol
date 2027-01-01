@@ -621,7 +621,7 @@ inline constexpr std::array<AssetEntry, 609> terrainCatalog{{
 }};
 inline constexpr int shooterObjectStart=67;
 inline constexpr int baseTileObjectStart=593;
-inline constexpr std::array<AssetEntry, 678> objectCatalog{{
+inline constexpr std::array<AssetEntry, 679> objectCatalog{{
     {"None", ""},
     {"Brown sandbag", "sandbagBrown", 64, 44},
     {"Green tree large", "treeGreen_large", 128, 128},
@@ -1300,6 +1300,7 @@ inline constexpr std::array<AssetEntry, 678> objectCatalog{{
     {terrainCatalog[606].name, terrainCatalog[606].sprite, 128, 128},
     {terrainCatalog[607].name, terrainCatalog[607].sprite, 128, 128},
     {terrainCatalog[608].name, terrainCatalog[608].sprite, 128, 128},
+    {"Entrance marker", "entrance_marker", 128, 128},
 }};
 }
 

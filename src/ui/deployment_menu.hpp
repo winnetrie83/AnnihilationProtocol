@@ -32,7 +32,7 @@ struct DeploymentMenu {
         const float resourceW=(w-32)/Economy::resourceCount;
         for(std::size_t i=0;i<Economy::resourceCount;++i){
             const Rectangle r{x+16+resourceW*i,y+45,resourceW,24};
-            Skin::icon(assets.resourceIcons[i],{r.x,r.y,24,24},i==1?Color{180,190,204,255}:WHITE);
+            Skin::icon(assets.resourceIcons[i],{r.x,r.y,24,24},WHITE);
             Skin::label(TextFormat("%s %d",Economy::shortNames[i],world.resources(player.team,Economy::ResourceType(i))),{r.x+28,r.y,r.width-30,r.height},17,GOLD);
         }
         Skin::label("INFANTRY",{x+16,y+77,half,23},18,GOLD);
@@ -63,7 +63,7 @@ struct DeploymentMenu {
         const auto total=Players::deploymentCost(choice.type,v.type);const bool affordable=world.canAfford(player.team,total);
         Skin::label(("Total: "+Economy::costLabel(total)).c_str(),{x+16,y+h-118,w-32,25},20,affordable?GOLD:RED,true);
         const bool valid=world.hasHQ(player.team)&&!world.teamEliminated(player.team)&&(world.needsDeployment(player.id)||world.canRedeploy(player.id));
-        const bool ready=valid&&player.respawnRemaining<=0&&affordable&&!pending;
+        const bool ready=valid&&player.deathRemaining<=0&&player.respawnRemaining<=0&&affordable&&!pending;
         const char* text=pending?"Waiting for host...":!valid?"No available HQ deployment":player.respawnRemaining>0?TextFormat("Respawn in %.1f s",player.respawnRemaining):!affordable?"Insufficient resources":"DEPLOY";
         if(!notice.empty())Skin::label(notice.c_str(),{x+16,y+h-88,w-32,25},15,RED,true);
         if(skin.button(text,{x+w-245,y+h-48,229,34},ready)){purchase(choice.type,v.type);return DeploymentAction::Submitted;}
@@ -73,3 +73,4 @@ struct DeploymentMenu {
     }
 };
 }
+

@@ -67,7 +67,7 @@ void drawMap(const Battlefield::MapData& map,const GameAssets& assets,bool grid,
         if(!cell.occupied()||(hiddenLayers&&hiddenLayers->count(cell.drawOrder)))continue;
         if(isMobileUnit(cell.object)?showUnits:showObjects)visible.push_back({x,py,&cell});
     }
-    std::stable_sort(visible.begin(),visible.end(),[](const auto& a,const auto& b){return a.cell->drawOrder<b.cell->drawOrder;});
+    std::stable_sort(visible.begin(),visible.end(),[](const auto& a,const auto& b){if(isEntranceMarker(a.cell->object)!=isEntranceMarker(b.cell->object))return !isEntranceMarker(a.cell->object);return a.cell->drawOrder<b.cell->drawOrder;});
     for(const auto& item:visible){
         auto preview=*item.cell;preview.team=neutralTeam;
         const float x=item.x*tile+preview.offsetX,y=item.y*tile+preview.offsetY;
@@ -120,7 +120,7 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
         auto h=c.objectHalfExtents();
         if(!visible(pos,std::hypot(h.x,h.y)+(c.object==Object::RadarStation?h.y*.25f:0.f)))continue;
         bool tree=c.object==Object::Tree||c.object==Object::GreenTreeSmall||c.object==Object::BrownTreeLarge||c.object==Object::BrownTreeSmall;
-        Layer layer=(c.overhead()||(tree&&c.walkMode==WalkMode::Legacy))?Layer::Canopy:c.blocks()?Layer::Obstacles:Layer::Decals;
+        Layer layer=isEntranceMarker(c.object)?Layer::Entrances:(c.overhead()||(tree&&c.walkMode==WalkMode::Legacy))?Layer::Canopy:c.blocks()?Layer::Obstacles:Layer::Decals;
         Color tint=WHITE;
         if(c.overhead()&&c.seeThrough){
             if(c.prefabId){if(fadedLayers.count({c.prefabId,c.drawOrder}))tint=Fade(WHITE,.45f);}
@@ -155,7 +155,7 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
     for(const auto& drop:world.salvage())if(visible(drop.pos,22)&&seen(drop.pos))queue.add(Layer::Decals,2,[&assets,&drop]{
         const auto texture=assets.resourceIcons[Economy::index(drop.type)];
         const float scale=18.f/std::max(texture.width,texture.height);
-        const Color tint=drop.type==Economy::ResourceType::Metal?Color{180,190,204,255}:WHITE;
+        const Color tint=WHITE;
         DrawCircleV({drop.pos.x,drop.pos.y},12,Fade(BLACK,.5f));
         sprite(texture,drop.pos.x,drop.pos.y,texture.width*scale,texture.height*scale,0,tint);
         UI::drawText(TextFormat("+%d",drop.amount),int(drop.pos.x-8),int(drop.pos.y+11),10,GOLD);
@@ -219,11 +219,37 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
             DrawTexturePro(texture,{0,0,float(texture.width),16.f},{mark.pos.x,mark.pos.y,width,height},{width*.5f,height*.5f},mark.heading,Fade(WHITE,fade));
         });
         for(const auto& particle:particles->all())if(visible(particle.pos,particle.radius*3.f)&&seen(particle.pos)){
-            const bool decal=particle.kind==ParticleKind::Casing;
-            queue.add(decal?Layer::Decals:Layer::Effects,2,[&assets,&particle]{
+            const bool decal=particle.kind==ParticleKind::Casing||particle.kind==ParticleKind::BloodStain;
+            const bool groundEffect=particle.kind==ParticleKind::BloodDrop||particle.kind==ParticleKind::GearFragment||particle.kind==ParticleKind::CrateFragment||particle.kind==ParticleKind::CrateLid;
+            queue.add(decal?Layer::Decals:groundEffect?Layer::Weapons:Layer::Effects,2,[&assets,&particle]{
                 const float fraction=particle.age/particle.lifetime,fade=1.f-fraction;
                 Texture2D texture{};Color tint=WHITE;float radius=particle.radius,angle=particle.heading;
                 switch(particle.kind){
+                case ParticleKind::BloodStain:{
+                    const float alpha=.75f*std::min(1.f,(particle.lifetime-particle.age)/3.f);
+                    const Color blood=Fade({116,23,24,255},alpha);
+                    DrawEllipse(int(particle.pos.x),int(particle.pos.y),radius*1.35f,radius*.80f,blood);
+                    DrawCircleV({particle.pos.x+radius*.8f,particle.pos.y-radius*.5f},radius*.43f,blood);
+                    DrawCircleV({particle.pos.x-radius*.9f,particle.pos.y+radius*.45f},radius*.34f,blood);
+                    return;
+                }
+                case ParticleKind::BloodDrop:{
+                    const Color blood=particle.variant==1?Color{160,35,36,255}:Color{127,22,25,255};
+                    DrawCircleV({particle.pos.x,particle.pos.y},std::max(.65f,radius*(1.f-.35f*fraction)),Fade(blood,fade));
+                    return;
+                }
+                case ParticleKind::GearFragment:case ParticleKind::CrateFragment:case ParticleKind::CrateLid:{
+                    const bool lid=particle.kind==ParticleKind::CrateLid,gear=particle.kind==ParticleKind::GearFragment,metal=(particle.variant&1u)!=0||gear;
+                    const float w=radius*(lid?2.1f:metal?1.4f:2.7f),h=radius*(lid?1.65f:metal?.8f:.67f);
+                    const float alpha=std::min(1.f,fade*2.7f);
+                    const Color edge=Fade(metal?Color{54,66,73,255}:Color{91,53,28,255},alpha);
+                    const Color fill=Fade(metal?Color{157,176,185,255}:Color{181,118,63,255},alpha);
+                    const Vector2 p{particle.pos.x,particle.pos.y};
+                    DrawRectanglePro({p.x,p.y,w+1.6f,h+1.6f},{(w+1.6f)/2,(h+1.6f)/2},angle,edge);
+                    DrawRectanglePro({p.x,p.y,w,h},{w/2,h/2},angle,fill);
+                    if(lid)DrawRectanglePro({p.x,p.y,w*.89f,2.f},{w*.445f,1.f},angle+25.f,edge);
+                    return;
+                }
                 case ParticleKind::Track:return;
                 case ParticleKind::Casing:texture=assets.casing;tint=Fade(GOLD,fade*.9f);break;
                 case ParticleKind::Flash:texture=particle.variant?assets.muzzleHeavy:assets.muzzleSmall;tint=Fade({255,225,134,255},fade);break;

@@ -64,7 +64,7 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
     for(std::size_t i=0;i<Economy::resourceCount;++i){
         const auto type=Economy::ResourceType(i);
         const Rectangle r{resourceX+i*resourceW,top.y+6,resourceW,42};resourceAreas[i]=r;
-        Skin::icon(assets.resourceIcons[i],{r.x+3,r.y+5,23,23},type==Economy::ResourceType::Metal?Color{180,190,204,255}:WHITE);
+        Skin::icon(assets.resourceIcons[i],{r.x+3,r.y+5,23,23},WHITE);
         Skin::label(TextFormat("%d",world.resources(world.team(),type)),{r.x+29,r.y+2,r.width-30,24},18,GOLD);
         Skin::label(Economy::shortNames[i],{r.x+29,r.y+26,r.width-30,14},11,muted);
     }
