@@ -70,7 +70,7 @@ GameAssets::GameAssets(Progress progress) {
     if (!std::filesystem::exists(assetRoot)) assetRoot=ANNIHILATION_PROTOCOL_ASSETS;
     {
         for(std::size_t i=0;i<terrain.size();++i){
-            terrain[i]=i<Battlefield::shooterTerrainStart?load(std::string("tiles/")+Battlefield::terrainCatalog[i].sprite):loadAsset(std::string("Topdown Shooter/PNG/Tiles/")+Battlefield::terrainCatalog[i].sprite+".png");
+            terrain[i]=i>=Battlefield::roofTerrainStart?loadAsset(std::string("RoofTiles/")+Battlefield::terrainCatalog[i].sprite+".png"):i<Battlefield::shooterTerrainStart?load(std::string("tiles/")+Battlefield::terrainCatalog[i].sprite):loadAsset(std::string("Topdown Shooter/PNG/Tiles/")+Battlefield::terrainCatalog[i].sprite+".png");
             if(i%8==0||i+1==terrain.size())report(.02f+.25f*float(i+1)/terrain.size(),"Loading terrain textures");
         }
         for (std::size_t i=1; i<std::size_t(Battlefield::Object::LightTank); ++i) {
@@ -80,6 +80,7 @@ GameAssets::GameAssets(Progress progress) {
         }
         for(std::size_t i=Battlefield::shooterObjectStart;i<std::size_t(Battlefield::Object::FlamethrowerTank);++i)objects[i]=terrain[Battlefield::shooterTerrainStart+i-Battlefield::shooterObjectStart];
         for(int i=0;i<Battlefield::shooterTerrainStart;++i)objects[Battlefield::baseTileObjectStart+i]=terrain[i];
+        for(int i=0;i<Battlefield::roofTileCount;++i)objects[Battlefield::roofObjectStart+i]=terrain[Battlefield::roofTerrainStart+i];
         report(.29f,"Loading props");
         for (std::size_t i=0; i<Vehicles::teamColorNames.size(); ++i) {
             report(.30f+.25f*float(i)/Vehicles::teamColorNames.size(),"Loading team textures");
@@ -153,6 +154,7 @@ GameAssets::GameAssets(Progress progress) {
             if(i%8==0)report(.63f+.20f*float(i-Battlefield::shooterObjectStart)/float(std::size_t(Battlefield::Object::FlamethrowerTank)-Battlefield::shooterObjectStart),"Building terrain collision masks");
         }
         for(int i=0;i<Battlefield::shooterTerrainStart;++i)masks.objects[Battlefield::baseTileObjectStart+i]=makeMask(terrain[i]);
+        for(int i=0;i<Battlefield::roofTileCount;++i)masks.objects[Battlefield::roofObjectStart+i]=makeMask(terrain[Battlefield::roofTerrainStart+i]);
         // Identical alpha channels: one immutable mask per building/platform pair.
         for(int i=int(Battlefield::Object::RadarPlatform);i<=int(Battlefield::Object::EnergyPlantPlatform);++i){
             const auto building=Battlefield::baseStructure(Battlefield::Object(i));

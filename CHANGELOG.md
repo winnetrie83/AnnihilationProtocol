@@ -1,3 +1,11 @@
+## 0.3.0 - Asset Library, Roof Tiles & Interactive Loot
+- Append 45 roof terrain/object aliases and their original modular PNG tiles (flat, terracotta, slate and steel); preserve all existing asset IDs and graphics.
+- Categorize existing shooter tiles using the repository tilesheet; searchable thumbnail grid, category filter, persistent favorites and session recents. Custom object list remains searchable.
+- Add a dedicated Interactive creator layer with object-level collision; configure wood/metal crates for manual opening, shooting or both, selectable resources, fixed/min-max amount, respawn timer and explosions on destruction.
+- Integrate manual opening in the existing Interact action, keep shot crates as salvage, prevent interaction through cover, avoid duplicate awards and respawn solid crates only when clear.
+- Map format 19, LAN protocol 59; backward map reading retained and loot state included in lockstep diagnostics.
+- Extend headless regression tests for roof IDs, assets, creator layer serialization, loot, respawn and network synchronization. Native visual and physical Windows/LAN testing remain pending.
+
 ## 0.2.6.1 - Object Creator Layers & Overlap Fix
 - Fix rejected overlapping prefab placement: legacy terrain components become independent tile sprites on an object layer. Preserve base terrain and existing prefab instances; new stamps retain relative draw order and move to the top. Older placed floors are migrated in the editor when capacity permits.
 - Actual creator layers: add/remove/reorder, choose active layer, hide/lock, shared Solid / Walk under / explicit Floor mode, layer opacity and optional whole-layer fade under allied units. Individual HQs, buildings and units retain their gameplay rules.

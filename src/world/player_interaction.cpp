@@ -25,6 +25,23 @@ const CombatUnit* World::nearbyTank(const Players::PlayerState& player,bool allo
     });
     return best;
 }
+int World::nearbyLoot(const Players::PlayerState& player) const {
+    const auto& s=soldier(player);
+    if(player.vehicle||player.awaitingDeployment||!s.alive())return -1;
+    int best=-1;float nearest=40.f;
+    const int px=int(s.pos.x)/tile,py=int(s.pos.y)/tile;
+    for(int layer=0;layer<map.layers();++layer)
+        for(int y=std::max(0,py-3);y<=std::min(map.height()-1,py+3);++y)
+            for(int x=std::max(0,px-3);x<=std::min(map.width()-1,px+3);++x){
+                int row=y+layer*map.height(),index=row*map.width()+x;
+                const auto& c=map.at(x,row);if(!c.canOpenLoot())continue;
+                auto p=map.position(x,row,c);
+                const float gap=distance(s.pos,p)-Physics::anchorExtent(collider(s))-Physics::anchorExtent(objectCollider(c,x,row));
+                if(gap>nearest||!clearShot(s.pos,p,index))continue;
+                best=index;nearest=gap;
+            }
+    return best;
+}
 const char* World::interact() { return interact(local()); }
 const char* World::interact(Players::PlayerState& player) {
     if(!active(player).alive())return "Destroyed - reset training";
@@ -34,6 +51,8 @@ const char* World::interact(Players::PlayerState& player) {
         return exitTank(player)?(passenger?"Passenger left":"Vehicle parked"):"No safe exit - move the tank first";
     }
     auto& s=soldier(player);
+    const int loot=nearbyLoot(player);
+    if(loot>=0){finishLoot(loot,true,player.team);return "Loot collected";}
     const auto* nearby=nearbyTank(player,true);
     if(!nearby)return !canDriveVehicles(s.type)?"This class cannot operate vehicles":
         canHackVehicles(s.type)?"Move near an empty friendly or enemy vehicle":"Move near a friendly empty vehicle";
@@ -163,3 +182,4 @@ const char* World::deployMine(Players::PlayerState& player,float aim){
     return "Anti-tank mine deployed";
 }
 }
+

@@ -8,7 +8,7 @@ namespace MapEditor {
 using namespace Battlefield;
 void Editor::openBrowser() {
     browserNames=(creator?MapFile(customMapDirectory().parent_path()/"objects"):files).list();
-    browserPage=0; browserOpen=true; cancelTool(); editingName=false;
+    browserPage=0; browserOpen=true; cancelTool(); editingName=false;editingSearch=false;
     confirmLoad=false; pendingMap.clear();
 }
 void Editor::loadChosen(const std::string& chosen) {

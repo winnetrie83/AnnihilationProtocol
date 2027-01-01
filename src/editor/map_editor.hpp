@@ -89,7 +89,13 @@ private:
     bool canPlace(int x, int y) const;
     void pick(float wx, float wy,bool cycle=false);
     int paletteTab = 1; // 0 terrain, 1 props, 2 units, 3 bases
-    int page = 0, terrainId = 0;
+    int page = 0, terrainId = 0, category=0;
+    bool editingSearch=false,categoryOpen=false;
+    std::string assetSearch;
+    std::set<Coord> favorites;
+    std::vector<Coord> recent;
+    void loadFavorites();
+    void saveFavorites() const;
     Battlefield::Cell brush;
     std::optional<Battlefield::Cell> clipboard;
     std::optional<Battlefield::MapData> clipboardPrefab;

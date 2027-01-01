@@ -9,7 +9,7 @@
 
 namespace MapEditor {
 using namespace Battlefield;
-Editor::Editor(const UI::Skin& style) : skin(style), map(MapData::training()), files(Battlefield::customMapDirectory()) {refreshPrefabs();}
+Editor::Editor(const UI::Skin& style) : skin(style), map(MapData::training()), files(Battlefield::customMapDirectory()) {refreshPrefabs();loadFavorites();}
 void Editor::reset() {
     finishBarrierStroke();remember();
     map = creator?MapData(8,8):MapData();
@@ -51,11 +51,11 @@ Action Editor::draw(const Rendering::GameAssets& assets, World& world) {
     if(skin.button("Map editor",{left+6,10,tabWidth,30},creator))switchCreator();
     if(skin.button("Object creator",{left+12+tabWidth,10,tabWidth,30},!creator))switchCreator();
     UI::Skin::label(modeName,{left+18+2*tabWidth,10,viewport.width-24-2*tabWidth,30},14,LIGHTGRAY);
-    if (IsKeyPressed(KEY_ESCAPE)) { cancelTool(); editingName=false; }
+    if (IsKeyPressed(KEY_ESCAPE)&&!editingSearch) { cancelTool(); editingName=false; }
     palette(assets,sh);
     if (skin.button(snap?"Object snap: on":"Free object move",{12,float(sh-154),sidebar-16,30})) snap=!snap;
     sizeControls();
-    const bool layerEnabled=!editingName;
+    const bool layerEnabled=!editingName&&!editingSearch;
     const float bw=(viewport.width-28)/6;
     if(skin.button(showObjects?"Objects: on":"Objects: off",{left+4,82,bw,30},layerEnabled)){showObjects=!showObjects;cancelTool();}
     if(skin.button(showUnits?"Units: on":"Units: off",{left+8+bw,82,bw,30},layerEnabled)){showUnits=!showUnits;cancelTool();}

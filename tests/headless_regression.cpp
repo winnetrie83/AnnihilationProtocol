@@ -1,4 +1,5 @@
 #include "map_data.hpp"
+#include "asset_categories.hpp"
 #include "map_file.hpp"
 #include "world.hpp"
 #include "lan.hpp"
@@ -78,11 +79,11 @@ void checkMaps(const std::filesystem::path& root){
     auto pos=bytes.find(",32,32,100,");require(pos!=std::string::npos,"test fixture");
     bytes.replace(pos,11,",32,32,0,");std::ofstream out(file);out<<bytes;out.close();
     rejected([&]{files.load("invalid_size");},"reject malformed scale when reading");
-    std::cout<<"PASS map, layers, prefab copy/move/rotate/scale, filtered barriers, v18 save/load and validation\n";
+    std::cout<<"PASS map, layers, prefab copy/move/rotate/scale, filtered barriers, v19 save/load and validation\n";
 }
 void checkLayeredCreator(const std::filesystem::path& root){
     MapData draft(8,8);draft.prepareCreator();
-    require(draft.creatorLayers().size()==3,"default floor, solid, overhead layers");
+    require(draft.creatorLayers().size()==4&&draft.creatorLayers()[3].interactive,"default floor, solid, overhead and interactive layers");
     require(draft.paintCreatorTile(1,1,Terrain::Sand,0),"paint floor");
     require(draft.paintCreatorTile(1,1,Terrain::RoadX,1),"paint solid over floor");
     require(draft.paintCreatorTile(1,1,Terrain::Grass2,2),"paint roof over solid");
@@ -98,13 +99,13 @@ void checkLayeredCreator(const std::filesystem::path& root){
     require(floorCount==1&&solidCount==1&&roofCount==1,"three actual overlapping parts");
     auto old=draft;draft.setCreatorLayer(1,{WalkMode::Under,true,65});
     require(draft.at(1,1+draft.height()).overhead()&&old.at(1,1+old.height()).blocks(),"layer-wide style and undo copy");
-    int extra=draft.addCreatorLayer();require(extra==3,"add empty layer");
+    int extra=draft.addCreatorLayer();require(extra==4,"add empty layer");
     MapFile files(root);files.save("layered",draft);auto saved=files.load("layered");
-    require(saved.creatorLayers().size()==4&&saved.creatorLayers()[2].opacity==80&&saved.creatorLayers()[1].mode==WalkMode::Under,"layer styles including empty layer persist");
+    require(saved.creatorLayers().size()==5&&saved.creatorLayers()[3].interactive&&saved.creatorLayers()[2].opacity==80&&saved.creatorLayers()[1].mode==WalkMode::Under,"layer styles including empty layer persist");
     require(saved.swapCreatorLayers(1,2)&&saved.creatorLayers()[1].opacity==80&&saved.creatorLayers()[2].opacity==65,"layer reorder keeps shared styles");
     require(saved.swapCreatorLayers(1,2),"restore order");
-    saved.resize(16,16);require(saved.creatorLayers().size()==4,"resize retains creator layer metadata");
-    require(saved.deleteCreatorLayer(1)&&saved.creatorLayers().size()==3,"delete layer");
+    saved.resize(16,16);require(saved.creatorLayers().size()==5,"resize retains creator layer metadata");
+    require(saved.deleteCreatorLayer(1)&&saved.creatorLayers().size()==4,"delete layer");
     int parts=0;for(int l=0;l<saved.layers();++l)if(saved.at(1,1+l*saved.height()).occupied())++parts;require(parts==2,"delete only chosen layer");
 
     MapData field(16,16);Cell ground;ground.terrain=Terrain::RoadY;ground.terrainRotation=2;field.setCell(4,4,ground);
@@ -127,7 +128,7 @@ void checkLayeredCreator(const std::filesystem::path& root){
     require(legacy.at(2,2).terrain==Terrain::Grass&&legacy.at(2,2).occupied(),"old creator floor migrated");
     int legacyA=field.stampPrefab(legacy,4,4),legacyB=field.stampPrefab(legacy,4,4);
     require(legacyA>0&&legacyB>0,"legacy custom object overlap");
-    std::cout<<"PASS actual creator layers, shared style, overlap, legacy migration and v18 persistence\n";
+    std::cout<<"PASS actual creator layers, shared style, overlap, legacy migration and v19 persistence\n";
 }
 void checkBarrierLayer(const std::filesystem::path& root){
     MapData map(24,16);
@@ -198,11 +199,68 @@ void checkWorld(){
     require(w.blocked({550,550},5)&&!w.clearShot({400,550},{700,550})&&w.clearShot({400,700},{700,700}),"indexed barriers preserve collision and ray tests");
     std::cout<<"PASS failed spawn rollback, gameplay wreck transform, indexed movement/projectile barriers\n";
 }
+void checkLoot(const std::filesystem::path& root){
+    require(terrainCatalog.size()==609&&objectCatalog.size()==678,"all 45 roof IDs appended");
+    for(int i=0;i<roofTileCount;++i){
+        auto t=Terrain(roofTerrainStart+i);auto o=tileObject(t);
+        require(int(o)==roofObjectStart+i&&terrainCategory(int(t))==AssetCategory::Roofs&&objectCategory(int(o))==AssetCategory::Roofs,"stable roof ID aliases");
+        require(std::string(terrainCatalog[int(t)].sprite)==objectCatalog[int(o)].sprite,"roof sprite alias");
+        require(std::filesystem::exists(std::string("assets/RoofTiles/")+terrainCatalog[int(t)].sprite+".png"),"roof asset included");
+    }
+    require(terrainCategory(shooterTerrainStart)==AssetCategory::Nature&&objectCategory(int(Object::WoodCrate))==AssetCategory::Loot,"asset categories");
+    MapData draft(8,8);draft.prepareCreator();
+    require(draft.paintCreatorTile(1,1,Terrain(roofTerrainStart),2),"roof tile painting");
+    require(!draft.paintCreatorTile(1,1,Terrain::Grass,3),"interactive layer rejects painting");
+    Cell crate;crate.object=Object::WoodCrate;crate.walkMode=WalkMode::OnTop;crate.solid=false;crate.lootAmount=30;crate.lootMin=10;crate.lootType=2;crate.lootRespawn=1;crate.lootMode=LootMode::Both;crate.drawOrder=3;
+    applyCreatorLayer(crate,draft.creatorLayers()[3]);
+    require(!crate.blocks()&&crate.canOpenLoot()&&crate.canBreakLoot(),"interactive layer keeps independent collision");
+    draft.placeObject(1,1,crate);
+    MapFile files(root);files.save("loot",draft);auto saved=files.load("loot");
+    auto restored=saved.at(1,1+saved.height());require(restored.lootMode==LootMode::Both&&restored.lootMin==10&&restored.lootRespawn==1&&restored.lootType==2&&saved.creatorLayers()[3].interactive,"loot serialization");
+    MapData instance(16,16);int prefabId=instance.stampPrefab(saved,2,2);require(prefabId>0,"stamp roof and loot prefab");
+    bool foundCrate=false;for(auto [a,b]:instance.prefabParts(prefabId).objects){const auto& c=instance.at(a,b);if(isLootCrate(c.object)){foundCrate=true;require(c.lootMin==10&&c.lootMode==LootMode::Both&&!c.blocks(),"loot configuration survives prefab stamp");}}require(foundCrate,"stamped loot component");
+    MapData field(24,24);Cell h;h.object=Object::MainBuilding;h.team=0;field.setCell(12,12,h);
+    World w;w.loadMap(field);auto p=w.playerPosition();
+    int wx=int(p.x+38),wy=int(p.y),x=wx/tile,y=wy/tile;
+    crate.offsetX=wx%tile;crate.offsetY=wy%tile;crate.drawOrder=4;field.placeObject(x,y,crate);
+    w.loadMap(field);
+    auto initial=w.resources(w.team(),Economy::ResourceType::Electronics);
+    require(w.nearbyLoot(),"nearby openable crate");
+    require(!w.blocked({float(wx),float(wy)},3,w.controlled().id),"non-solid crate does not block movement");
+    require(std::string(w.interact())=="Loot collected","interact opens loot");
+    int gain=w.resources(w.team(),Economy::ResourceType::Electronics)-initial;
+    require(gain>=10&&gain<=30&&w.at(x,y).object==Object::WoodCrateWreck,"bounded resource roll and wreck");
+    require(!w.nearbyLoot(),"no duplicate loot");
+    for(int i=0;i<65;++i)w.step({},1.f/60.f);
+    require(w.at(x,y).object==Object::WoodCrate&&w.at(x,y).lootCycle==1&&w.nearbyLoot(),"respawn restores configuration");
+    // Interact cannot reach through a wall.
+    auto blocked=field;blocked.addBarrier({int(p.x+18),int(p.y-30),4,60});w.loadMap(blocked);require(!w.nearbyLoot(),"wall blocks loot interaction");
+    // Non-solid crates can be shot, while open-only crates do not take projectile damage.
+    MapData shooting(24,24);shooting.setCell(12,12,h);w.loadMap(shooting);p=w.playerPosition();
+    wx=int(p.x+120);wy=int(p.y);x=wx/tile;y=wy/tile;
+    crate.offsetX=wx%tile;crate.offsetY=wy%tile;crate.lootRespawn=0;crate.lootMin=0;crate.lootMode=LootMode::Open;
+    shooting.setCell(x,y,crate);w.loadMap(shooting);
+    Vehicles::Input input{};input.aim=90;input.fire=true;
+    for(int i=0;i<180;++i)w.step(input,1.f/60.f);
+    require(w.at(x,y).object==Object::WoodCrate,"open-only crate is not destroyed");
+    crate.lootMode=LootMode::Both;shooting.setCell(x,y,crate);w.loadMap(shooting);
+    for(int i=0;i<180;++i)w.step(input,1.f/60.f);
+    require(w.at(x,y).object==Object::WoodCrateWreck&&!w.salvage().empty(),"non-solid crate shooting drops salvage");
+    std::cout<<"PASS 45 roof assets, categories, independent loot layer, save/load, interact, random roll, respawn, wall cover and shooting\n";
+}
 void checkLan(const std::filesystem::path& root){
     using namespace Network;
     World a,b;Lan host,client;
-    MapData map=MapData::teamScenario();Cell prop{};prop.object=Object::Sandbag;prop.drawOrder=9;prop.opacity=70;map.placeObject(20,15,prop);auto ground=map.at(20,15);ground.terrainRotation=3;map.setCell(20,15,ground);map.addBarrier({900,900,300,16});
+    MapData map=MapData::teamScenario();Cell prop{};prop.object=Object::Sandbag;prop.drawOrder=9;prop.opacity=70;map.placeObject(20,15,prop);auto ground=map.at(20,15);ground.terrainRotation=3;map.setCell(20,15,ground);map.addBarrier({900,900,300,16});Cell loot;loot.object=Object::MetalCrate;loot.walkMode=WalkMode::Block;loot.lootAmount=55;loot.lootMin=15;loot.lootMode=LootMode::Both;loot.lootRespawn=30;map.placeObject(18,15,loot);map.setCreatorLayers({{WalkMode::Block,true,100,true}});
+    // Find the deterministic host deployment point, then place an openable crate
+    // there without introducing a spawn collision.
+    World probe;probe.startLanMatch(map,{0,1},1);require(!probe.deployPlayer(1,Object::PistolSoldier),"probe deploy");
+    auto spawn=probe.playerPosition();int lx=int(spawn.x)/tile,ly=int(spawn.y)/tile;
+    Cell near=loot;near.walkMode=WalkMode::OnTop;near.solid=false;near.offsetX=int(spawn.x)%tile;near.offsetY=int(spawn.y)%tile;near.lootRespawn=1;near.lootType=2;
+    int lr=map.placeObject(lx,ly,near);require(lr>=0,"LAN crate placed");
+
     require(host.host(map,28749)&&!host.singleplayer(),"host TCP");
+    auto settings=host.settings();settings.randomSpawn=false;host.setSettings(settings);
     host.setName("Host");client.setName("Peer");client.setMapDirectory(root/"client");
     auto pump=[&]{host.poll(a,.01f);client.poll(b,.01f);std::this_thread::sleep_for(std::chrono::milliseconds(2));};
     for(int i=0;i<100&&client.hosts().empty();++i){client.browse();pump();}
@@ -213,23 +271,30 @@ void checkLan(const std::filesystem::path& root){
     require(!client.preview(),"map not installed before download");
     client.downloadMap();
     for(int i=0;i<2000&&client.downloadingMap();++i)pump();
-    require(client.preview()&&client.preview()->at(20,15).opacity==70&&client.preview()->at(20,15).drawOrder==9&&client.preview()->at(20,15).terrainRotation==3&&client.preview()->barriers().back().w==300,"v18 LAN map transfer");
+    require(client.preview()&&client.preview()->at(20,15).opacity==70&&client.preview()->at(20,15).drawOrder==9&&client.preview()->at(20,15).terrainRotation==3&&client.preview()->barriers().back().w==300&&client.preview()->at(18,15).lootMin==15&&client.preview()->at(18,15).lootRespawn==30&&client.preview()->at(18,15).lootMode==LootMode::Both&&client.preview()->creatorLayers()[0].interactive,"v19 LAN map transfer");
     host.setReady(true);client.setReady(true);
     for(int i=0;i<400&&!host.canStart();++i)pump();
     require(host.canStart()&&host.start(a),"both ready start");
     for(int i=0;i<400&&!client.inMatch();++i)pump();
     require(client.inMatch(),"client match start");
+    host.request({Request::Deploy,int(Object::PistolSoldier),int(Object::None),0});
+    client.request({Request::Deploy,int(Object::PistolSoldier),int(Object::None),0});
+    for(int i=0;i<20;++i){pump();host.advance(a,1.f/60.f);client.advance(b,0.f);}
+    require(a.nearbyLoot(),"host deploys beside LAN loot crate");
+    host.request({Request::Action,int(Action::Interact),0,0});
     for(int i=0;i<125;++i){host.advance(a,1.f/60.f);pump();client.advance(b,0.f);}
+
     for(int i=0;i<50;++i){pump();client.advance(b,0.f);if(a.metrics().ticks==b.metrics().ticks)break;}
     require(client.inMatch()&&a.metrics().ticks==b.metrics().ticks&&a.metrics().ticks>=120,"120+ synchronized ticks/checksums");
-    std::cout<<"PASS UDP discovery, TCP lobby, protocol 58 map download and synchronized match\n";
+    require(a.at(lx,lr).lootCycle==1&&b.at(lx,lr).lootCycle==1&&a.resources(a.team(),Economy::ResourceType::Electronics)==b.resources(a.team(),Economy::ResourceType::Electronics),"LAN loot collected and respawned identically");
+    std::cout<<"PASS UDP discovery, TCP lobby, protocol 59 map download and synchronized match\n";
 }
 }
 int main(){
     const auto root=std::filesystem::temp_directory_path()/("ap_regression_"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     try{
         std::filesystem::create_directories(root);
-        checkMaps(root);checkLayeredCreator(root);checkBarrierLayer(root);checkLayerFade();checkExistingMaps();checkWorld();checkLan(root);
+        checkMaps(root);checkLayeredCreator(root);checkBarrierLayer(root);checkLayerFade();checkExistingMaps();checkWorld();checkLoot(root);checkLan(root);
         std::filesystem::remove_all(root);std::cout<<"ALL HEADLESS REGRESSIONS PASSED\n";return 0;
     }catch(const std::exception& e){std::cerr<<"FAIL: "<<e.what()<<"\n";std::filesystem::remove_all(root);return 1;}
 }

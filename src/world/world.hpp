@@ -82,6 +82,7 @@ public:
     float playerRadius() const{return controlled().radius();}
     const char* playerName() const;
     const CombatUnit* nearbyTank() const;
+    bool nearbyLoot() const { return nearbyLoot(localPlayer())>=0; }
     const char* interact();
     const char* deploySentry(float aim);
     const char* deployMine(float aim);
@@ -157,6 +158,7 @@ private:
             }
     }
     std::vector<unsigned char> objectHits;
+    std::vector<int> respawningLoot;
     int collisionPadding=3; // 256 px structure canvas at 200% plus cell offset
     std::vector<Impact> activeImpacts;
     std::array<Economy::ResourceStockpile,14> teamResources{};
@@ -200,6 +202,10 @@ private:
     void emit(Engine::EventType type,Vec p,EntityId id=0,PlayerId player=0,Weapons::ProjectileType projectile=Weapons::ProjectileType::Pistol,float heading=0.f);
     void damageUnit(CombatUnit& unit,int damage,PlayerId attacker=0);
     void damageObject(int index,int damage,std::uint8_t attackerTeam);
+    int nearbyLoot(const Players::PlayerState& player) const;
+    void finishLoot(int index,bool opened,std::uint8_t team);
+    void stepLoot(float dt);
+    void explodeProp(Vec p);
     void destroyLinked(int group);
     void repair(Players::PlayerState& player,float dt);
     std::vector<RepairBeam> beams;

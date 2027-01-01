@@ -1,0 +1,587 @@
+[
+  {
+    "file": "roof_terracotta_center.png",
+    "category": "Roofs",
+    "family": "Terracotta",
+    "part": "center",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_terracotta_north.png",
+    "category": "Roofs",
+    "family": "Terracotta",
+    "part": "north",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_terracotta_south.png",
+    "category": "Roofs",
+    "family": "Terracotta",
+    "part": "south",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_terracotta_west.png",
+    "category": "Roofs",
+    "family": "Terracotta",
+    "part": "west",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_terracotta_east.png",
+    "category": "Roofs",
+    "family": "Terracotta",
+    "part": "east",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_terracotta_northwest.png",
+    "category": "Roofs",
+    "family": "Terracotta",
+    "part": "northwest",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_terracotta_northeast.png",
+    "category": "Roofs",
+    "family": "Terracotta",
+    "part": "northeast",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_terracotta_southwest.png",
+    "category": "Roofs",
+    "family": "Terracotta",
+    "part": "southwest",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_terracotta_southeast.png",
+    "category": "Roofs",
+    "family": "Terracotta",
+    "part": "southeast",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_terracotta_ridge_center.png",
+    "category": "Roofs",
+    "family": "Terracotta",
+    "part": "ridge_center",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_terracotta_ridge_west.png",
+    "category": "Roofs",
+    "family": "Terracotta",
+    "part": "ridge_west",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_terracotta_ridge_east.png",
+    "category": "Roofs",
+    "family": "Terracotta",
+    "part": "ridge_east",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_slate_center.png",
+    "category": "Roofs",
+    "family": "Slate shingles",
+    "part": "center",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_slate_north.png",
+    "category": "Roofs",
+    "family": "Slate shingles",
+    "part": "north",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_slate_south.png",
+    "category": "Roofs",
+    "family": "Slate shingles",
+    "part": "south",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_slate_west.png",
+    "category": "Roofs",
+    "family": "Slate shingles",
+    "part": "west",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_slate_east.png",
+    "category": "Roofs",
+    "family": "Slate shingles",
+    "part": "east",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_slate_northwest.png",
+    "category": "Roofs",
+    "family": "Slate shingles",
+    "part": "northwest",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_slate_northeast.png",
+    "category": "Roofs",
+    "family": "Slate shingles",
+    "part": "northeast",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_slate_southwest.png",
+    "category": "Roofs",
+    "family": "Slate shingles",
+    "part": "southwest",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_slate_southeast.png",
+    "category": "Roofs",
+    "family": "Slate shingles",
+    "part": "southeast",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_slate_ridge_center.png",
+    "category": "Roofs",
+    "family": "Slate shingles",
+    "part": "ridge_center",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_slate_ridge_west.png",
+    "category": "Roofs",
+    "family": "Slate shingles",
+    "part": "ridge_west",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_slate_ridge_east.png",
+    "category": "Roofs",
+    "family": "Slate shingles",
+    "part": "ridge_east",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_steel_center.png",
+    "category": "Roofs",
+    "family": "Corrugated steel",
+    "part": "center",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_steel_north.png",
+    "category": "Roofs",
+    "family": "Corrugated steel",
+    "part": "north",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_steel_south.png",
+    "category": "Roofs",
+    "family": "Corrugated steel",
+    "part": "south",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_steel_west.png",
+    "category": "Roofs",
+    "family": "Corrugated steel",
+    "part": "west",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_steel_east.png",
+    "category": "Roofs",
+    "family": "Corrugated steel",
+    "part": "east",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_steel_northwest.png",
+    "category": "Roofs",
+    "family": "Corrugated steel",
+    "part": "northwest",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_steel_northeast.png",
+    "category": "Roofs",
+    "family": "Corrugated steel",
+    "part": "northeast",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_steel_southwest.png",
+    "category": "Roofs",
+    "family": "Corrugated steel",
+    "part": "southwest",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_steel_southeast.png",
+    "category": "Roofs",
+    "family": "Corrugated steel",
+    "part": "southeast",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_steel_ridge_center.png",
+    "category": "Roofs",
+    "family": "Corrugated steel",
+    "part": "ridge_center",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_steel_ridge_west.png",
+    "category": "Roofs",
+    "family": "Corrugated steel",
+    "part": "ridge_west",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_steel_ridge_east.png",
+    "category": "Roofs",
+    "family": "Corrugated steel",
+    "part": "ridge_east",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_flat_center.png",
+    "category": "Roofs",
+    "family": "Flat concrete",
+    "part": "center",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_flat_north.png",
+    "category": "Roofs",
+    "family": "Flat concrete",
+    "part": "north",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_flat_south.png",
+    "category": "Roofs",
+    "family": "Flat concrete",
+    "part": "south",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_flat_west.png",
+    "category": "Roofs",
+    "family": "Flat concrete",
+    "part": "west",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_flat_east.png",
+    "category": "Roofs",
+    "family": "Flat concrete",
+    "part": "east",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_flat_northwest.png",
+    "category": "Roofs",
+    "family": "Flat concrete",
+    "part": "northwest",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_flat_northeast.png",
+    "category": "Roofs",
+    "family": "Flat concrete",
+    "part": "northeast",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_flat_southwest.png",
+    "category": "Roofs",
+    "family": "Flat concrete",
+    "part": "southwest",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  },
+  {
+    "file": "roof_flat_southeast.png",
+    "category": "Roofs",
+    "family": "Flat concrete",
+    "part": "southeast",
+    "rotation_degrees": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "world_size": 64
+  }
+]

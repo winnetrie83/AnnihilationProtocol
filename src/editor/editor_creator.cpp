@@ -5,13 +5,13 @@ namespace MapEditor {
 using namespace Battlefield;
 void Editor::refreshPrefabs(){prefabs=MapFile(customMapDirectory().parent_path()/"objects").list();}
 void Editor::switchCreator(){
-    cancelTool();editingName=false;confirmNew=confirmLoad=confirmSave=false;
+    cancelTool();editingName=false;editingSearch=false;confirmNew=confirmLoad=confirmSave=false;
     if(!creator){savedMap=map;savedUndo.swap(undoStack);savedRedo.swap(redoStack);savedName=name;savedDirty=dirty;map=creatorMap;undoStack.swap(creatorUndo);redoStack.swap(creatorRedo);name=creatorName;dirty=creatorDirty;}
     else{creatorMap=map;creatorUndo.swap(undoStack);creatorRedo.swap(redoStack);creatorName=name;creatorDirty=dirty;map=savedMap;undoStack.swap(savedUndo);redoStack.swap(savedRedo);name=savedName;dirty=savedDirty;}
     creator=!creator;
     hiddenLayers.clear();lockedLayers.clear();activeLayer=0;autoLayer=!creator;
     if(creator){map.prepareCreator();activeLayer=std::min(1,int(map.creatorLayers().size())-1);}
-    paletteTab=1;page=0;editorZoom=1;pan={};refreshPrefabs();message=creator?"Choose a layer, add tiles and props, then Save object.":"Map draft restored.";
+    paletteTab=1;category=0;categoryOpen=false;page=0;editorZoom=1;pan={};refreshPrefabs();message=creator?"Choose a layer, add tiles and props, then Save object.":"Map draft restored.";
 }
 bool Editor::prefabBounds(int& x0,int& y0,int& x1,int& y1) const{
     return prefabBrush && prefabBrush->prefabBounds(x0,y0,x1,y1);

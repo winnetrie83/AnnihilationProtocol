@@ -5,8 +5,8 @@
 Annihilation Protocol is een in ontwikkeling zijnde tank- en infanteriegame voor het vak C++ binnen de opleiding Elektronica-ICT aan Hogeschool PXL. Je bestuurt zelf een soldaat of voertuig, werkt samen met je team, verovert bouwplaatsen, beheert grondstoffen en probeert het vijandelijke team uit te schakelen. De ingebouwde map editor maakt het mogelijk om eigen speelvelden en herbruikbare objecten te ontwerpen.
 
 - **Auteur:** Timmy Verrept (Winnetrie)
-- **Huidige codeversie:** 0.2.6.1 (Object Creator Layers & Overlap Fix), boven op 0.2.6
-- **Mapformaat:** 18 | **LAN-protocol:** 58
+- **Huidige codeversie:** 0.3.0 (Asset Library, Roof Tiles & Interactive Loot), boven op 0.2.6.1
+- **Mapformaat:** 19 | **LAN-protocol:** 59
 - **Repository:** [winnetrie83/AnnihilationProtocol](https://github.com/winnetrie83/AnnihilationProtocol)
 - **Ontwikkelstatus:** speelbaar prototype; verdere balans, tests en afwerking gepland.
 
@@ -107,7 +107,7 @@ Als de repository privé is, moet Git eerst toegang tot de repository hebben. Bi
 
 CMake kopieert `assets/` na het bouwen naar de uitvoermap. De ontwikkelbuild kent daarnaast de paden van de bronmap en kaarten. Kaarten worden in een ontwikkelomgeving opgeslagen in `maps/custom/`, herbruikbare objecten in `maps/objects/`; voor verpakte builds wordt zo nodig een schrijfbare app-data-map gebruikt.
 
-Gebruik voor een incrementele update altijd de bijbehorende basisversie. Pak de update-ZIP uit in de projecthoofdmap en overschrijf alleen de meegeleverde bestanden. Laat `.git/`, bestaande kaarten, instellingen en niet-meegeleverde assets intact. Deze update bevat geen uitvoerbare bestanden of vervangende assets. Gebruik op alle LAN-pc’s dezelfde nieuwe versie; oudere clients zijn niet compatibel met protocol 58. Kaarten van eerdere versies blijven leesbaar, maar kaarten in formaat 18 vereisen deze update.
+Gebruik voor een incrementele update altijd de bijbehorende basisversie. Pak de update-ZIP uit in de projecthoofdmap en overschrijf alleen de meegeleverde bestanden. Laat `.git/`, bestaande kaarten, instellingen en niet-meegeleverde assets intact. Deze update bevat geen uitvoerbare bestanden of vervangende assets; alleen 45 nieuwe daktiles in assets/RoofTiles/ worden toegevoegd. Gebruik op alle LAN-pc’s dezelfde nieuwe versie; oudere clients zijn niet compatibel met protocol 59. Kaarten van eerdere versies blijven leesbaar, maar kaarten in formaat 19 vereisen deze update.
 
 **Problemen oplossen:** controleer bij ontbrekende textures of de volledige assetmap aanwezig is; bouw daarna opnieuw. Als FetchContent faalt, controleer internettoegang/GitHub of installeer raylib 5.5 lokaal. Bij linkerfouten controleer de compilerkit en de CMake-cache. Bij Windows LAN-problemen controleer de firewall en hetzelfde protocolnummer op alle computers.
 
@@ -182,21 +182,38 @@ Kaartafmetingen liggen tussen 8 en 128 tegels per as. Objecten en volledige pref
 
 ### Object Creator — lagen
 
-De creator begint met drie lagen, met maximaal 64 logische lagen per object. Selecteer een laag in de rechterzijbalk; alleen die laag is bewerkbaar. Tiles worden daar als aparte sprites geplaatst, niet als vervanging van de kaartondergrond. Props mogen eroverheen liggen. Je kunt lagen toevoegen, omhoog/omlaag verplaatsen, verwijderen (undoable), tijdelijk verbergen en vergrendelen.
+De creator begint met vier lagen, met maximaal 64 logische lagen per object. Selecteer een laag in de rechterzijbalk; alleen die laag is bewerkbaar. Tiles worden daar als aparte sprites geplaatst, niet als vervanging van de kaartondergrond. Props mogen eroverheen liggen. Je kunt lagen toevoegen, omhoog/omlaag verplaatsen, verwijderen (undoable), tijdelijk verbergen en vergrendelen.
 
 | Laagtype | Gameplay |
 |---|---|
 | Floor (Ground) | Expliciete vloerlaag onder de spelers; geen collision |
 | Solid | Normale sprite-alpha-collision, zoals gewone blokkerende scenery |
 | Walk under | Niet-solid; altijd boven de spelers; optionele transparantie wanneer een bevriend levend unit onder een onderdeel staat |
+| Interactive | Individuele collision en lootinstellingen per voorwerp; geen gedeelde visuele eigenschappen |
 
 Solid uitschakelen maakt een laag automatisch Walk under; kies desgewenst expliciet Floor voor een vloer die onder spelers getekend wordt. Layer opacity geldt voor de volledige laag. Bij Walk under maakt Fade under friendly units de volledige laag van die ene prefabinstantie tijdelijk 45% zichtbaar (vermenigvuldigd met de ingestelde opacity). Andere instanties blijven ongewijzigd. Functionele HQ's, gebouwen en gevechtseenheden behouden hun bestaande gameplayregels. De bestaande zicht- en camouflagebehandeling blijft behouden.
+
+### Assetbibliotheek en daken
+
+- Kies Tiles/Props/Units/Bases/Custom en vervolgens een categorie in de keuzelijst. Zoek op naam, categorie of originele bestandsnaam. De originele genummerde shooter-tiles zijn per type ingedeeld aan de hand van de tilesheet in de repository, met behoud van hun vaste kaart-ID's.
+- Klik op + of * in een miniatuur om een asset te markeren of te verwijderen uit Favorites. Favorieten blijven opgeslagen in het lokale instellingenpad; Recently used bewaart de laatste 80 gekozen assets tijdens de editorsessie. Custom prefabs hebben een zoekbare namenlijst (geen thumbnails of favorieten).
+- In de creator: kies Tiles > Roofs en schilder de gewenste dakdelen. De editor kiest of maakt een niet-vergrendelde Walk under-laag. Er zijn 45 transparante PNG-tiles: terracotta, leisteen, staal en plat dak, met passende middenstukken, randen, hoeken en nokstukken.
+- Voor een los dakdeel in de map editor: kies Roofs in Tiles of Props; het wordt geplaatst als een niet-solid overheadobject, niet als vervanging van de grondtegel.
+
+### Lootkisten in gebouwen
+
+1. Open Object Creator. Gebruik Props > Loot crates en kies een houten of metalen kist. De editor selecteert een Interactive-laag of maakt er een aan. Zet het dak desgewenst tijdelijk uit via Hide layer.
+2. Stel in de inspector in: loot aan/uit, Break by shooting, Open with interact of Open or shoot; Credits, Metal, Electronics of Oil; een vast bedrag of minimum/maximum; optionele respawn (15/30/60/120/300/600 seconden); individuele collision en explosies bij kapotschieten. Wijzigingen aan een geplaatste kist gelden voor die kist, ook bij het plaatsen van de prefab in een map via Edit individual parts.
+3. Sla het gebouw op en plaats het via Custom. Iedere prefabinstantie bevat zijn eigen kisten. Kisten zijn onafhankelijk van de vernietigingslinks van andere onderdelen; standaard leveren nieuw geplaatste kisten 20 credits op, met zowel interactie als kapotschieten en zonder respawn.
+4. Tijdens het spel: ga te voet naar een kist die geopend kan worden, gebruik de ingestelde Interact-toets (standaard E). De inhoud gaat rechtstreeks naar de teamvoorraad. Kapotschieten maakt een bestaande wreck-sprite en laat de inhoud als salvage achter. Muren en barrier-blokken blokkeren interactie. Een respawnende solid kist wacht zo nodig totdat de plaats vrij is. Een exploderende kist ontploft alleen bij vernietiging, niet wanneer deze veilig geopend wordt.
+
+Reguliere kaarten en objecten uit oudere versies behouden hun vorige instellingen. Lootrollen en respawn worden deterministisch verwerkt in de bestaande LAN-lockstep.
 
 ### Barrier layer
 
 Kies Barrier layer in de creator of map editor. Kies de vaste blokgrootte (8, 16, 32 of 64 wereldpixels), plaats blokjes met links en verwijder met rechts. Slepen plaatst alleen rasteruitgelijnde blokjes. Bij het loslaten worden aangrenzende en overlappende blokken per prefab samengevoegd tot een exacte verzameling niet-overlappende rechthoeken. Dat is één logische collisionlaag, geen grote rechthoek die gaten of deuren dichtmaakt. Barrières worden alleen in de editor getoond; ze blokkeren beweging en projectielen in de game.
 
-Custom objects hebben een prefab-ID; ze kunnen als groep verplaatst, gekopieerd, geroteerd, geschaald en verwijderd worden. Edit individual parts blijft beschikbaar in de map editor. Destruction links werken onafhankelijk. Kaartformaat 18 bewaart de nieuwe laaginstellingen (ook lege lagen), de individuele onderdelen en de samengevoegde barrières. Bestaande objectbestanden worden bij het openen in de creator of de Custom-bibliotheek omgezet naar afzonderlijke onderdelen. Oude geplaatste prefabtegels worden bij het laden in de editor waar plaats beschikbaar is omgezet; oude kaarten zonder opgeslagen ondergrond vallen terug op gras. Een volledig bezette legacy-cel blijft ongewijzigd. Bewaar belangrijke kaarten onder een afzonderlijke naam voordat je ze migreert. Geen assets vervangen of toegevoegd.
+Custom objects hebben een prefab-ID; ze kunnen als groep verplaatst, gekopieerd, geroteerd, geschaald en verwijderd worden. Edit individual parts blijft beschikbaar in de map editor. Destruction links werken onafhankelijk. Kaartformaat 19 bewaart de lootinstellingen en de laaginstellingen (ook lege lagen), de individuele onderdelen en de samengevoegde barrières. Bestaande objectbestanden worden bij het openen in de creator of de Custom-bibliotheek omgezet naar afzonderlijke onderdelen. Oude geplaatste prefabtegels worden bij het laden in de editor waar plaats beschikbaar is omgezet; oude kaarten zonder opgeslagen ondergrond vallen terug op gras. Een volledig bezette legacy-cel blijft ongewijzigd. Bewaar belangrijke kaarten onder een afzonderlijke naam voordat je ze migreert. De bestaande assets blijven ongewijzigd.
 
 
 ## Technische architectuur

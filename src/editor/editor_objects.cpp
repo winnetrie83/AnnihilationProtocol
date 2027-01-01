@@ -134,7 +134,7 @@ bool Editor::moveSelection(int dx,int dy){
     remember();map=std::move(next);selection=std::move(result);syncSelection();dirty=true;message="Selection moved";return true;
 }
 void Editor::objectInput(Rectangle area,float scale,Rectangle viewport){
-    if(editingName)return;
+    if(editingName||editingSearch)return;
     bool ctrl=IsKeyDown(KEY_LEFT_CONTROL)||IsKeyDown(KEY_RIGHT_CONTROL),shift=IsKeyDown(KEY_LEFT_SHIFT)||IsKeyDown(KEY_RIGHT_SHIFT);
     if(mode==Mode::Select){
         if(ctrl&&IsKeyPressed(KEY_C))copySelected();
@@ -186,6 +186,7 @@ void Editor::objectInput(Rectangle area,float scale,Rectangle viewport){
     }
     if(creator&&mode==Mode::Terrain&&IsMouseButtonDown(MOUSE_BUTTON_LEFT)){
         if(!creatorLayerEditable()){message="Selected layer hidden or locked";return;}
+        if(map.creatorLayers().at(activeLayer).interactive){message="Tiles belong on a visual layer";return;}
         int r=brushSize/2;
         for(int yy=std::max(0,y-r);yy<=std::min(map.height()-1,y+r);++yy)
             for(int xx=std::max(0,x-r);xx<=std::min(map.width()-1,x+r);++xx){
@@ -213,6 +214,7 @@ void Editor::objectInput(Rectangle area,float scale,Rectangle viewport){
         else{if(!ctrl)selection.clear();syncSelection();marquee=true;dragStart=dragEnd=mouse;}return;
     }
     if(mode==Mode::Prefab){int ox=snap?(int(wx)%tile/gridStep)*gridStep:int(wx)%tile,oy=snap?(int(wy)%tile/gridStep)*gridStep:int(wy)%tile;stamp(x,y,true,ox,oy);return;}
+    if(creator&&mode==Mode::Object&&isLootCrate(brush.object)&&!map.creatorLayers().at(activeLayer).interactive){message="Choose an interactive layer for loot crates";return;}
     if(!canPlace(x,y)){message="Cell full or target layer hidden/locked";return;}auto c=placement(x,y,mouse,area,scale);if(!layerEditable(c)){message="Layer hidden or locked";return;}c.terrain=map.at(x,y).terrain;c.prefabTerrain=map.at(x,y).prefabTerrain;remember();map.placeObject(x,y,c);dirty=true;
 }
 }

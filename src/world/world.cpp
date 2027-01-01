@@ -89,7 +89,7 @@ void World::resetBattlefield(){
     indexBarriers();
     for(auto& stock:teamResources)stock.reset();
     for(auto& income:passiveIncome) income.fill(0.f);
-    pickups.clear();
+    pickups.clear();respawningLoot.clear();
     beams.clear();
     shots.clear();
     activeImpacts.clear();
@@ -348,7 +348,7 @@ bool World::advanceShot(Shot& shot,Vec from,Vec to,std::vector<EntityId>* hitUni
         for(int x=std::max(0,int((std::min(from.x,to.x)-3)/tile)-collisionPadding);x<=std::min(map.width()-1,int((std::max(from.x,to.x)+3)/tile)+collisionPadding);++x) {
             const int y=py+layer*map.height();
             const auto& c=at(x,y);
-            if(!c.blocks())continue;
+            if(!c.blocks()&&!c.canBreakLoot())continue;
             ++counters.collisionChecks;
             float t=Physics::raycast(from,to,objectCollider(c,x,y),0);
             if(t<best) {
@@ -516,7 +516,7 @@ void World::stepPlayers(const std::vector<PlayerInput>& inputs,float dt,Passenge
         advanceTracks(u,old,oldHeading);
         grid.move(u.id,old,u.pos);
     }
-    stepUnits(dt);stepMines(dt);stepShots(dt);stepStructures(dt);stepResources(dt);checkMatchResult();
+    stepUnits(dt);stepMines(dt);stepShots(dt);stepStructures(dt);stepLoot(dt);stepResources(dt);checkMatchResult();
     for(auto& impact:activeImpacts)impact.age+=dt;
     activeImpacts.erase(std::remove_if(activeImpacts.begin(),activeImpacts.end(),[](const Impact& i) {
         return i.age>=.35f;

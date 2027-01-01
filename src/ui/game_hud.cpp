@@ -26,6 +26,7 @@ std::string contextHint(const Battlefield::World& world,const Settings::GameSett
     if(world.playerHealth()<=0)return "Destroyed - respawn";
     if(world.playerAmmo().empty()&&world.hasHQ(world.team()))return keys.label(A::Reload)+": resupply near friendly HQ";
     if(world.inTank())return keys.label(A::Interact)+": leave vehicle";
+    if(world.nearbyLoot())return keys.label(A::Interact)+": open loot crate";
     if(world.nearbyTank())return keys.label(A::Interact)+": enter highlighted vehicle";
     if(world.canRedeploy(world.localId()))return keys.label(A::Deployment)+": change loadout at HQ";
     if(Battlefield::canDriveVehicles(world.infantry().type))return "Find an empty vehicle";
@@ -190,3 +191,4 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
     return actions;
 }
 }
+

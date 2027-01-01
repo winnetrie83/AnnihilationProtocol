@@ -33,12 +33,13 @@ void World::damageObject(int index,int damage,std::uint8_t attackerTeam) {
         }
         map.setCell(x,y,cell);refreshStructureCounts();return;
     }
-    if(cell.object==Object::None||cell.indestructible||!cell.blocks())return;
+    if(cell.object==Object::None||cell.indestructible||(!cell.blocks()&&!cell.canBreakLoot())||(cell.configuredLoot()&&cell.lootMode==LootMode::Open))return;
     auto rule=ruleFor(cell.object);
     if(!rule.hits&&cell.walkMode!=WalkMode::Block)return;
     auto& hits=objectHits.at(static_cast<std::size_t>(index));
     const unsigned threshold=rule.hits?rule.hits:3;
     if(++hits<threshold)return;
+    if(cell.configuredLoot()){finishLoot(index,false,attackerTeam);return;}
     const auto p=map.position(x,y,cell);
     if(cell.walkMode==WalkMode::Legacy){
         if(pickups.size()<2048)pickups.push_back({p,20});
@@ -50,16 +51,72 @@ void World::damageObject(int index,int damage,std::uint8_t attackerTeam) {
     if(rule.wreck!=Object::None){cell.offsetX=former.offsetX;cell.offsetY=former.offsetY;
         cell.rotation=former.rotation;cell.sizePercent=former.sizePercent;cell.drawOrder=former.drawOrder;cell.opacity=former.opacity;}
     map.setCell(x,y,cell);emit(Engine::EventType::ObjectDestroyed,p);++destroyed;
-    if(explosion){
+    if(explosion)explodeProp(p);
+    destroyLinked(group);
+}
+
+void World::explodeProp(Vec p){
+
         // Neutral hazard: nearby units on either team can take damage, but cover blocks the blast.
         for(auto& u:registry.all())if(u.alive()&&u.present()){
             float d=std::hypot(u.pos.x-p.x,u.pos.y-p.y);if(d<96.f&&clearShot(p,u.pos))damageUnit(u,std::max(1,int(100.f*(1.f-d/96.f))));
         }
         // Chain reaction only through nearby destructible props; clear the source first.
-        for(int yy=0;yy<map.objectRows();++yy)for(int xx=0;xx<map.width();++xx){const auto& other=map.at(xx,yy);if(other.object==Object::None||!other.canExplode||other.indestructible||!other.blocks()||isStructure(other.object))continue;auto q=map.position(xx,yy,other);if(std::hypot(q.x-p.x,q.y-p.y)<96.f){auto& h=objectHits[yy*map.width()+xx];h=255-1;damageObject(yy*map.width()+xx,100,neutralTeam);}}
-    }
-    destroyLinked(group);
+        for(int yy=0;yy<map.objectRows();++yy)for(int xx=0;xx<map.width();++xx){const auto& other=map.at(xx,yy);if(other.object==Object::None||!other.canExplode||other.indestructible||(!other.blocks()&&!other.canBreakLoot())||isStructure(other.object))continue;auto q=map.position(xx,yy,other);if(std::hypot(q.x-p.x,q.y-p.y)<96.f){auto& h=objectHits[yy*map.width()+xx];h=255-1;damageObject(yy*map.width()+xx,100,neutralTeam);}}
+    
 }
+// Opening gives the resource to the team; blasting it leaves the existing salvage pickup.
+void World::finishLoot(int index,bool opened,std::uint8_t team){
+    int x=index%map.width(),y=index/map.width();
+    const auto former=map.at(x,y);
+    if(!former.configuredLoot())return;
+    if(opened&&!former.canOpenLoot())return;
+    if(!opened&&!former.canBreakLoot())return;
+    const auto p=map.position(x,y,former);
+    int amount=former.lootAmount;
+    if(former.lootMin>0&&former.lootMin<amount){
+        // Stable pseudo-random roll shared by LAN lockstep clients.
+        std::uint32_t seed=std::uint32_t(index+1)*2654435761u^(former.lootCycle+1)*2246822519u^lastMetrics.ticks;
+        seed^=seed>>16;seed*=0x7feb352du;seed^=seed>>15;seed*=0x846ca68bu;seed^=seed>>16;
+        amount=former.lootMin+int(seed%unsigned(amount-former.lootMin+1));
+    }
+    const auto resource=Economy::ResourceType(former.lootType);
+    if(opened&&team<teamResources.size())teamResources[team].add(resource,amount);
+    else if(pickups.size()<2048)pickups.push_back({p,amount,resource});
+    Cell wreck=former;wreck.clearObject();wreck.object=ruleFor(former.object).wreck;
+    wreck.offsetX=former.offsetX;wreck.offsetY=former.offsetY;wreck.rotation=former.rotation;
+    wreck.sizePercent=former.sizePercent;wreck.drawOrder=former.drawOrder;wreck.opacity=former.opacity;
+    wreck.prefabId=former.prefabId;wreck.solid=false;wreck.walkMode=WalkMode::OnTop;
+    wreck.lootCycle=former.lootCycle;
+    wreck.lootRemaining=float(former.lootRespawn);
+    map.setCell(x,y,wreck);objectHits.at(index)=0;
+    if(former.lootRespawn>0)respawningLoot.push_back(index);
+    // Safe opening must not play the destruction sound/particles or trigger linked damage.
+    if(!opened){
+        emit(Engine::EventType::ObjectDestroyed,p);++destroyed;
+        if(former.canExplode)explodeProp(p);
+        destroyLinked(former.linkGroup);
+    }
+}
+void World::stepLoot(float dt){
+    for(auto it=respawningLoot.begin();it!=respawningLoot.end();){
+        int index=*it,x=index%map.width(),y=index/map.width();
+        auto c=map.at(x,y);
+        c.lootRemaining=std::max(0.f,c.lootRemaining-dt);
+        if(c.lootRemaining<=0.f){
+            auto original=originalMap.at(x,y);
+            bool occupied=false;
+            if(original.blocks())for(const auto& u:registry.all())
+                if(u.alive()&&u.present()&&Physics::overlaps(objectCollider(original,x,y),collider(u))){occupied=true;break;}
+            if(!occupied){
+                original.lootCycle=c.lootCycle+1;original.lootRemaining=0;
+                map.setCell(x,y,original);objectHits.at(index)=0;it=respawningLoot.erase(it);continue;
+            }
+        }
+        map.setCell(x,y,c);++it;
+    }
+}
+
 // Linked members are detached before destruction, so a group fires only once.
 // Construction platforms remain protected by the existing construction rules.
 void World::destroyLinked(int group){

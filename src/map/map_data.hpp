@@ -27,9 +27,11 @@ inline constexpr int objectSearchPadding=6, maxObjectLayers=16, maxBarrierBlocks
 inline constexpr int maxCreatorLayers=64;
 enum class WalkMode : std::uint8_t { Legacy, Under, OnTop, Block };
 // Creator layers define a shared behavior for scenery. Empty layers are saved too.
-struct CreatorLayer { WalkMode mode=WalkMode::Block; bool seeThrough=true; int opacity=100; };
+struct CreatorLayer { WalkMode mode=WalkMode::Block; bool seeThrough=true; int opacity=100; bool interactive=false; };
+enum class LootMode : std::uint8_t { Break, Open, Both };
+inline constexpr bool isLootCrate(Object o){return o==Object::WoodCrate||o==Object::MetalCrate;}
 inline constexpr Object tileObject(Terrain terrain) {
-    return Object(int(terrain)<shooterTerrainStart?baseTileObjectStart+int(terrain):shooterObjectStart+int(terrain)-shooterTerrainStart);
+    return Object(int(terrain)>=roofTerrainStart?roofObjectStart+int(terrain)-roofTerrainStart:int(terrain)<shooterTerrainStart?baseTileObjectStart+int(terrain):shooterObjectStart+int(terrain)-shooterTerrainStart);
 }
 inline constexpr bool isTileObject(Object object) {
     return (int(object)>=shooterObjectStart&&int(object)<int(Object::FlamethrowerTank))||int(object)>=baseTileObjectStart;
@@ -96,6 +98,12 @@ struct Cell {
     WalkMode walkMode=WalkMode::Legacy; // Legacy maps retain their original collision.
     bool seeThrough=true, slippery=false, sticky=false, canExplode=false, indestructible=false;
     int lootType=0, lootAmount=0; // 0 amount = no loot; resource index 0..3.
+    LootMode lootMode=LootMode::Break;
+    int lootMin=0, lootRespawn=0; // 0 = fixed amount / no respawn
+    float lootRemaining=0; unsigned lootCycle=0; // Match-only.
+    bool configuredLoot() const { return isLootCrate(object)&&lootAmount>0&&walkMode!=WalkMode::Legacy; }
+    bool canOpenLoot() const { return configuredLoot()&&lootMode!=LootMode::Break; }
+    bool canBreakLoot() const { return configuredLoot()&&lootMode!=LootMode::Open&&!indestructible; }
     WalkMode movementMode() const { return isStructure(object)||isCombatUnit(object)?WalkMode::Block:walkMode==WalkMode::Legacy?(solid?WalkMode::Block:WalkMode::OnTop):walkMode; }
     bool overhead() const { return object!=Object::None && movementMode()==WalkMode::Under; }
     // Match-only state; map files contain initial ownership and object type.
@@ -125,6 +133,7 @@ struct Cell {
 
 inline void applyCreatorLayer(Cell& c,const CreatorLayer& layer) {
     if(c.object==Object::None||supportsTeamOwnership(c.object))return;
+    if(layer.interactive){c.linkGroup=0;if(c.movementMode()==WalkMode::Under)c.walkMode=WalkMode::OnTop;return;}
     c.walkMode=layer.mode;c.solid=layer.mode==WalkMode::Block;
     c.seeThrough=layer.seeThrough;c.opacity=layer.opacity;
 }
@@ -156,7 +165,7 @@ public:
     void migratePlacedTerrain();
     void setCreatorLayers(std::vector<CreatorLayer> layers);
     void setCreatorLayer(int layer,CreatorLayer style);
-    int addCreatorLayer();
+    int addCreatorLayer(bool interactive=false);
     bool deleteCreatorLayer(int layer);
     bool swapCreatorLayers(int first,int second);
     bool paintCreatorTile(int x,int y,Terrain terrain,int layer);

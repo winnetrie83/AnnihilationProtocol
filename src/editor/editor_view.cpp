@@ -11,7 +11,7 @@ void Editor::sizeControls() {
     const float available=std::max(100.f,GetScreenWidth()-2*(sidebar+10)-12);
     const float factor=std::min(1.f,available/492.f);
     auto box=[&](float x,float w){return Rectangle{left+x*factor,y,w*factor,25};};
-    int width=map.width(),height=map.height();const bool enabled=!editingName;
+    int width=map.width(),height=map.height();const bool enabled=!editingName&&!editingSearch;
     UI::Skin::label(TextFormat("W %d",width),box(0,59),16,UI::Theme::text);
     if(skin.button("-",box(60,27),enabled&&width>minMapSize))width=std::max(minMapSize,width-8);
     if(skin.button("+",box(90,27),enabled&&width<maxMapSize))width=std::min(maxMapSize,width+8);
@@ -38,7 +38,7 @@ void Editor::sizeControls() {
 Rectangle Editor::mapArea(Rectangle viewport,float& scale) {
     const float fit=std::min(viewport.width/(map.width()*tile),viewport.height/(map.height()*tile));
     Vector2 mouse=GetMousePosition();
-    if (!editingName && CheckCollisionPointRec(mouse,viewport)) {
+    if (!editingName&&!editingSearch && CheckCollisionPointRec(mouse,viewport)) {
         float oldZoom=editorZoom;
         editorZoom=std::clamp(editorZoom+GetMouseWheelMove()*.25f*editorZoom,1.f,32.f);
         float ratio=editorZoom/oldZoom;

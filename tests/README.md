@@ -1,4 +1,4 @@
-# Headless regression tests – Annihilation Protocol 0.2.6.1
+# Headless regression tests – Annihilation Protocol 0.3.0
 
 Run from the root of the full project (including its original maps).
 
@@ -12,7 +12,7 @@ the game first. Firewall or sandbox restrictions can prevent socket tests.
 
 ## Verified in the development environment
 - All five existing .json map and prefab files load.
-- Map format 18 validation and save/load, preservation of previous terrain
+- Map format 19 validation and save/load, preservation of previous terrain
   and its rotation, logical layers, opacity, compact copying and group transforms.
 - Actual overlapping floor/solid/roof layers, layer-wide style changes, add/delete/reorder
   and persistence, legacy object conversion, existing hous1_floor overlap, and
@@ -22,6 +22,7 @@ the game first. Firewall or sandbox restrictions can prevent socket tests.
 - Invalid save leaves the previous map readable; failed match spawn leaves
   the previous world intact.
 - Wreck transform, movement/projectile barrier collision, filtered barrier erase.
+- 45 roof asset aliases, category assignment, interactive layer and independent collision, loot modes, random amounts, respawn, cover and salvage.
 - Local UDP discovery, genuine TCP client/host, map transfer and 120+ synchronized
   simulation ticks.
 - All game source files pass C++17 syntax checking with raylib 5.5 headers.
@@ -29,6 +30,5 @@ the game first. Firewall or sandbox restrictions can prevent socket tests.
 Native graphics/audio, Windows build and discovery between physical machines
 are not verified by these tests. The CMD script is provided for target-PC testing.
 
-This incremental patch is based on the previously delivered version 0.2.6
-(original main commit ec4c8a9e74729f7cc5aca0b212c1133fc53c9a59). Extract it into the repository root, not into a new blank game
-folder. It does not replace maps or assets. All clients must use LAN protocol 58.
+This incremental patch is based on the previously delivered version 0.2.6.1. Extract it into the repository root, not into a new blank game
+folder. It does not replace maps or existing assets; 45 roof PNGs are added. All clients must use LAN protocol 59.

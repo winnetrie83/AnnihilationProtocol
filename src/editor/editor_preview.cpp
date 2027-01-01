@@ -27,7 +27,7 @@ void Editor::drawSelection(Rectangle area,float scale,const Rendering::GameAsset
         }
     }
     if(marquee){Rectangle r{std::min(dragStart.x,dragEnd.x),std::min(dragStart.y,dragEnd.y),std::abs(dragEnd.x-dragStart.x),std::abs(dragEnd.y-dragStart.y)};DrawRectangleRec(r,Fade(UI::Theme::glow,.15f));DrawRectangleLinesEx(r,1,UI::Theme::glow);}
-    if (mode==Mode::Select || mode==Mode::Move || editingName) return;
+    if (mode==Mode::Select || mode==Mode::Move || editingName||editingSearch) return;
     Vector2 mouse=GetMousePosition();
     if (!CheckCollisionPointRec(mouse,viewport) || !CheckCollisionPointRec(mouse,area)) return;
     int x=int((mouse.x-area.x)/size),y=int((mouse.y-area.y)/size);

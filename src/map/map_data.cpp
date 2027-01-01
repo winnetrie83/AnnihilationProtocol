@@ -144,9 +144,9 @@ void MapData::setCreatorLayer(int layer,CreatorLayer style){
     objectLayers[layer]=style;
     for(auto& c:cells)if(c.occupied()&&c.drawOrder==layer)applyCreatorLayer(c,style);
 }
-int MapData::addCreatorLayer(){
+int MapData::addCreatorLayer(bool interactive){
     if(objectLayers.size()>=maxCreatorLayers)return -1;
-    objectLayers.push_back({WalkMode::Block,true,100});
+    objectLayers.push_back({WalkMode::Block,true,100,interactive});
     return int(objectLayers.size())-1;
 }
 bool MapData::deleteCreatorLayer(int layer){
@@ -167,6 +167,7 @@ bool MapData::swapCreatorLayers(int first,int second){
 }
 bool MapData::paintCreatorTile(int x,int y,Terrain terrain,int layer){
     if(layer<0||layer>=int(objectLayers.size()))return false;
+    if(objectLayers[layer].interactive)return false;
     Cell c;c.object=tileObject(terrain);c.drawOrder=layer;c.indestructible=true;
     applyCreatorLayer(c,objectLayers[layer]);
     for(int l=0;l<layers();++l){
@@ -204,15 +205,15 @@ void MapData::prepareCreator(){
     if(!objectLayers.empty())return;
     MapData next=*this;
     // Infer distinct layers from old draw orders and movement settings.
-    std::map<std::tuple<int,int,bool,int>,int> oldStyles;
-    for(const auto& c:next.cells)if(c.occupied())oldStyles.emplace(std::make_tuple(c.drawOrder,int(c.movementMode()),c.seeThrough,c.opacity),0);
+    std::map<std::tuple<int,int,bool,int,bool>,int> oldStyles;
+    for(const auto& c:next.cells)if(c.occupied())oldStyles.emplace(std::make_tuple(c.drawOrder,int(c.movementMode()),c.seeThrough,c.opacity,c.configuredLoot()),0);
     next.objectLayers.push_back({WalkMode::OnTop,false,100});
     for(auto& [key,layer]:oldStyles){
         if(next.objectLayers.size()>=maxCreatorLayers)throw std::runtime_error("Legacy object has too many distinct layers");
-        layer=int(next.objectLayers.size());next.objectLayers.push_back({WalkMode(std::get<1>(key)),std::get<2>(key),std::get<3>(key)});
+        layer=int(next.objectLayers.size());next.objectLayers.push_back({WalkMode(std::get<1>(key)),std::get<2>(key),std::get<3>(key),std::get<4>(key)});
     }
     for(auto& c:next.cells)if(c.occupied()){
-        c.drawOrder=oldStyles.at(std::make_tuple(c.drawOrder,int(c.movementMode()),c.seeThrough,c.opacity));c.prefabId=0;
+        c.drawOrder=oldStyles.at(std::make_tuple(c.drawOrder,int(c.movementMode()),c.seeThrough,c.opacity,c.configuredLoot()));c.prefabId=0;
     }
     for(int y=0;y<next.height();++y)for(int x=0;x<next.width();++x){
         auto old=next.at(x,y);if(!old.prefabTerrain&&!old.terrainPrefabId&&old.terrain==Terrain::Grass)continue;
@@ -223,6 +224,7 @@ void MapData::prepareCreator(){
     }
     if(next.objectLayers.size()==1)next.objectLayers.push_back({WalkMode::Block,true,100});
     if(next.objectLayers.size()==2)next.objectLayers.push_back({WalkMode::Under,true,100});
+    if(next.objectLayers.size()==3)next.objectLayers.push_back({WalkMode::Block,true,100,true});
     for(auto& b:next.barrierBlocks)b.prefabId=0;
     next.mergeBarriers();
     *this=std::move(next);
@@ -255,7 +257,7 @@ void MapData::validateDraft() const {
 
     for(const auto& c:cells){
         if(int(c.terrain)>=int(terrainCatalog.size())||int(c.object)>=int(objectCatalog.size())||c.rotation<0||c.rotation>3||c.offsetX<0||c.offsetX>=tile||c.offsetY<0||c.offsetY>=tile||c.sizePercent<50||c.sizePercent>200||c.team>neutralTeam||(c.team==neutralTeam&&isFunctionalStructure(c.object))) throw std::runtime_error("Invalid map object or owner");
-        if(int(c.walkMode)>3||c.lootType<0||c.lootType>3||c.lootAmount<0||c.lootAmount>1000)throw std::runtime_error("Invalid object properties");
+        if(int(c.walkMode)>3||c.lootType<0||c.lootType>3||c.lootAmount<0||c.lootAmount>1000||int(c.lootMode)>2||c.lootMin<0||c.lootMin>c.lootAmount||c.lootRespawn<0||c.lootRespawn>600||(!isLootCrate(c.object)&&(c.lootMin||c.lootRespawn||c.lootMode!=LootMode::Break)))throw std::runtime_error("Invalid object properties");
         if(c.linkGroup<0||c.linkGroup>maxMapSize*maxMapSize||(c.object==Object::None&&c.linkGroup))throw std::runtime_error("Invalid link group");
         if(c.prefabId<0||c.prefabId>maxPrefabId||c.terrainPrefabId<0||c.terrainPrefabId>maxPrefabId)throw std::runtime_error("Invalid prefab ID");
         if(c.unmanned&&!isTank(c.object))throw std::runtime_error("Only tanks can be unmanned");
