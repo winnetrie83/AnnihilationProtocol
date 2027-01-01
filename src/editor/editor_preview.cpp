@@ -1,4 +1,5 @@
 #include "map_editor.hpp"
+#include "asset_categories.hpp"
 #include "menus.hpp"
 #include "world_renderer.hpp"
 #include <algorithm>
@@ -75,7 +76,7 @@ void Editor::drawSelection(Rectangle area,float scale,const Rendering::GameAsset
     } else if (mode==Mode::Terrain) {
         const int r=brushSize/2;
         const int x0=std::max(0,x-r),y0=std::max(0,y-r),x1=std::min(map.width()-1,x+r),y1=std::min(map.height()-1,y+r);
-        auto t=assets.terrain[terrainId];
+        auto t=overlayTile(terrainId)?assets.objectTexture(tileObject(Terrain(terrainId))):assets.terrain[terrainId];
         for(int yy=y0;yy<=y1;++yy)for(int xx=x0;xx<=x1;++xx)
             DrawTexturePro(t,{0,0,float(t.width),float(t.height)},{area.x+xx*size,area.y+yy*size,size,size},{0,0},0,Fade(valid?WHITE:RED,.55f));
         box={area.x+x0*size,area.y+y0*size,(x1-x0+1)*size,(y1-y0+1)*size};

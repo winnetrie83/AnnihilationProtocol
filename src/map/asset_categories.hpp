@@ -12,6 +12,8 @@ inline constexpr int assetCategoryCount=int(AssetCategory::Entrances)+1;
 inline AssetCategory shooterCategory(int n){
     using C=AssetCategory;
     auto in=[&](int a,int b){return n>=a&&n<=b;};
+    // These are plain grey floor tiles, not walls.
+    if(n==169||n==178||n==340)return C::Floors;
     if(in(1,6)||in(17,20)||n==134||in(181,186)||in(208,213)||in(235,240))return C::Nature;
     if(in(28,41)||in(55,68)||in(82,95))return C::Roads;
     if(in(7,16)||in(42,47)||in(69,74)||in(96,101)||in(271,279)||in(298,306)||in(325,333)||in(352,360)||in(379,387)||in(406,413))return C::Floors;
@@ -26,6 +28,10 @@ inline AssetCategory terrainCategory(int id){
     if(id>=roofTerrainStart)return AssetCategory::Roofs;
     if(id>=shooterTerrainStart)return shooterCategory(std::atoi(terrainCatalog.at(id).sprite+5));
     return id==0||id==4||id==5||id==6||(id>=31&&id<=34)?AssetCategory::Nature:AssetCategory::Roads;
+}
+inline bool overlayTile(int id){
+    const auto category=terrainCategory(id);
+    return category==AssetCategory::Walls||category==AssetCategory::Roofs;
 }
 inline AssetCategory objectCategory(int id){
     using C=AssetCategory;
@@ -50,3 +56,4 @@ inline std::string assetDisplayName(int tab,int id){
     return name;
 }
 }
+

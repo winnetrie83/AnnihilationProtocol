@@ -18,7 +18,7 @@ bool Editor::prefabBounds(int& x0,int& y0,int& x1,int& y1) const{
 }
 void Editor::chooseCreatorLayer(int layer){
     if(layer<0||layer>=int(map.creatorLayers().size()))return;
-    finishBarrierStroke();activeLayer=layer;autoLayer=false;
+    finishBarrierStroke();tileStroke.reset();painting=false;activeLayer=layer;autoLayer=false;
     selection.clear();selectedPrefab=0;syncSelection();dragging=marquee=false;
     if(mode==Mode::Barrier||mode==Mode::Move)mode=Mode::Select;
 }
@@ -41,3 +41,4 @@ bool Editor::stamp(int x,int y,bool apply,int offsetX,int offsetY){
     message="Custom object placed";return true;
 }
 }
+

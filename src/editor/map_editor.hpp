@@ -2,6 +2,7 @@
 // Voorkomt dubbele verwerking van dit headerbestand.
 #pragma once
 #include "map_file.hpp"
+#include "tile_stroke.hpp"
 #include "game_assets.hpp"
 #include "world.hpp"
 #include <optional>
@@ -65,7 +66,10 @@ private:
     void linkSelection(bool unlink);
     int freeGroup() const;
 
+    TileStroke tileStroke;
     bool painting = false;
+    void paintTile(int x,int y);
+    int overlayRow(int x,int y) const;
     int brushSize=1;
     std::uint8_t activeTeam=0;
     bool showObjects=true,showUnits=true,showSpawns=false;

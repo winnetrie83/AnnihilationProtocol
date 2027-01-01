@@ -1,3 +1,10 @@
+## 0.3.5 - Layered tile painting and camera alignment
+- Restore 217 Walls & Doors entries under Tiles with transparent thumbnails and previews. Include 159 transparent overlays and keep the original terrain textures and IDs. Move three plain grey tiles to Floors & Ground.
+- Paint walls and roofs above map terrain. In Object Creator, prefer the active solid layer or the next editable solid layer above the floor for walls.
+- Fill gaps during quick drags, visit each brush cell once per stroke, and group changes into one undo step. Keep separate floor, wall and roof layers.
+- Hide Roads & Markings, leaf props and crate/barrel wrecks from the palette while preserving their files and IDs for saved maps.
+- Round the shared gameplay camera translation to display pixels to reduce movement shimmer. No simulation or map format changes.
+
 ## 0.3.4 - Engineer Capture & Economy
 - Explosive loot crates now lose all contents when destroyed; ordinary shot crates still create salvage and safe opening still pays out. Preserve crate respawn and barrel salvage.
 - Require living engineers on foot for capture of construction platforms and neutral stationary defenses (including neutral sentries); friendly non-engineers do not accelerate capture, but opposing infantry still contest it.

@@ -1,3 +1,4 @@
+#include "asset_categories.hpp"
 #include "map_editor.hpp"
 #include <algorithm>
 #include <cmath>
@@ -10,7 +11,7 @@ void Editor::finishBarrierStroke(){
     barrierStroke=false;
     try{map.mergeBarriers(barrierGroup);}catch(const std::exception& e){message=e.what();}
 }
-void Editor::cancelTool(){finishBarrierStroke();mode=Mode::Select;selectedPrefab=0;editingPrefab=0;selection.clear();syncSelection();dragging=marquee=barrierStroke=false;}
+void Editor::cancelTool(){tileStroke.reset();painting=false;finishBarrierStroke();mode=Mode::Select;selectedPrefab=0;editingPrefab=0;selection.clear();syncSelection();dragging=marquee=barrierStroke=false;}
 void Editor::beginMove(){if(!selection.empty()||selectedPrefab){mode=Mode::Move;message="Click destination for selection; Esc cancels";}}
 void Editor::selectAt(int x,int y,bool toggle){if(selectedPrefab){selection.clear();selectedPrefab=0;}Coord p{x,y};if(!toggle)selection.clear();auto it=std::find(selection.begin(),selection.end(),p);if(it!=selection.end()){if(toggle)selection.erase(it);}else selection.push_back(p);syncSelection();}
 void Editor::selectPrefab(int id){auto parts=map.prefabParts(id);selectedPrefab=parts.empty()?0:id;terrainSelection=false;selection=std::move(parts.objects);syncSelection();}
@@ -133,6 +134,65 @@ bool Editor::moveSelection(int dx,int dy){
     }
     remember();map=std::move(next);selection=std::move(result);syncSelection();dirty=true;message="Selection moved";return true;
 }
+// Look up a centred overlay in the current layer, leaving floors and other props intact.
+int Editor::overlayRow(int x,int y) const{
+    int result=-1;
+    const auto category=terrainCategory(terrainId);
+    for(int l=0;l<map.layers();++l){
+        const int row=y+l*map.height();
+        const auto& c=map.at(x,row);
+        if(!isTileObject(c.object)||c.prefabId!=editingPrefab||c.offsetX!=tile/2||
+           c.offsetY!=tile/2||c.sizePercent!=100||objectCategory(int(c.object))!=category)continue;
+        if(!autoLayer&&c.drawOrder!=activeLayer)continue;
+        if(result<0||c.drawOrder>map.at(x,result).drawOrder)result=row;
+    }
+    return result;
+}
+void Editor::paintTile(int x,int y){
+    auto beginChange=[&]{if(!painting){remember();painting=true;}};
+    const auto terrain=Terrain(terrainId);
+    if(creator){
+        // paintCreatorTile replaces a grid tile only within the active layer.
+        for(int l=0;l<map.layers();++l){
+            const auto& old=map.at(x,y+l*map.height());
+            if(old.drawOrder==activeLayer&&old.object==tileObject(terrain)&&old.rotation==0&&
+               old.offsetX==tile/2&&old.offsetY==tile/2&&old.sizePercent==100)return;
+        }
+        beginChange();
+        if(map.paintCreatorTile(x,y,terrain,activeLayer))dirty=true;
+        else if(map.freeObjectRow(x,y)<0)message="Tile cell full (16 parts)";
+        return;
+    }
+    if(overlayTile(terrainId)){
+        const int row=overlayRow(x,y);
+        const bool roof=terrainCategory(terrainId)==AssetCategory::Roofs;
+        Cell c;
+        if(row>=0){
+            c=map.at(x,row);
+            if(!layerEditable(c)||(c.object==tileObject(terrain)&&c.rotation==0))return;
+        }else{
+            if(!canPlace(x,y)){message="Cell full or layer hidden/locked";return;}
+            c.drawOrder=autoLayer?map.topDrawOrder(x,y)+1:activeLayer;
+            c.prefabId=editingPrefab;
+            c.walkMode=roof?WalkMode::Under:WalkMode::Block;
+            c.solid=!roof;c.indestructible=true;
+        }
+        c.object=tileObject(terrain);c.rotation=0;
+        beginChange();
+        if(row>=0)map.setCell(x,row,c);
+        else map.placeObject(x,y,c);
+        dirty=true;return;
+    }
+    auto c=map.at(x,y);
+    if(c.terrainPrefabId&&c.terrainPrefabId!=editingPrefab){message="Prefab terrain protected";return;}
+    if(c.terrain==terrain&&c.terrainRotation==0&&(!editingPrefab||c.terrainPrefabId==editingPrefab))return;
+    beginChange();
+    if(editingPrefab&&!c.terrainPrefabId){
+        c.terrainUnderlay=c.terrain;c.terrainUnderlayRotation=c.terrainRotation;c.terrainPrefabId=editingPrefab;
+    }
+    c.terrain=terrain;c.terrainRotation=0;c.prefabTerrain=editingPrefab!=0;
+    map.setCell(x,y,c);dirty=true;
+}
 void Editor::objectInput(Rectangle area,float scale,Rectangle viewport){
     if(editingName||editingSearch)return;
     bool ctrl=IsKeyDown(KEY_LEFT_CONTROL)||IsKeyDown(KEY_RIGHT_CONTROL),shift=IsKeyDown(KEY_LEFT_SHIFT)||IsKeyDown(KEY_RIGHT_SHIFT);
@@ -172,10 +232,17 @@ void Editor::objectInput(Rectangle area,float scale,Rectangle viewport){
         }catch(const std::exception& e){message=e.what();finishBarrierStroke();}
         previousBarrier={float(gx),float(gy)};return;
     }
-    if(!inside||IsMouseButtonDown(MOUSE_BUTTON_MIDDLE))return;
+    if(!inside||IsMouseButtonDown(MOUSE_BUTTON_MIDDLE)){tileStroke.interrupt();return;}
     float wx=(mouse.x-area.x)/scale,wy=(mouse.y-area.y)/scale;int x=int(wx/tile),y=int(wy/tile);if(x<0||x>=map.width()||y<0||y>=map.height())return;
     if(IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)){
-        const bool terrain=paletteTab==0&&!creator;
+        if(!creator&&mode==Mode::Terrain&&overlayTile(terrainId)){
+            const int row=overlayRow(x,y);
+            if(row<0)return;
+            auto cell=map.at(x,row);
+            if(!layerEditable(cell))return;
+            remember();cell.clearObject();map.setCell(x,row,cell);dirty=true;return;
+        }
+        const bool terrain=paletteTab==0&&!creator&&category!=int(AssetCategory::Walls)&&category!=int(AssetCategory::Roofs);
         if(!terrain){pick(wx,wy);int group=prefabAt(wx,wy);if(group){selectPrefab(group);eraseSelection();return;}x=selectedX;y=selectedY;if(x<0){cancelTool();return;}}
         auto c=map.at(x,y);
         if(terrain&&c.terrainPrefabId&&c.terrainPrefabId!=editingPrefab){message="Select and edit the prefab instead";return;}
@@ -184,19 +251,13 @@ void Editor::objectInput(Rectangle area,float scale,Rectangle viewport){
         else c.clearObject();map.setCell(x,y,c);
         selectedPrefab=0;selection.clear();syncSelection();dirty=true;message=terrain?"Tile reset":"Object deleted";return;
     }
-    if(creator&&mode==Mode::Terrain&&IsMouseButtonDown(MOUSE_BUTTON_LEFT)){
-        if(!creatorLayerEditable()){message="Selected layer hidden or locked";return;}
-        if(map.creatorLayers().at(activeLayer).interactive){message="Tiles belong on a visual layer";return;}
-        int r=brushSize/2;
-        for(int yy=std::max(0,y-r);yy<=std::min(map.height()-1,y+r);++yy)
-            for(int xx=std::max(0,x-r);xx<=std::min(map.width()-1,x+r);++xx){
-                if(!painting){remember();painting=true;}
-                if(map.paintCreatorTile(xx,yy,Terrain(terrainId),activeLayer))dirty=true;
-                else if(map.freeObjectRow(xx,yy)<0)message="Tile cell full (16 parts)";
-            }
+    if(mode==Mode::Terrain&&IsMouseButtonDown(MOUSE_BUTTON_LEFT)){
+        if(!tileStroke.active&&!IsMouseButtonPressed(MOUSE_BUTTON_LEFT))return;
+        if(creator&&!creatorLayerEditable()){message="Selected layer hidden or locked";return;}
+        if(creator&&map.creatorLayers().at(activeLayer).interactive){message="Tiles belong on a visual layer";return;}
+        tileStroke.extend(x,y,brushSize/2,map.width(),map.height(),[&](int xx,int yy){paintTile(xx,yy);});
         return;
     }
-    if(mode==Mode::Terrain&&IsMouseButtonDown(MOUSE_BUTTON_LEFT)){int r=brushSize/2;for(int yy=std::max(0,y-r);yy<=std::min(map.height()-1,y+r);++yy)for(int xx=std::max(0,x-r);xx<=std::min(map.width()-1,x+r);++xx){auto c=map.at(xx,yy);if(c.terrainPrefabId&&c.terrainPrefabId!=editingPrefab){message="Prefab terrain protected";continue;}if(c.terrain==Terrain(terrainId)&&c.terrainRotation==0&&(!creator||c.prefabTerrain)&&(!editingPrefab||c.terrainPrefabId==editingPrefab))continue;if(!painting){remember();painting=true;}if(editingPrefab&&!c.terrainPrefabId){c.terrainUnderlay=c.terrain;c.terrainUnderlayRotation=c.terrainRotation;c.terrainPrefabId=editingPrefab;}c.terrain=Terrain(terrainId);c.terrainRotation=0;c.prefabTerrain=creator||editingPrefab;map.setCell(xx,yy,c);dirty=true;}return;}
     if(!IsMouseButtonPressed(MOUSE_BUTTON_LEFT))return;
     if(mode==Mode::Move&&(selectedX>=0||selectedPrefab)){
         int ax=0,ay=0;
@@ -205,7 +266,7 @@ void Editor::objectInput(Rectangle area,float scale,Rectangle viewport){
         int step=selectionStep();moveSelection(int(std::round((wx-ax)/step))*step,int(std::round((wy-ay)/step))*step);mode=Mode::Select;return;
     }
     if(mode==Mode::Select){
-        terrainSelection=paletteTab==0&&!creator;int px=x,py=y,group=0;
+        terrainSelection=paletteTab==0&&!creator&&category!=int(AssetCategory::Walls)&&category!=int(AssetCategory::Roofs);int px=x,py=y,group=0;
         if(!terrainSelection){pick(wx,wy,IsKeyDown(KEY_LEFT_ALT)||IsKeyDown(KEY_RIGHT_ALT));px=selectedX;py=selectedY;group=prefabAt(wx,wy);}
         else {group=editingPrefab?0:map.at(x,y).terrainPrefabId;if(editingPrefab&&map.at(x,y).terrainPrefabId!=editingPrefab)px=-1;}
         if(group&&!shift){selectPrefab(group);dragging=true;dragStart=dragEnd=mouse;return;}

@@ -1,4 +1,5 @@
 #include "game_assets.hpp"
+#include "asset_categories.hpp"
 #include "medium_tank.hpp"
 #include "heavy_tank.hpp"
 #include <stdexcept>
@@ -80,7 +81,16 @@ GameAssets::GameAssets(Progress progress) {
             if(Battlefield::isStructure(object)) continue;
             objects[i]=load(std::string("map_objects/")+Battlefield::objectCatalog[i].sprite);
         }
-        for(std::size_t i=Battlefield::shooterObjectStart;i<std::size_t(Battlefield::Object::FlamethrowerTank);++i)objects[i]=terrain[Battlefield::shooterTerrainStart+i-Battlefield::shooterObjectStart];
+        for(std::size_t i=Battlefield::shooterObjectStart;i<std::size_t(Battlefield::Object::FlamethrowerTank);++i){
+            const auto terrainId=Battlefield::shooterTerrainStart+i-Battlefield::shooterObjectStart;
+            objects[i]=terrain[terrainId];
+            // Legacy ground tiles retain their original texture. Wall props use the
+            // transparent variant when present, including its alpha collision mask.
+            if(Battlefield::terrainCategory(int(terrainId))==Battlefield::AssetCategory::Walls){
+                const auto path=std::string("Topdown Shooter/PNG/Wall Props/")+Battlefield::terrainCatalog[terrainId].sprite+".png";
+                if(std::filesystem::is_regular_file(assetRoot/path))objects[i]=loadAsset(path);
+            }
+        }
         for(int i=0;i<Battlefield::shooterTerrainStart;++i)objects[Battlefield::baseTileObjectStart+i]=terrain[i];
         for(int i=0;i<Battlefield::roofTileCount;++i)objects[Battlefield::roofObjectStart+i]=terrain[Battlefield::roofTerrainStart+i];
         objects[int(Battlefield::Object::EntranceMarker)]=loadAsset("Gameplay/entrance_marker.png");

@@ -16,7 +16,7 @@ void Editor::remember() {
     redoStack.clear();
 }
 void Editor::historyInput() {
-    if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) painting=false;
+    if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)){painting=false;tileStroke.reset();}
     if (editingName||editingSearch) return;
     const bool ctrl=IsKeyDown(KEY_LEFT_CONTROL)||IsKeyDown(KEY_RIGHT_CONTROL);
     if (!ctrl) return;

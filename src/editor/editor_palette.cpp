@@ -41,7 +41,14 @@ void Editor::palette(const Rendering::GameAssets& assets,int height){
     skin.field(search,editingSearch);UI::Skin::label(assetSearch.empty()?"Search assets...":assetSearch.c_str(),search,14,assetSearch.empty()?GRAY:RAYWHITE);
     if(paletteTab!=4){
         std::vector<int> choices{0};
-        if(paletteTab<=1){for(int c=1;c<=int(C::Decorations);++c)choices.push_back(c);if(paletteTab==1){choices.push_back(int(C::Loot));choices.push_back(int(C::Entrances));}choices.push_back(int(C::Other));}
+        if(paletteTab<=1){
+            for(int c=1;c<=int(C::Decorations);++c){
+                if(c==int(C::Roads)||(paletteTab==1&&c==int(C::Walls)))continue;
+                choices.push_back(c);
+            }
+            if(paletteTab==1){choices.push_back(int(C::Loot));choices.push_back(int(C::Entrances));}
+            choices.push_back(int(C::Other));
+        }
         choices.push_back(int(C::Favorites));choices.push_back(int(C::Recent));
         if(std::find(choices.begin(),choices.end(),category)==choices.end())category=0;
         int choice=int(std::find(choices.begin(),choices.end(),category)-choices.begin());
@@ -67,6 +74,9 @@ void Editor::palette(const Rendering::GameAssets& assets,int height){
         auto name=paletteTab==4?prefabs[id]:assetDisplayName(paletteTab,id);
         if(paletteTab<4){
             auto cat=terrainTab?terrainCategory(id):objectCategory(id);
+            if(cat==C::Roads||(paletteTab==1&&cat==C::Walls))return false;
+            if(paletteTab==1&&(id==int(Object::GreenLeaf)||id==int(Object::BrownLeaf)||
+               (id>=int(Object::WoodCrateWreck)&&id<=int(Object::RustBarrelWreck))))return false;
             if(category==int(C::Favorites)){if(!favorites.count({paletteTab,id}))return false;}
             else if(category==int(C::Recent)){if(std::find(recent.begin(),recent.end(),Coord{paletteTab,id})==recent.end())return false;}
             else if(category&&category!=int(cat))return false;
@@ -111,7 +121,7 @@ void Editor::palette(const Rendering::GameAssets& assets,int height){
             if(hover&&IsMouseButtonPressed(MOUSE_BUTTON_LEFT)){try{auto next=MapFile(customMapDirectory().parent_path()/"objects").load(prefabs[id]);next.prepareCreator();cancelTool();prefabBrush=std::move(next);mode=Mode::Prefab;message="Click to place custom object";}catch(const std::exception& e){message=e.what();}}continue;
         }
         const bool unit=!terrainTab&&isCombatUnit(Object(id));
-        auto texture=terrainTab?assets.terrain[id]:unit?assets.unitBody(Object(id),neutralTeam):assets.objectTexture(Object(id),neutralTeam);
+        auto texture=terrainTab?(overlayTile(id)?assets.objectTexture(tileObject(Terrain(id))):assets.terrain[id]):unit?assets.unitBody(Object(id),neutralTeam):assets.objectTexture(Object(id),neutralTeam);
         float extent=std::min(44.f,cw-12),factor=extent/std::max(1,std::max(texture.width,texture.height));
         if(unit){
             CombatUnit icon{Object(id),{r.x+r.width/2,r.y+25},neutralTeam,0,0,0,factor/unitSpec(Object(id)).scale,unitSpec(Object(id)).health,true};
@@ -133,15 +143,31 @@ void Editor::palette(const Rendering::GameAssets& assets,int height){
         skin.selectionSound();int group=editingPrefab;cancelTool();editingPrefab=group;use(paletteTab,id);
         const bool roof=terrainTab?id>=roofTerrainStart:id>=roofObjectStart&&id<roofObjectStart+roofTileCount;
         if(roof&&!chooseLayer(false))continue;
+        if(creator&&terrainTab&&terrainCategory(id)==C::Walls){
+            const auto& layers=map.creatorLayers();
+            if(layers[activeLayer].mode!=WalkMode::Block||layers[activeLayer].interactive){
+                int solid=-1;
+                for(int l=activeLayer+1;l<int(layers.size());++l){
+                    if(!layers[l].interactive&&layers[l].mode==WalkMode::Block&&
+                       !hiddenLayers.count(l)&&!lockedLayers.count(l)){solid=l;break;}
+                }
+                if(solid>=0)chooseCreatorLayer(solid);
+                else {message="Select an editable solid layer above the floor";continue;}
+            }
+        }
         if(!terrainTab&&(isLootCrate(Object(id))||isEntranceMarker(Object(id)))&&!chooseLayer(true))continue;
-        if(terrainTab&&(!roof||creator)){mode=Mode::Terrain;terrainId=id;}
+        if(terrainTab){
+            mode=Mode::Terrain;terrainId=id;
+            if(terrainCategory(id)==C::Walls)
+                message=creator?"Paint walls on a separate solid layer above the floor":"Drag to paint walls above the ground";
+        }
         else {
-            mode=Mode::Object;brush=Cell{};brush.object=terrainTab?tileObject(Terrain(id)):Object(id);
+            mode=Mode::Object;brush=Cell{};brush.object=Object(id);
             brush.solid=defaultSolid(brush.object);
             if(!supportsTeamOwnership(brush.object))brush.walkMode=brush.solid?WalkMode::Block:WalkMode::OnTop;
             brush.team=(isStructurePlatform(brush.object)||isDefenseTurret(brush.object)||!supportsTeamOwnership(brush.object))?neutralTeam:activeTeam;
             if(isFunctionalStructure(brush.object)&&brush.team==neutralTeam)brush.team=0;
-            if(roof){brush.walkMode=WalkMode::Under;brush.solid=false;brush.indestructible=true;if(terrainTab){paletteTab=1;category=int(C::Roofs);page=0;}}
+            if(roof){brush.walkMode=WalkMode::Under;brush.solid=false;brush.indestructible=true;}
             if(isEntranceMarker(brush.object)){brush.walkMode=WalkMode::OnTop;brush.solid=false;brush.indestructible=true;brush.seeThrough=false;message="Place at the doorway; rotate arrow towards interior";}
             if(isLootCrate(brush.object)){brush.walkMode=WalkMode::Block;brush.solid=true;brush.lootAmount=20;brush.lootMode=LootMode::Both;}
         }
@@ -157,3 +183,4 @@ void Editor::palette(const Rendering::GameAssets& assets,int height){
     else if(paletteTab<4)UI::Skin::label("+ / * : favorite",{12,bottom-19,sidebar-16,18},12,LIGHTGRAY);
 }
 }
+

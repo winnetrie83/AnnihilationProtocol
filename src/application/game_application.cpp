@@ -14,6 +14,7 @@
 #include "crosshair.hpp"
 #include "lan_lobby.hpp"
 #include <algorithm>
+#include <cmath>
 #include <string>
 #include <exception>
 #include <stdexcept>
@@ -21,6 +22,16 @@
 namespace AnnihilationProtocol {
 namespace {
 Vector2 toVector2(Vec position) { return {position.x,position.y}; }
+// Keep the entire world on one pixel grid. Only round the final screen
+// translation, so all prefab parts, fog, cursor and hit tests share a transform.
+Camera2D followCamera(Vec position,Vector2 center,float zoom){
+    Camera2D camera{};
+    camera.target=toVector2(position);
+    camera.zoom=zoom;
+    const float x=center.x-position.x*zoom,y=center.y-position.y*zoom;
+    camera.offset={center.x+(std::round(x)-x),center.y+(std::round(y)-y)};
+    return camera;
+}
 Vehicles::Input readInput(Camera2D camera, Vec position,bool inside,bool fire,float previousAim,const Settings::GameSettings& keys) {
     Vector2 mouse=GetScreenToWorld2D(GetMousePosition(),camera);
     return {float(keys.down(Settings::Action::Forward))-float(keys.down(Settings::Action::Backward)),
@@ -154,12 +165,11 @@ int GameApplication::run() {
             }
             if(!paused&&!tactical&&!mapTransition&&!deploymentActive()&&settings.pressed(KeyAction::Class)){scoreboard=!scoreboard;mapTransition=true;fieldPointer.reset();lastSimInside=false;}
             if(!paused&&!tactical&&!scoreboard&&!mapTransition&&inside)zoom=std::clamp(zoom+GetMouseWheelMove()*.12f,.45f,1.8f);
-            camera.target=toVector2(world.playerPosition());
-            camera.offset=layout.cameraCenter(); camera.zoom=zoom;
+            camera=followCamera(world.playerPosition(),layout.cameraCenter(),zoom);
             if (!paused && !tactical && !scoreboard && !mapTransition && !deploymentActive()) {
                 if (settings.pressed(KeyAction::Interact)) {
                     notice=commandLocal(Battlefield::Action::Interact); noticeTime=2.5f;
-                    camera.target=toVector2(world.playerPosition());
+                    camera=followCamera(world.playerPosition(),layout.cameraCenter(),zoom);
                 }
                 if (settings.pressed(KeyAction::MainTurret)) { notice=commandLocal(Battlefield::Action::MainTurret); noticeTime=2.5f; }
                 if (settings.pressed(KeyAction::SecondaryTurret)) { notice=commandLocal(Battlefield::Action::SecondaryTurret); noticeTime=2.5f; }
@@ -222,7 +232,7 @@ int GameApplication::run() {
                     const auto source=(event.type==Engine::EventType::WeaponFired||event.type==Engine::EventType::WeaponReloaded)?world.entity(event.entity).type:Battlefield::Object::None;
                     audio.event(event,world.playerPosition(),settings,source);
                 }
-                camera.target=toVector2(world.playerPosition());
+                camera=followCamera(world.playerPosition(),layout.cameraCenter(),zoom);
             }
             world.clearEvents();
         }else if(screen==Screen::Game)intel.update(world.mapData(),world.units(),world.team(),world.controlled().id);
@@ -257,7 +267,7 @@ int GameApplication::run() {
                 const float deathRemaining=world.playerState(world.localId()).deathRemaining;
                 if(deathRemaining>0.f){
                     redeployOpen=false;selectedStructure=-1;
-                    camera.target=toVector2(world.playerPosition());camera.offset=layout.cameraCenter();camera.zoom=zoom;
+                    camera=followCamera(world.playerPosition(),layout.cameraCenter(),zoom);
                     Rendering::drawWorld(world,assets,camera,layout.field,grid,teamColor,debug,&particles,&intel,&fog,-1);
                     DrawRectangle(0,0,sw,sh,Fade(BLACK,.72f));
                     const float w=std::min(460.f,float(sw-32)),x=(sw-w)/2.f,y=(sh-180.f)/2.f;
@@ -281,8 +291,7 @@ int GameApplication::run() {
                 if(UI::drawTacticalScreen(world,intel,skin,sw,sh,camera,layout.field,tacticalView,settings.label(KeyAction::Map).c_str(),&fog)){tactical=false;fieldPointer.reset();lastSimInside=false;}
                 break;
             }
-            camera.target=toVector2(world.playerPosition());
-            camera.offset=layout.cameraCenter(); camera.zoom=zoom;
+            camera=followCamera(world.playerPosition(),layout.cameraCenter(),zoom);
             const double start=GetTime();
             const auto renderStats=Rendering::drawWorld(world,assets,camera,layout.field,grid,teamColor,debug,&particles,&intel,&fog,selectedStructure);
             renderMs=float((GetTime()-start)*1000.0);

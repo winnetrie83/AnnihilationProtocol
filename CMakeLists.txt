@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(AnnihilationProtocol VERSION 0.3.4 LANGUAGES C CXX)
+project(AnnihilationProtocol VERSION 0.3.5 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -83,6 +83,7 @@ add_executable(AnnihilationProtocol
     src/map/bundled_maps.hpp
     src/editor/map_editor.cpp
     src/editor/map_editor.hpp
+    src/editor/tile_stroke.hpp
     src/rendering/game_assets.cpp
     src/rendering/game_assets.hpp
     src/rendering/tank_renderer.cpp
