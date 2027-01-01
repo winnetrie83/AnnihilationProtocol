@@ -26,8 +26,9 @@ MenuAction mainMenu(const Skin& skin,int sw,int sh,std::string& commander) {
 // Volume en pauzestatus worden via referentie rechtstreeks in de applicatie aangepast.
 bool settingsMenu(const Skin& skin,int sw,int sh,Settings::GameSettings& settings,SettingsPage& state) {
     using namespace Settings;
+    state.previewVoice=false;
     skin.drawMainMenuBackground(sw,sh);
-    const float w=std::min(640.f,float(sw-32)),h=std::min(440.f,float(sh-40));
+    const float w=std::min(640.f,float(sw-32)),h=std::min(775.f,float(sh-40));
     const float x=std::floor((sw-w)/2),y=std::floor((sh-h)/2);
     skin.panel({x,y,w,h});
     Skin::label("SETTINGS",{x+16,y+10,w-32,28},27,RAYWHITE,true);
@@ -45,7 +46,7 @@ bool settingsMenu(const Skin& skin,int sw,int sh,Settings::GameSettings& setting
     // Header, tabs and footer stay fixed. Only the settings content scrolls.
     const Rectangle body{x+16,y+90,w-50,h-146};
     const Rectangle track{x+w-28,body.y,12,body.height};
-    const float content=state.tab==0?128.f+float(count)*28.f:state.tab==1?400.f:130.f;
+    const float content=state.tab==0?128.f+float(count)*28.f:state.tab==1?625.f:130.f;
     auto& scroll=state.scroll[state.tab];
     const auto mouse=GetMousePosition();
     scroll.update(body,track,content,mouse,GetMouseWheelMove(),IsMouseButtonPressed(MOUSE_BUTTON_LEFT),IsMouseButtonDown(MOUSE_BUTTON_LEFT),state.capture<0);
@@ -83,11 +84,18 @@ bool settingsMenu(const Skin& skin,int sw,int sh,Settings::GameSettings& setting
             if(button("+",{left+width-54,yy+23,54,30}))value=std::min(1.f,value+.05f);
         };
         volume("Master volume",settings.master,base+4);
-        volume("Weapons",settings.weapons,base+78);
-        volume("Impacts and explosions",settings.effects,base+152);
-        volume("Engines",settings.engines,base+226);
-        if(button(settings.muted?"Unmute audio":"Mute audio",{left,base+304,width,34}))settings.muted=!settings.muted;
-        label("Music is not implemented yet.",{left,base+350,width,22},15,LIGHTGRAY);
+        volume("Weapons",settings.weapons,base+70);
+        volume("Impacts and explosions",settings.effects,base+136);
+        volume("Vehicle engines",settings.engines,base+202);
+        volume("Movement",settings.movement,base+268);
+        volume("Ambience",settings.ambience,base+334);
+        volume("Interface",settings.interfaceVolume,base+400);
+        volume("ARGUS voice",settings.commanderVolume,base+466);
+        const float half=(width-10.f)/2;
+        if(button(settings.argusEnabled?"ARGUS voice: on":"ARGUS voice: off",{left,base+531,half,34}))settings.argusEnabled=!settings.argusEnabled;
+        const bool audible=IsAudioDeviceReady()&&settings.argusEnabled&&!settings.muted&&settings.master>0&&settings.commanderVolume>0;
+        state.previewVoice=button("Test voice",{left+half+10,base+531,half,34},audible);
+        if(button(settings.muted?"Unmute audio":"Mute audio",{left,base+575,width,34}))settings.muted=!settings.muted;
     }else{
         label("Display",{left,base+4,width,26},23);
         if(button("Toggle fullscreen (F11)",{left,base+38,width,38}))ToggleFullscreen();
@@ -121,3 +129,4 @@ bool plannedMenu(const Skin& skin,int sw,int sh,const char* message) {
     return skin.button("Back",{sw/2.f-130,sh/2.f+10,260,45});
 }
 }
+

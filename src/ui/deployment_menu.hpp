@@ -16,7 +16,7 @@ inline bool drawScoreboard(const Battlefield::World& world,const Skin& skin,int 
     }
     return skin.button(TextFormat("Close (%s)",key),{x+w-175,y+h-45,159,32});
 }
-enum class DeploymentAction { None, Cancel, Leave, Submitted };
+enum class DeploymentAction { None, Cancel, Leave, Submitted, Insufficient };
 struct DeploymentMenu {
     int selected=1, vehicle=0;
     bool pending=false;
@@ -71,7 +71,11 @@ struct DeploymentMenu {
                 world.structureStacks(player.team,Object::ElectronicsPlant)==0)
             Skin::label(TextFormat("HQ restores 1 EL / %.0f s up to %d EL",1.f/hqEmergencyElectronicsRate,Players::engineerElectronicsCost),
                 {x+16,y+h-88,w-32,25},15,GOLD,true);
-        if(skin.button(text,{x+w-245,y+h-48,229,34},ready)){purchase(choice.type,v.type);return DeploymentAction::Submitted;}
+        const Rectangle submit{x+w-245,y+h-48,229,34};
+        if(valid&&!pending&&!affordable&&player.deathRemaining<=0&&player.respawnRemaining<=0&&
+           CheckCollisionPointRec(GetMousePosition(),submit)&&IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+            return DeploymentAction::Insufficient;
+        if(skin.button(text,submit,ready)){purchase(choice.type,v.type);return DeploymentAction::Submitted;}
         if(optional&&skin.button("Cancel",{x+16,y+h-48,145,34},!pending))return DeploymentAction::Cancel;
         if(!optional&&skin.button("Leave match",{x+16,y+h-48,145,34}))return DeploymentAction::Leave;
         return DeploymentAction::None;

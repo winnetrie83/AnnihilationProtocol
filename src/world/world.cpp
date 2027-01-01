@@ -9,6 +9,18 @@ using namespace Physics;
 float distance(Vec a,Vec b){return std::hypot(a.x-b.x,a.y-b.y);}
 // All editor scales are 50..200%; the largest mobile box has <128 px half diagonal.
 constexpr float maxExtent=160.f;
+Engine::ImpactMaterial impactMaterial(Object type){
+    using Material=Engine::ImpactMaterial;
+    if(isPlayableClass(type))return Material::Flesh;
+    if(isCombatUnit(type)||isBarrel(type)||type==Object::MetalCrate||type==Object::MetalBarricade||
+       type==Object::RedFence||type==Object::YellowFence||type==Object::StraightWire||type==Object::CrookedWire)
+        return Material::Metal;
+    if(type==Object::WoodCrate||type==Object::WoodBarricade||type==Object::Tree||
+       type==Object::BrownTreeSmall||type==Object::GreenTreeSmall||type==Object::BrownTreeLarge)
+        return Material::Wood;
+    if(isStructure(type)||isTileObject(type))return Material::Stone;
+    return Material::Other;
+}
 int damageAgainst(Weapons::ProjectileType type,Object target,int damage){
     const bool armored=isTank(target)||isDefenseTurret(target)||target==Object::HeavyRobot;
     if(type==Weapons::ProjectileType::Flame)return armored?std::max(1,damage/4):damage;
@@ -95,6 +107,7 @@ void World::resetBattlefield(){
     activeImpacts.clear();
     minesPlaced.clear();
     pendingEvents.clear();signals.clear();
+    hqAlertTick.fill(0);contestedSites.clear();
     counters={};
     lastMetrics={};
     fired=destroyed=0;
@@ -277,8 +290,11 @@ bool World::clearShot(Vec from,Vec to,int targetSite) const {
         }
     return true;
 }
-void World::emit(Engine::EventType type,Vec p,EntityId id,PlayerId player,Weapons::ProjectileType projectile,float heading,unsigned variant,float scale) {
-    pendingEvents.push_back({type,id,player,p,projectile,heading,variant,scale});
+void World::notify(Engine::EventType type,Vec position,unsigned team,PlayerId player,unsigned variant){
+    emit(type,position,0,player,Weapons::ProjectileType::Pistol,0.f,variant,1.f,team);
+}
+void World::emit(Engine::EventType type,Vec p,EntityId id,PlayerId player,Weapons::ProjectileType projectile,float heading,unsigned variant,float scale,unsigned team) {
+    pendingEvents.push_back({type,id,player,p,projectile,heading,variant,scale,team});
     if(type==Engine::EventType::WeaponFired&&id){const auto& source=registry.at(id);signal(p,source.team,isStealth(source.type)?140.f:Weapons::explosive(projectile)?620.f:420.f,false);}
     if(type==Engine::EventType::UnitDestroyed||type==Engine::EventType::MineExploded||type==Engine::EventType::ObjectDestroyed||(type==Engine::EventType::CrateDestroyed&&(variant&2u)))activeImpacts.push_back({p,0.f});
 }
@@ -290,6 +306,9 @@ void World::damageUnit(CombatUnit& unit,int damage,PlayerId attacker,Weapons::Pr
     unit.health=std::max(0,unit.health-damage);
     if(unit.health){if(human)emit(Engine::EventType::InfantryHit,unit.pos,unit.id,unit.controller,cause,heading,0,unit.size);return;}
     const int group=unit.linkGroup;unit.linkGroup=0;
+    // Include captured map sentries, but exclude portable sentries carried by players.
+    if(isDefenseTurret(unit.type)&&!unit.creditOwner&&unit.team!=neutralTeam)
+        notify(Engine::EventType::StructureLost,unit.pos,unit.team,0,unsigned(unit.type));
     if(isTurret(unit.type)&&unit.turretSite>=0){
         const int x=unit.turretSite%map.width(),y=unit.turretSite/map.width();
         auto c=map.at(x,y);c.object=platformFor(unit.type);c.team=neutralTeam;c.solid=true;
@@ -330,8 +349,10 @@ void World::damageUnit(CombatUnit& unit,int damage,PlayerId attacker,Weapons::Pr
 }
 void World::stepMines(float dt){
     for(auto& mine:minesPlaced) {
+        const bool arming=mine.armTime>0.f;
         mine.armTime=std::max(0.f,mine.armTime-dt);
         if(mine.armTime>0)continue;
+        if(arming)notify(Engine::EventType::MineArmed,mine.pos,mine.team,mine.owner);
         grid.visit(mine.pos,mine.triggerRadius+maxExtent,[&](EntityId id) {
             if(!mine.active)return;
             auto& u=registry.at(id);
@@ -384,7 +405,12 @@ bool World::advanceShot(Shot& shot,Vec from,Vec to,std::vector<EntityId>* hitUni
         // Each pulse hits a given target at most once, even if several rays intersect it.
         if(target&&hitUnits){if(std::find(hitUnits->begin(),hitUnits->end(),target)!=hitUnits->end())return false;hitUnits->push_back(target);}
         if(object>=0&&hitObjects){if(std::find(hitObjects->begin(),hitObjects->end(),object)!=hitObjects->end())return false;hitObjects->push_back(object);}
-        if(!Weapons::areaBeam(shot.type))emit(Engine::EventType::ProjectileImpact,shot.pos,target,0,shot.type);
+        if(!Weapons::areaBeam(shot.type)){
+            auto material=Engine::ImpactMaterial::Stone; // invisible barrier
+            if(target)material=impactMaterial(registry.at(target).type);
+            else if(object>=0)material=impactMaterial(at(object%map.width(),object/map.width()).object);
+            emit(Engine::EventType::ProjectileImpact,shot.pos,target,0,shot.type,shot.heading,unsigned(material));
+        }
         const float strength=Weapons::beamStrength(shot.type,distance(shot.beamStart,shot.pos),shot.beamRange);
         if(object>=0){const auto& cell=at(object%map.width(),object/map.width());int amount=shot.damage;
             if(isFunctionalStructure(cell.object)&&!Weapons::explosive(shot.type))amount=std::max(1,amount/3);

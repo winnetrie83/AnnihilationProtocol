@@ -1,4 +1,4 @@
-# Headless regression tests – Annihilation Protocol 0.3.4
+# Headless regression tests – Annihilation Protocol 0.3.6
 
 Run from the root of the full project (including its original maps).
 
@@ -11,11 +11,13 @@ test uses UDP discovery port 27644 and TCP port 28749; close other copies of
 the game first. Firewall or sandbox restrictions can prevent socket tests.
 
 ## Verified in the development environment
+
+- Team and personal events for capture, construction, rejected purchases, match results, and safe versus explosive crate handling. The headless tests inspect events before audio playback.
 - Explosive crate destruction produces no salvage or resources; safe opening pays out, and respawn restores the configuration.
 - Engineers only capture on foot: exact one-third rate at six seconds, completion after eighteen seconds, mounted engineers and non-engineers cannot capture, friendly non-engineers add no speed, enemy infantry still contests.
 - HQ emergency Electronics starts from zero, caps at the full engineer cost, replenishes after spending, does not stack per HQ, and does not change ordinary production of an Electronics Plant.
 - AI chooses a missing engineer and buys one after the emergency reserve recovers; LAN synchronization includes the new HQ income.
-- All nine existing .json map and prefab files load.
+- All ten existing .json map and prefab files load.
 - Bundled JSON seeding, user-file preservation, adding defaults on subsequent starts, missing bundle, identical source/destination and invalid destination handling.
 - Entrance marker category, non-solid canonicalization, prefab stamp and map roundtrip.
 - Crate removal and effects, initial deployment invisibility, actual combat death, sequential respawn timers and particle expiry.
@@ -40,8 +42,16 @@ the game first. Firewall or sandbox restrictions can prevent socket tests.
 Native graphics/audio, Windows build and discovery between physical machines
 are not verified by these tests. The CMD script is provided for target-PC testing.
 
-This incremental patch includes the previous 0.3.3 Windows portable distribution changes and is based on the repository version 0.3.2. Extract it into the repository root, not into a new blank game
-folder. It does not replace maps or existing assets; no new assets are needed. All clients must use LAN protocol 62.
+Extract the 0.3.6 source update over the full 0.3.5 project. Keep the original assets and maps. All clients should run the same game version on protocol 62.
+
+## Audio and startup acceptance test
+
+1. Start the game. Confirm the illustrated background, readable stage, progress and tip. Check a second launch at another resolution.
+2. Open Settings → Audio. Use Test voice, change volume, disable ARGUS and save. Restart and confirm that the voice setting, commander name and bindings persist.
+3. Walk across grass, sand, concrete, wood and metal. Stand still, then enter a vehicle. Check that infantry footsteps stop. Try a custom floor beneath an overhead roof.
+4. Test the six engines, vehicle damage, throttle and braking. Hold and release both specialist weapons. Check for contact sounds on a target and silence after leaving the match.
+5. Open an explosive crate safely, then shoot another. Only the safe payout should produce the pickup cue. Test mines, building capture, a contested site and a prolonged HQ attack.
+6. In LAN, check that only your own team receives its HQ alerts. Finish a match with Settings open on one client. Return to the results screen and check for a single announcement. Draws are silent.
 
 ## Windows x64 portable release acceptance test (target PC)
 

@@ -168,6 +168,11 @@ private:
     void stepResources(float dt);
     std::vector<Shot> shots; std::vector<Mine> minesPlaced;
     std::vector<Engine::Event> pendingEvents;
+    // Presentation only. Suppress repeated alerts, never change simulation decisions.
+    std::array<unsigned,neutralTeam> hqAlertTick{};
+    std::set<std::pair<std::int64_t,unsigned>> contestedSites;
+    void notify(Engine::EventType type,Vec position,unsigned team,PlayerId player=0,unsigned variant=0);
+    void collectResource(PlayerId player,Vec position,Economy::ResourceType type,int amount);
     std::vector<CombatSignal> signals;
     void signal(Vec p,std::uint8_t team,float radius,bool distress,bool headquarters=false);
     mutable Engine::Metrics counters{}; Engine::Metrics lastMetrics{};
@@ -202,11 +207,11 @@ private:
     const char* deployMine(Players::PlayerState& player,float aim);
     const char* selectTurret(Players::PlayerState& player,Vehicles::TurretSlot slot);
     EntityId addUnit(CombatUnit unit);
-    void emit(Engine::EventType type,Vec p,EntityId id=0,PlayerId player=0,Weapons::ProjectileType projectile=Weapons::ProjectileType::Pistol,float heading=0.f,unsigned variant=0,float scale=1.f);
+    void emit(Engine::EventType type,Vec p,EntityId id=0,PlayerId player=0,Weapons::ProjectileType projectile=Weapons::ProjectileType::Pistol,float heading=0.f,unsigned variant=0,float scale=1.f,unsigned team=neutralTeam);
     void damageUnit(CombatUnit& unit,int damage,PlayerId attacker=0,Weapons::ProjectileType cause=Weapons::ProjectileType::Pistol,float heading=0.f);
     void damageObject(int index,int damage,std::uint8_t attackerTeam);
     int nearbyLoot(const Players::PlayerState& player) const;
-    void finishLoot(int index,bool opened,std::uint8_t team);
+    void finishLoot(int index,bool opened,std::uint8_t team,PlayerId opener=0);
     void stepLoot(float dt);
     void explodeProp(Vec p);
     void destroyLinked(int group);

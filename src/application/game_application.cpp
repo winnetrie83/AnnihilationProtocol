@@ -9,6 +9,9 @@
 #include "fixed_step.hpp"
 #include "debug_draw.hpp"
 #include "spatial_audio.hpp"
+#include "battlefield_loops.hpp"
+#include "command_radio.hpp"
+#include "loading_screen.hpp"
 #include "game_settings.hpp"
 #include "deployment_menu.hpp"
 #include "crosshair.hpp"
@@ -41,25 +44,14 @@ Vehicles::Input readInput(Camera2D camera, Vec position,bool inside,bool fire,fl
 }
 }
 int GameApplication::run() {
+    UI::LoadingScreen startup;
     double lastLoadingFrame=-1;
     auto loading=[&](float fraction,const char* stage){
         if(WindowShouldClose())throw std::runtime_error("Loading cancelled");
         const double now=GetTime();
         if(lastLoadingFrame>=0&&now-lastLoadingFrame<.033&&fraction<1.f)return;
         lastLoadingFrame=now;
-        const int sw=GetScreenWidth(),sh=GetScreenHeight();
-        const int width=std::max(180,std::min(560,sw-80)),left=(sw-width)/2,top=sh/2;
-        BeginDrawing();
-        ClearBackground({24,25,28,255});
-        const char* title="ANNIHILATION PROTOCOL";
-        DrawText(title,(sw-MeasureText(title,30))/2,top-96,30,{249,244,235,255});
-        DrawText(stage,(sw-MeasureText(stage,18))/2,top-42,18,LIGHTGRAY);
-        DrawRectangle(left,top,width,22,{53,52,56,255});
-        DrawRectangle(left+2,top+2,int((width-4)*std::clamp(fraction,0.f,1.f)),18,{216,123,43,255});
-        DrawRectangleLines(left,top,width,22,{119,106,96,255});
-        const char* percent=TextFormat("%d%%",int(std::clamp(fraction,0.f,1.f)*100.f));
-        DrawText(percent,(sw-MeasureText(percent,18))/2,top+38,18,RAYWHITE);
-        EndDrawing();
+        startup.draw(fraction,stage);
     };
     loading(0.f,"Starting...");
     Rendering::GameAssets assets([&](float fraction,const char* stage){loading(fraction*.91f,stage);});
@@ -97,13 +89,17 @@ int GameApplication::run() {
     UI::FieldPointer fieldPointer;
     loading(.96f,"Loading audio");
     Resources::SpatialAudio audio(assets.root());
+    loading(.98f,"Preparing vehicles and ambience");
+    Resources::BattlefieldLoops loops(assets.root());
+    loading(.99f,"Connecting ARGUS");
+    Resources::CommandRadio radio(assets.root());
     bool cursorHidden=false;
     int selectedStructure=-1;
     Network::Lan lan;
     UI::LanLobby lobby(assets);
     bool redeployOpen=false,lanGame=false;
     auto deploymentActive=[&]{return world.needsDeployment(world.localId())||redeployOpen;};
-    auto resetView=[&]{deployment={};redeployOpen=false;intel.reset();tacticalView.reset();tactical=false;scoreboard=false;paused=false;fixed.reset();particles.clear();noticeTime=0;selectedStructure=-1;fieldPointer.reset();lastSimInside=false;};
+    auto resetView=[&]{radio.reset();deployment={};redeployOpen=false;intel.reset();tacticalView.reset();tactical=false;scoreboard=false;paused=false;fixed.reset();particles.clear();noticeTime=0;selectedStructure=-1;fieldPointer.reset();lastSimInside=false;};
     auto leaveMatch=[&]{const bool wasLan=lanGame;lan.close();lanGame=false;redeployOpen=false;screen=wasLan?Screen::Menu:playtest?Screen::Editor:Screen::Menu;};
     auto commandLocal=[&](Battlefield::Action action,float aim=0.f)->const char*{
         if(lan.inMatch()){lan.request({Network::Request::Action,int(action),0,aim});return "Request sent";}
@@ -158,7 +154,7 @@ int GameApplication::run() {
                 for(int i=1;i<14;++i){const auto candidate=static_cast<std::uint8_t>((world.team()+i)%14);if(world.structureStacks(candidate,Battlefield::Object::MainBuilding)>0){world.setPlayerTeam(candidate);break;}}
                 teamColor=static_cast<Vehicles::TeamColor>(world.team());
             }
-            if (!online && !paused && !tactical && !scoreboard && !mapTransition && settings.pressed(KeyAction::Reset)) { world.resetBattlefield(); redeployOpen=false; selectedStructure=-1; world.beginDeployment(world.localId()); deployment={}; intel.reset(); tacticalView.reset(); fixed.reset(); particles.clear(); noticeTime=0; }
+            if (!online && !paused && !tactical && !scoreboard && !mapTransition && settings.pressed(KeyAction::Reset)) { radio.reset(); world.resetBattlefield(); redeployOpen=false; selectedStructure=-1; world.beginDeployment(world.localId()); deployment={}; intel.reset(); tacticalView.reset(); fixed.reset(); particles.clear(); noticeTime=0; }
             if(!paused&&!tactical&&!scoreboard&&!mapTransition&&!deploymentActive()&&settings.pressed(KeyAction::Deployment)){
                 if(world.canRedeploy(world.localId())){deployment={};redeployOpen=true;fieldPointer.reset();lastSimInside=false;}
                 else {notice="Return on foot to your Main Building (300 radius)";noticeTime=3.f;}
@@ -229,6 +225,15 @@ int GameApplication::run() {
                 intel.update(world.mapData(),world.units(),world.team(),world.controlled().id,ticks*Engine::FixedStep::interval);
                 for(const auto& event:world.events()){
                     particles.onEvent(event);
+                    if(!paused||world.matchFinished())radio.event(event,world.team(),world.localId(),settings);
+                    if(paused||tactical||scoreboard||world.matchFinished()||
+                       (deploymentActive()&&world.playerState(world.localId()).deathRemaining<=0))continue;
+                    using E=Engine::EventType;
+                    // Do not announce a hidden mine, sentry or construction site to opponents.
+                    if(event.type==E::MinePlaced&&event.player!=world.localId())continue;
+                    if((event.type==E::SentryDeployed||event.type==E::SentryDismantled||event.type==E::UnitCaptured||
+                        event.type==E::ConstructionStarted||event.type==E::ConstructionReady)&&
+                       event.player!=world.localId()&&(!intel.sees(event.position)||world.concealed(event.position)))continue;
                     const auto source=(event.type==Engine::EventType::WeaponFired||event.type==Engine::EventType::WeaponReloaded)?world.entity(event.entity).type:Battlefield::Object::None;
                     audio.event(event,world.playerPosition(),settings,source);
                 }
@@ -238,7 +243,7 @@ int GameApplication::run() {
         }else if(screen==Screen::Game)intel.update(world.mapData(),world.units(),world.team(),world.controlled().id);
         if(redeployOpen&&!world.needsDeployment(world.localId())&&!world.canRedeploy(world.localId())){redeployOpen=false;deployment={};}
         if(screen==Screen::Game)fog.sync(intel);
-        skin.volume(settings.muted?0.f:1.f);
+        skin.volume(settings.muted?0.f:settings.interfaceVolume);
         BeginDrawing();
         ClearBackground(UI::Theme::background);
         switch (screen) {
@@ -255,6 +260,8 @@ int GameApplication::run() {
         case Screen::Lobby: if(lobby.draw(lan,world,skin,sw,sh))screen=Screen::Menu;break;
         case Screen::Game: {
             if(world.matchFinished()){
+                // A LAN match can finish while Settings is open. The result is idempotent.
+                radio.result(world.winningTeam(),world.team());
                 const float w=std::min(500.f,float(sw-32)),x=(sw-w)/2,y=(sh-220.f)/2;
                 skin.panel({x,y,w,220});
                 UI::Skin::label(world.winningTeam()<0?"DRAW":world.winningTeam()==world.team()?"VICTORY":"DEFEAT",{x+12,y+20,w-24,48},34,RAYWHITE,true);
@@ -282,6 +289,7 @@ int GameApplication::run() {
                     else {const auto* error=world.deployPlayer(world.localId(),type,vehicle);if(error)deployment.notice=error;else {redeployOpen=false;deployment={};}}
                 };
                 auto action=deployment.draw(world,assets,skin,sw,sh,redeployOpen&&!world.needsDeployment(world.localId()),purchase);
+                if(action==UI::DeploymentAction::Insufficient)radio.insufficient(settings);
                 if(action==UI::DeploymentAction::Cancel){redeployOpen=false;deployment={};}
                 if(action==UI::DeploymentAction::Leave)leaveMatch();
                 break;
@@ -308,7 +316,17 @@ int GameApplication::run() {
                     UI::Skin::label(site->team==neutralTeam?"Neutral - Engineer only":site->team==world.team()?"Captured - ready to build":"Enemy - Engineer only",{x+8,y+32,w-16,22},15);
                     if(site->team!=world.team())
                         UI::Skin::label(TextFormat("Capture: %.0f s per engineer",spec.captureSeconds),{x+8,y+55,w-16,22},14);
-                    if(skin.button(("Build: "+Economy::costLabel(spec.cost)).c_str(),{x+8,y+80,w-16,32},site->team==world.team()&&world.canAfford(world.team(),spec.cost))){if(online){lan.request({Network::Request::Build,selectedStructure,0,0});notice="Request sent";}else {const auto* error=world.startConstruction(world.localId(),selectedStructure);notice=error?error:"Construction started";}noticeTime=3.f;}
+                    const Rectangle buildButton{x+8,y+80,w-16,32};
+                    const bool own=site->team==world.team(),affordable=world.canAfford(world.team(),spec.cost);
+                    if(own&&!affordable&&!paused&&CheckCollisionPointRec(GetMousePosition(),buildButton)&&IsMouseButtonPressed(MOUSE_BUTTON_LEFT)){
+                        radio.insufficient(settings);
+                        notice="Insufficient resources";noticeTime=2.f;
+                    }
+                    if(skin.button(("Build: "+Economy::costLabel(spec.cost)).c_str(),buildButton,own&&affordable&&!paused)){
+                        if(online){lan.request({Network::Request::Build,selectedStructure,0,0});notice="Request sent";}
+                        else {const auto* error=world.startConstruction(world.localId(),selectedStructure);notice=error?error:"Construction started";}
+                        noticeTime=3.f;
+                    }
                 }else{
                     UI::Skin::label(TextFormat("HP: %d / %d",site->structureHealth,spec.health),{x+8,y+33,w-16,22},16);
                     skin.bar({x+8,y+57,w-16,10},float(site->structureHealth)/spec.health);
@@ -372,10 +390,20 @@ int GameApplication::run() {
         if(showReticle){SetMouseCursor(MOUSE_CURSOR_DEFAULT);UI::drawCrosshair(world,assets,layout,camera);if(!cursorHidden){HideCursor();cursorHidden=true;}}
         else {if(!cursorHidden){HideCursor();cursorHidden=true;}skin.cursor();}
         EndDrawing();
-        const bool audioActive=screen==Screen::Game&&!world.matchFinished()&&!paused&&!tactical&&!scoreboard&&!deploymentActive();
-        audio.movement(world.units(),world.playerPosition(),settings,audioActive);
-        audio.updateRepairAudio(world.repairBeams(),world.units(),world.playerPosition(),settings,
-                                audioActive&&!mapTransition,dt);
+        const bool game=screen==Screen::Game;
+        const bool listening=game&&!paused&&!tactical&&!scoreboard&&!world.matchFinished()&&!settings.muted&&settings.master>0;
+        const bool audioActive=listening&&!deploymentActive()&&!mapTransition;
+        // Let the final impact finish over the death view. The deployment menu is quiet.
+        const bool dying=listening&&world.playerState(world.localId()).deathRemaining>0;
+        audio.movement(world,intel,settings,audioActive,dying);
+        audio.updateFootstepsAndRockets(world,intel,settings,audioActive,dt);
+        audio.updateRepairAudio(world,intel,settings,audioActive,dt);
+        loops.update(world,settings,intel,audioActive,dt);
+        // Team warnings also reach the deployment, tactical and results screens.
+        const bool gameSettings=screen==Screen::Settings&&settingsReturn==Screen::Game;
+        radio.update(world.team(),world.radarOnline(world.team()),game||gameSettings,
+                     gameSettings||(paused&&!world.matchFinished()),settings,dt);
+        radio.preview(settings,screen==Screen::Settings&&settingsPage.tab==1,settingsPage.previewVoice);
     }
     if(cursorHidden)ShowCursor();
     if(!settings.save(configPath))TraceLog(LOG_WARNING,"Could not save settings");
@@ -387,7 +415,7 @@ int GameApplication::run() {
 // Een fout bij het laden van assets wordt gelogd; daarna sluiten audio en venster.
 int GameApplication::execute() {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE|FLAG_VSYNC_HINT);
-    InitWindow(1280,800,"Annihilation Protocol v0.3.2");
+    InitWindow(1280,800,"Annihilation Protocol v0.3.6");
     SetWindowMinSize(800,600);
     SetExitKey(KEY_NULL);
     SetTargetFPS(60);

@@ -28,10 +28,16 @@ void World::checkMatchResult(){
     for(const auto& u:registry.all())if(u.team<neutralTeam&&u.alive())alive[u.team]=true;
     int count=0,last=-1;
     for(auto team:originalMap.spawnTeams()){
-        if(!teamHasStructure(team,Object::MainBuilding)&&!alive[team])eliminated[team]=true;
+        if(!eliminated[team]&&!teamHasStructure(team,Object::MainBuilding)&&!alive[team]){
+            eliminated[team]=true;
+            notify(Engine::EventType::TeamEliminated,{},team);
+        }
         if(!eliminated[team]){++count;last=team;}
     }
-    if(count<=1){matchEnded=true;winner=last;}
+    if(count<=1){
+        matchEnded=true;winner=last;
+        notify(Engine::EventType::MatchEnded,{},last<0?neutralTeam:last);
+    }
 }
 float World::energyMultiplier(std::uint8_t team) const {return 1.f+structureStacks(team,Object::EnergyPlant)*structureSpec(Object::EnergyPlant).effect;}
 float World::vehicleSpeedMultiplier(std::uint8_t team) const {return 1.f+structureStacks(team,Object::OilRefinery)*structureSpec(Object::OilRefinery).effect;}
@@ -75,34 +81,60 @@ const char* World::startConstruction(PlayerId id,int index){
     if(site->team!=p.team)return "Capture the platform first";
     if(site->buildRemaining>0)return "Already building";
     auto c=*site;const auto& spec=structureSpec(c.object);
-    if(!teamResources[p.team].spend(spec.cost))return "Insufficient resources";
-    c.buildRemaining=spec.buildSeconds;c.captureProgress=0;c.capturingTeam=neutralTeam;map.setCell(index%map.width(),index/map.width(),c);return nullptr;
+    const auto position=center(c,index,map.width(),map.height());
+    if(!teamResources[p.team].spend(spec.cost)){
+        notify(Engine::EventType::InsufficientResources,position,p.team,id);
+        return "Insufficient resources";
+    }
+    c.buildRemaining=spec.buildSeconds;c.captureProgress=0;c.capturingTeam=neutralTeam;map.setCell(index%map.width(),index/map.width(),c);
+    notify(Engine::EventType::ConstructionStarted,position,c.team,id,unsigned(baseStructure(c.object)));
+    return nullptr;
 }
 void World::stepStructures(float dt){
     // Only living engineers on foot advance a capture. All opposing infantry
     // can still contest the area, preserving the existing contested rule.
+    decltype(contestedSites) nowContested;
     auto capture=[&](Vec position,float seconds,std::uint8_t& owner,
-                     float& progress,std::uint8_t& capturingTeam){
+                     float& progress,std::uint8_t& capturingTeam,std::int64_t key,Object type){
         int team=-1,engineers=0;
+        bool contested=false;
+        std::array<bool,neutralTeam> engineerTeams{};
         for(PlayerId id=1;id<=Players::Roster::capacity;++id){
             if(!players.contains(id))continue;
             const auto& player=players.at(id);
             if(player.awaitingDeployment||player.vehicle)continue;
             const auto& unit=soldier(player);
             if(!unit.alive()||!unit.present()||distance(unit.pos,position)>captureRange)continue;
-            if(team>=0&&team!=player.team)return; // contested: pause progress
+            if(team>=0&&team!=player.team)contested=true;
             team=player.team;
-            if(isEngineer(unit.type)&&unit.ejectionTime<=0.f)++engineers;
+            if(isEngineer(unit.type)&&unit.ejectionTime<=0.f){
+                ++engineers;
+                engineerTeams[player.team]=true;
+            }
+        }
+        if(contested){
+            // Only signal the transition, even if the engineers stay here for minutes.
+            for(unsigned t=0;t<neutralTeam;++t)if(engineerTeams[t]&&t!=owner){
+                const auto slot=std::make_pair(key,t);
+                nowContested.insert(slot);
+                if(!contestedSites.count(slot))notify(Engine::EventType::CaptureContested,position,t,0,unsigned(type));
+            }
+            return; // pause progress
         }
         if(team<0||team==owner||engineers==0){
             progress=std::max(0.f,progress-dt/seconds);
             if(progress==0.f)capturingTeam=neutralTeam;
             return;
         }
-        if(capturingTeam!=team){progress=0.f;capturingTeam=static_cast<std::uint8_t>(team);}
+        if(capturingTeam!=team){
+            progress=0.f;capturingTeam=static_cast<std::uint8_t>(team);
+            notify(Engine::EventType::CaptureStarted,position,capturingTeam,0,unsigned(type));
+        }
         progress+=dt*engineers/seconds;
         if(progress>=1.f){
+            if(owner!=neutralTeam)notify(Engine::EventType::CaptureLost,position,owner,0,unsigned(type));
             owner=static_cast<std::uint8_t>(team);
+            notify(Engine::EventType::CaptureCompleted,position,owner,0,unsigned(type));
             progress=0.f;capturingTeam=neutralTeam;
         }
     };
@@ -114,6 +146,7 @@ void World::stepStructures(float dt){
             c.buildRemaining=std::max(0.f,c.buildRemaining-dt);
             if(c.buildRemaining<=0){
                 c.object=baseStructure(c.object);
+                notify(Engine::EventType::ConstructionReady,center(c,index,map.width(),map.height()),c.team,0,unsigned(c.object));
                 if(isTurret(c.object)){
                     CombatUnit u{c.object,center(c,index,map.width(),map.height()),c.team,90.f*c.rotation,90.f*c.rotation,0,c.sizePercent/100.f,unitSpec(c.object).health,true};
                     u.turretSite=index;u.linkGroup=c.linkGroup;addUnit(u);c.clearObject();
@@ -122,15 +155,16 @@ void World::stepStructures(float dt){
             }
         }else{
             capture(center(c,index,map.width(),map.height()),spec.captureSeconds,
-                    c.team,c.captureProgress,c.capturingTeam);
+                    c.team,c.captureProgress,c.capturingTeam,index,c.object);
         }
         map.setCell(index%map.width(),index/map.width(),c);
     }
     if(changed)refreshStructureCounts();
     for(auto& u:registry.all()){
         if(!u.alive()||!isDefenseTurret(u.type)||u.team!=neutralTeam)continue;
-        capture(u.pos,neutralDefenseCaptureSeconds,u.team,u.captureProgress,u.capturingTeam);
+        capture(u.pos,neutralDefenseCaptureSeconds,u.team,u.captureProgress,u.capturingTeam,-std::int64_t(u.id),u.type);
     }
+    contestedSites.swap(nowContested);
 }
 }
 

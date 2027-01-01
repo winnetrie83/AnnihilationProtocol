@@ -66,7 +66,7 @@ const char* World::interact(Players::PlayerState& player) {
     }
     auto& s=soldier(player);
     const int loot=nearbyLoot(player);
-    if(loot>=0){finishLoot(loot,true,player.team);return "Loot collected";}
+    if(loot>=0){finishLoot(loot,true,player.team,player.id);return "Loot collected";}
     if(const auto* near=nearbySentry(player)){
         auto& sentry=registry.at(near->id);
         // A recovery is not a kill or destroyed linked group; award only once.
@@ -90,6 +90,7 @@ const char* World::interact(Players::PlayerState& player) {
         u.crew.reset();u.crew.enterDriver(player.id);
         if(capture){++player.stats.vehiclesCaptured;emit(Engine::EventType::UnitCaptured,u.pos,u.id,player.id);}
     }
+    if(s.camouflaged)notify(Engine::EventType::StealthOff,s.pos,player.team,player.id);
     player.vehicle=u.id;s.aboard=u.id;s.camouflaged=false;s.stillness=0;
     emit(Engine::EventType::VehicleEntered,u.pos,u.id,player.id);
     return player.passenger?"Passenger entered":captured?"Vehicle hacked and entered":"Vehicle entered";
@@ -118,9 +119,13 @@ const char* World::reloadWeapon(Players::PlayerState& player) {
     const bool atHQ=structuresInRange(player.team,Object::MainBuilding,u.pos,spawnRadius)>0;
     if(atHQ&&u.nextMainAmmo().empty()&&(!player.vehicle||!player.passenger)){
         const Economy::ResourceCost cost=player.vehicle?Economy::ResourceCost{20,2,0,0}:Economy::ResourceCost{10,0,0,0};
-        if(!teamResources[player.team].spend(cost))return "HQ resupply: insufficient resources";
+        if(!teamResources[player.team].spend(cost)){
+            notify(Engine::EventType::InsufficientResources,u.pos,player.team,player.id);
+            return "HQ resupply: insufficient resources";
+        }
         u.ammo=player.vehicle?Vehicles::mainAmmo(tankTypeFor(u.type)):Weapons::Ammunition(unitSpec(u.type).projectile);
         if(u.type==Object::MammothTank){u.rightBarrel=Vehicles::mainAmmo(Vehicles::TankType::Mammoth);u.secondary.ammo=Weapons::Ammunition(Vehicles::magAmmo);}
+        notify(Engine::EventType::HQResupplied,u.pos,player.team,player.id);
         return "HQ ammunition resupplied";
     }
     if(u.type==Object::MammothTank&&!secondarySelected(player)){
@@ -219,6 +224,7 @@ void World::stepInfantry(Players::PlayerState& player,Input input,float dt){
     p={s.pos.x,s.pos.y+movement.y};
     if(!blockedUnit(s,p,s.heading))s.pos.y=p.y;else s.surfaceVelocity.y=0;
     if(!blockedUnit(s,s.pos,input.aim))s.aim=s.heading=input.aim;
+    const bool wasCamouflaged=s.camouflaged;
     if(isStealth(s.type)&&length<=.01f&&!input.fire) {
         s.stillness=std::min(3.2f,s.stillness+dt);
         s.camouflaged=s.stillness>=3.f;
@@ -226,6 +232,8 @@ void World::stepInfantry(Players::PlayerState& player,Input input,float dt){
         s.stillness=0;
         s.camouflaged=false;
     }
+    if(s.camouflaged!=wasCamouflaged)
+        notify(s.camouflaged?Engine::EventType::StealthOn:Engine::EventType::StealthOff,s.pos,player.team,player.id);
     s.moving=distance(old,s.pos)>.01f;
     s.cooldown=std::max(0.f,s.cooldown-dt);s.ammo.update(dt);if(input.fire){if(isEngineer(s.type)&&player.repairSelected)repair(player,dt);else fireInfantry(s);}
     else player.repairCredit=0;
@@ -264,6 +272,7 @@ const char* World::deployMine(Players::PlayerState& player,float aim){
     for(const auto& mine:minesPlaced)if(distance(mine.pos,p)<20)return "Too close to another mine";
     minesPlaced.push_back({p,player.team,13.f,.35f,true,player.id});
     --player.mines;
+    notify(Engine::EventType::MinePlaced,p,player.team,player.id);
     return "Anti-tank mine deployed";
 }
 }

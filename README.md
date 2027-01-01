@@ -5,7 +5,7 @@
 Annihilation Protocol is een in ontwikkeling zijnde tank- en infanteriegame voor het vak C++ binnen de opleiding Elektronica-ICT aan Hogeschool PXL. Je bestuurt zelf een soldaat of voertuig, werkt samen met je team, verovert bouwplaatsen, beheert grondstoffen en probeert het vijandelijke team uit te schakelen. De ingebouwde map editor maakt het mogelijk om eigen speelvelden en herbruikbare objecten te ontwerpen.
 
 - **Auteur:** Timmy Verrept (Winnetrie)
-- **Huidige codeversie:** 0.3.4 (Engineer Capture & Economy), boven op 0.3.3
+- **Huidige codeversie:** 0.3.6 (Battlefield Audio & ARGUS), boven op 0.3.5
 - **Mapformaat:** 20 | **LAN-protocol:** 62
 - **Repository:** [winnetrie83/AnnihilationProtocol](https://github.com/winnetrie83/AnnihilationProtocol)
 - **Ontwikkelstatus:** speelbaar prototype; verdere balans, tests en afwerking gepland.
@@ -68,13 +68,32 @@ Een team deelt zichtinformatie van zijn eigen eenheden en gebouwen. Niet-waargen
 
 AI-tegenstanders draaien op de host. Er zijn zeven profielen: Infantry, Armor, Defense, Balanced, Aggressive, Engineer en Economic. Ze gebruiken dezelfde spelregels als mensen en kiezen doelen op basis van onder meer gezondheid, munitie, beschikbare middelen en waargenomen vijanden. Bots zonder team-engineer proberen er één te deployen zodra de normale kosten betaalbaar zijn; indien nodig keren bots terug naar hun HQ. Alleen bots met engineer als infanterieklasse kiezen capturedoelen. A*-routeplanning en lokale obstakelvermijding helpen bij navigatie. AI is nog in ontwikkeling en kan vastlopen of suboptimale keuzes maken.
 
+### Geluid en opstartscherm
+
+Het opstartscherm toont de laadstap, de voortgang en één van zes speltips. De illustratie wordt na het laden vrijgegeven. De game voegt geen wachttijd toe.
+
+Open **Settings → Audio** en gebruik **Test voice** om het stemvolume van ARGUS te beluisteren. Met **ARGUS voice** schakel je de Engelstalige radioberichten uit of in. De interfacegeluiden blijven afzonderlijk instelbaar. **Mute audio** dempt alles. Met **Save & back** bewaar je de wijzigingen. Oudere profielen behouden hun naam, toetsen en geluidsinstellingen.
+
+| Regelaar | Wat je hoort |
+|---|---|
+| Master volume | Het gezamenlijke volume van alle kanalen |
+| Weapons | Schoten, naderende raketten, vlammenwerper en microgolfstraal |
+| Impacts and explosions | Inslagen, schade, explosies, interacties, koepels en reparaties |
+| Vehicle engines | Motorgeluid per tanktype, inclusief starten, stoppen en motorschade |
+| Movement | Voetstappen, uitrusting, rupsbanden en remmen |
+| Ambience | Wind en activiteit rond zichtbare gebouwen |
+| Interface | Menu, grondstoffen, mijnstatus, camouflage en deployment |
+| ARGUS voice | Gesproken meldingen voor de speler en het team |
+
+ARGUS meldt onder meer betwiste posities, de bouw van gebouwen, radarwijzigingen en aanvallen op het eigen HQ. Dringende berichten krijgen voorrang. Een waarschuwing voor hetzelfde aanhoudende gevaar wordt tijdelijk onderdrukt. Je hoort het afhaalsignaal voor grondstoffen alleen bij een werkelijke toename van de voorraad.
+
 ## Installeren en compileren
 
 ### Vereiste 20: 20. working build manual as readme on GitHub (project must be possible to build from scratch on a clean PC)
 
 ### Portable Windows-release (voor testers)
 
-Testers hebben **geen Qt Creator, compiler, CMake, raylib of internetverbinding** nodig voor singleplayer. Download de complete `AnnihilationProtocol_v0.3.4_Windows_x64_Portable.zip`, pak de volledige map uit en start `AnnihilationProtocol.exe`. De portable release is bedoeld voor 64-bit Windows 10/11. Voor LAN moet de speler zo nodig de Windows Firewall-toegang voor het vertrouwde privénetwerk toestaan; alle spelers gebruiken protocol 62. De executable is niet digitaal ondertekend.
+Testers hebben **geen Qt Creator, compiler, CMake, raylib of internetverbinding** nodig voor singleplayer. Download de complete `AnnihilationProtocol_v0.3.6_Windows_x64_Portable.zip`, pak de volledige map uit en start `AnnihilationProtocol.exe`. De portable release is bedoeld voor 64-bit Windows 10/11. Voor LAN moet de speler zo nodig de Windows Firewall-toegang voor het vertrouwde privénetwerk toestaan; alle spelers gebruiken protocol 62. De executable is niet digitaal ondertekend.
 
 **Release maken (op de ontwikkel-pc, vanuit Windows CMD in de projecthoofdmap):**
 
@@ -133,7 +152,7 @@ Als de repository privé is, moet Git eerst toegang tot de repository hebben. Bi
 
 CMake kopieert `assets/` na het bouwen naar de uitvoermap. De ontwikkelbuild kent daarnaast de paden van de bronmap en kaarten. Kaarten worden in een ontwikkelomgeving opgeslagen in `maps/custom/`, herbruikbare objecten in `maps/objects/`; voor verpakte builds wordt zo nodig een schrijfbare app-data-map gebruikt.
 
-Gebruik voor een incrementele update altijd de bijbehorende basisversie. De update 0.3.4 bevat ook de portable-distributiebestanden van 0.3.3 en kan over de huidige 0.3.2- of 0.3.3-bronversie worden uitgepakt. Pak de update-ZIP uit in de projecthoofdmap en overschrijf alleen de meegeleverde bestanden. Laat `.git/`, bestaande kaarten, instellingen en niet-meegeleverde assets intact. Deze update bevat geen uitvoerbare bestanden en wijzigt geen assets of kaarten. De portable ZIP wordt op de ontwikkel-pc gemaakt met het releasescript. Gebruik op alle LAN-pc’s dezelfde nieuwe versie; oudere clients zijn niet compatibel met protocol 62 doordat capture en economie de deterministische simulatie wijzigen. Het kaartformaat blijft 20 en eerdere kaartformaten blijven leesbaar.
+Pak de **bronupdate 0.3.6** uit in de hoofdmap van een volledig 0.3.5-project, naast `CMakeLists.txt`. Bevestig het overschrijven van de meegeleverde bestanden en bouw de game opnieuw. Behoud de bestaande assets, kaarten en lokale instellingen. CMake kopieert de nieuwe audio en de achtergrond mee. De bronupdate bevat geen uitvoerbaar bestand. Voor testers gebruik je de portable ZIP uit `dist/`. Gebruik op alle pc’s dezelfde spelversie. Het LAN-protocol blijft 62 en het kaartformaat blijft 20.
 
 **Problemen oplossen:** controleer bij ontbrekende textures of de volledige assetmap aanwezig is; bouw daarna opnieuw. Als FetchContent faalt, controleer internettoegang/GitHub of installeer raylib 5.5 lokaal. Bij linkerfouten controleer de compilerkit en de CMake-cache. Bij Windows LAN-problemen controleer de firewall en hetzelfde protocolnummer op alle computers.
 
@@ -410,7 +429,7 @@ Status: **Aanwezig** = implementatie zichtbaar; **Deels** = verdere verificatie,
 
 Deze release breidt de reproduceerbare C++17-tests uit in [tests/headless_regression.cpp](tests/headless_regression.cpp). Start de tests vanuit de repository met `bash tests/run_headless.sh` (Linux) of `tests\run_headless.cmd` (Windows CMD met MinGW). Raylib is niet vereist voor deze tests; het project behoudt één eigen CMake-target.
 
-Gecontroleerd in de Linux-ontwikkelomgeving: de volledige headless-regressiesuite voor 0.3.4 is geslaagd, inclusief alle negen bestaande kaart- en prefabbestanden, selectie en kaartopslag, barrières, loot, destructie, deployment, AI en lokale TCP/UDP-LAN met meer dan 340 gesynchroniseerde simulatieticks. Nieuwe tests bevestigen verlies van de inhoud bij exploderende kisten (met veilig openen en respawn), uitsluitend engineers te voet voor capture, de driemaal langere captureduur, vijandelijke betwisting en geen bijdrage door vriendelijke niet-engineers, ongewijzigde engineerprijs, begrensde HQ-noodproductie, normale plantproductie en AI-engineerselectie. De ontwikkel- en portable maplocaties zijn in 0.3.3 afzonderlijk getest met C++17 en gemockte raylib-paden. Voor 0.3.4 is ook de C++17-syntaxcontrole van alle translation units met de officiële raylib 5.5-header geslaagd (twee bestaande waarschuwingen voor inspringing in de editor). De native Windows-build, het portable releasescript, de grafische editor, het laadscherm, volledige AI-matchbalans en discovery tussen fysieke computers moeten nog op de doelhardware worden getest.
+De headless tests voor 0.3.6 zijn geslaagd onder Linux, inclusief de tien bestaande kaarten en prefabs, de nieuwe spelmeldingen, aankoop en verovering, loot, AI en lokale TCP/UDP-synchronisatie. Alle C++17-bronbestanden zijn afzonderlijk gecompileerd met de raylib 5.5-header. De editor geeft twee bestaande waarschuwingen voor inspringing. Aanvullende ontwikkeltests met gesimuleerde raylib-functies controleerden de stemprioriteit, positionering, ondergronden, levensduur van geluiden en het laadscherm. Deze tijdelijke controles vallen buiten het headless script. Geluidsbalans, native rendering, de Windows-release en LAN tussen fysieke machines vragen een test op de doelhardware.
 
 ### Praktische acceptatietest (nog uit te voeren op de doel-pc)
 
@@ -418,6 +437,8 @@ Gecontroleerd in de Linux-ontwikkelomgeving: de volledige headless-regressiesuit
 |---|---|
 | Verse clone en clean build | Configuratie, compilatie, startup zonder ontbrekende verplichte assets |
 | Hoofdmenu en settings | Scherm, audio en herbindbare toetsen werken; instellingen blijven bewaard |
+| ARGUS | Test voice werkt, de stem is afzonderlijk regelbaar en een aanval op het HQ veroorzaakt geen stroom meldingen |
+| Beweging en wapens | Stilstaan stopt voetstappen, de beloopbare laag bepaalt de klank en speciale wapens vallen stil bij loslaten |
 | Singleplayer met AI | Lobby start, juiste teams, deployment, gevecht en matchresultaat |
 | Twee pc's op LAN | Discovery of directe IP-join, chat, kaarttransfer, ready en gesynchroniseerde match |
 | Map editor | Terrain, overlap, prefab verplaatsen, undo/redo, save/load en playtest |
@@ -442,6 +463,8 @@ Bekende beperkingen: AI-navigatie en balans zijn voorlopig; native raylib-render
 Deze planning beschrijft doelen, geen reeds gerealiseerde klassen of beloofde functies.
 
 ### Credits en disclaimer
+
+Voor 0.3.6 zijn de illustratie, de synthetische stem van ARGUS en specifieke geluidsopnamen met generatieve hulpmiddelen gemaakt en voor het spel bewerkt. De aanvullende Foley-geluiden komen uit het meegeleverde Kenney-pakket. De oorspronkelijke licentie staat in `assets/Foley Sounds/License.txt`. De stappen op zand en metaal en de klank bij het vallen combineren bewerkte opnamen met Kenney-geluiden.
 
 Ontwikkeld door Timmy Verrept als educatief C++-project. Het project gebruikt [raylib](https://www.raylib.com/) en game-assets van [Kenney](https://kenney.nl/) (onder meer Topdown Tanks Remastered, Topdown Shooter, Tower Defense, RTS Sci-fi, UI, particles, icons en audio). De originele assetlicenties blijven bij de betreffende packs; raadpleeg ze bij hergebruik of distributie. Overige aangepaste assets en geluiden bevinden zich in `assets/`. UML Studio is de eigen webtool van Winnetrie, met [broncode](https://github.com/winnetrie83/WinnetrieWebsite).
 

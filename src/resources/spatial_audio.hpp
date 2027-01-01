@@ -12,12 +12,8 @@
 #include <random>
 #include <iterator>
 #include <vector>
+namespace UI { class TacticalIntel; }
 namespace Resources {
-inline constexpr float enginePitch(Battlefield::Object type,bool moving){
-    using Battlefield::Object;
-    const float base=type==Object::LightTank?1.32f:(type==Object::HeavyTank||type==Object::MicrowaveTank)?.78f:type==Object::MammothTank?.54f:1.f;
-    return base*(moving?1.12f:.82f);
-}
 // All samples live in AudioCache. Aliases own playback state, not the sample
 // data, so rapid fire and simultaneous units can have independent pan/gain.
 class SpatialAudio {
@@ -28,7 +24,7 @@ public:
         fallback={load("laserSmall_000.ogg"),load("laserLarge_001.ogg"),load("laserSmall_002.ogg"),load("laserRetro_001.ogg"),load("laserLarge_000.ogg"),load("laserLarge_003.ogg"),load("laserLarge_004.ogg"),load("laserRetro_003.ogg"),load("laserLarge_001.ogg"),load("laserRetro_003.ogg")};
         impact=load("impactMetal_000.ogg");explosion=load("explosionCrunch_000.ogg");
         heavyExplosion=load("explosionCrunch_003.ogg");enter=load("doorOpen_000.ogg");leave=load("doorClose_000.ogg");reloadFallback=load("computerNoise_000.ogg");
-        engine=load("engineCircular_000.ogg");
+        loadEffects(assets);
         const auto root=assets/"Annihilation Protocol Sounds";
         for(std::size_t i=0;i<weaponNames.size();++i){
             for(std::size_t j=0;j<shots[i].size();++j)
@@ -58,52 +54,20 @@ public:
         for(auto& channel:repairing)releaseRepair(channel);
         for(auto& channel:rotating)release(channel);
         for(auto voice:voices){StopSound(voice.sound);UnloadSoundAlias(voice.sound);}
-        if(engine.frameCount)StopSound(engine);
     }
     void updateSettings(const Settings::GameSettings& settings){
         if(!enabled)return;
         SetMasterVolume(settings.muted?0.f:settings.master);
         pruneVoices();
     }
-    void event(const Engine::Event& e,AnnihilationProtocol::Vec listener,const Settings::GameSettings& settings,Battlefield::Object source=Battlefield::Object::None){
+    void event(const Engine::Event& e,AnnihilationProtocol::Vec listener,
+               const Settings::GameSettings& settings,Battlefield::Object source=Battlefield::Object::None);
+    void updateFootstepsAndRockets(const Battlefield::World&,const UI::TacticalIntel&,
+                                   const Settings::GameSettings&,bool active,float dt);
+    void movement(const Battlefield::World& world,const UI::TacticalIntel& intel,
+                  const Settings::GameSettings& settings,bool active,bool keepTails=false){
         if(!enabled)return;
-        using Engine::EventType;
-        Sound sound{};float gain=settings.effects;float pitch=1.f;
-        switch(e.type){
-        case EventType::WeaponFired:{
-            // The old Mammoth sample contains two reports; reuse the single heavy cannon sound.
-            const auto i=std::size_t(source==Battlefield::Object::MammothTank&&e.projectile==Weapons::ProjectileType::CannonShell?WeaponAudio::Heavy:weaponAudio(source,e.projectile));
-            sound=Weapons::areaBeam(e.projectile)?Sound{}:choose(shots[i]);
-            if(!sound.frameCount)sound=fallback.at(std::size_t(e.projectile));
-            gain=settings.weapons*(Weapons::areaBeam(e.projectile)?.22f:.65f);
-            pitch=std::uniform_real_distribution<float>(.97f,1.03f)(random);
-            break;}
-        case EventType::ProjectileImpact:sound=impact;gain*=.45f;break;
-        case EventType::TankDestroyed:case EventType::UnitDestroyed:
-            for(auto& voice:voices)if(voice.sourceEntity==e.entity&&e.entity)StopSound(voice.sound);
-            pruneVoices();sound=heavyExplosion;gain*=.60f;
-            if(e.type==EventType::TankDestroyed){const auto type=Battlefield::Object(e.variant&0xffffu);if(Battlefield::isTank(type))pitch=std::clamp(1.15f-Battlefield::unitSpec(type).radius*e.scale*.005f,.72f,1.10f);}
-            break;
-        case EventType::MineExploded:sound=heavyExplosion;gain*=.60f;break;
-        case EventType::ObjectDestroyed:sound=explosion;break;
-        case EventType::BarrelDestroyed:case EventType::CrateDestroyed:sound=(e.variant&2u)?explosion:impact;gain*=.65f;break;
-        case EventType::CrateOpened:sound=impact;gain*=.20f;break;
-        case EventType::InfantryKilled:case EventType::RobotDestroyed:
-            for(auto& voice:voices)if(voice.sourceEntity==e.entity&&e.entity)StopSound(voice.sound);
-            pruneVoices();sound=impact;gain*=.45f;break;
-        case EventType::VehicleEntered:sound=enter;break;
-        case EventType::VehicleExited:sound=leave;break;
-        case EventType::SentryDismantled:sound=impact;gain*=.35f;break;
-        case EventType::WeaponReloaded:{
-            sound=choose(reloads[std::size_t(weaponAudio(source,e.projectile))]);
-            if(!sound.frameCount)sound=reloadFallback;
-            gain*=.55f;break;}
-        default:return; // MuzzleFlash for the second Mammoth barrel has no audio.
-        }
-        play(sound,e.position,listener,gain,640.f,pitch,e.type==EventType::WeaponReloaded?e.entity:0,e.projectile==Weapons::ProjectileType::Mag,(e.type==EventType::WeaponFired||e.type==EventType::WeaponReloaded)?e.entity:0);
-    }
-    void movement(const std::vector<Battlefield::CombatUnit>& units,AnnihilationProtocol::Vec listener,const Settings::GameSettings& settings,bool active){
-        if(!enabled)return;
+        const auto& units=world.units();
         // Cancel reload cues when the underlying reload is interrupted (death,
         // entering a vehicle, reset). Other transient sounds may overlap normally.
         for(auto& voice:voices)if(voice.reloadEntity){
@@ -111,23 +75,24 @@ public:
             if(u==units.end()||!u->alive()||!u->present()||!(voice.secondary?u->secondary.ammo:u->ammo).reloading())StopSound(voice.sound);
         }
         pruneVoices();
-        updateEngine(units,listener,settings,active);
-        updateTurrets(units,listener,settings,active);
-        if(!active){
+        updateTurrets(world,intel,settings,active);
+        if(!active&&!keepTails){
             for(auto voice:voices){StopSound(voice.sound);UnloadSoundAlias(voice.sound);}
             voices.clear();
         }
     }
     // A beam is authoritative simulation output, not a new audio event every tick.
     // Vereiste 29: 29. useful member function — start/stop en ruimtelijke loops per actieve Engineer.
-    void updateRepairAudio(const std::vector<Battlefield::RepairBeam>& beams,
-                           const std::vector<Battlefield::CombatUnit>& units,
-                           AnnihilationProtocol::Vec listener,const Settings::GameSettings& settings,
-                           bool active,float dt){
+    void updateRepairAudio(const Battlefield::World& world,const UI::TacticalIntel& intel,
+                           const Settings::GameSettings& settings,bool active,float dt){
         if(!enabled)return;
+        const auto& beams=world.repairBeams();
+        const auto& units=world.units();
+        const auto listener=world.playerPosition();
         auto valid=[&](const Battlefield::RepairBeam& beam){
-            return active&&beam.source&&std::any_of(units.begin(),units.end(),[&](const auto& u){
-                return u.id==beam.source&&u.alive()&&u.present()&&Battlefield::isEngineer(u.type);
+            return active&&settings.effects>0&&beam.source&&attenuation(beam.from,listener,repairRange)>0&&
+                   std::any_of(units.begin(),units.end(),[&](const auto& u){
+                return u.id==beam.source&&Battlefield::isEngineer(u.type)&&audibleUnit(world,intel,u);
             });
         };
         for(auto& channel:repairing){
@@ -135,7 +100,9 @@ public:
             channel.retained=found!=beams.end();
             if(!channel.retained){
                 // No tail on pause, leaving the match, or reset/deployment.
-                if(active)play(repairStop,channel.pos,listener,settings.effects*.60f,repairRange);
+                if(active&&std::any_of(units.begin(),units.end(),[&](const auto& u){
+                    return u.id==channel.id&&audibleUnit(world,intel,u);
+                }))play(repairStop,channel.pos,listener,settings.effects*.60f,repairRange);
                 releaseRepair(channel);
             }
         }
@@ -242,23 +209,12 @@ private:
         if(!position(sound,source,listener,gain,range)){UnloadSoundAlias(sound);return;}
         SetSoundPitch(sound,pitch);voices.push_back({sound,reloadEntity,secondary,sourceEntity,gain*attenuation(source,listener,range)});balanceVoices();PlaySound(sound);
     }
-    void updateEngine(const std::vector<Battlefield::CombatUnit>& units,Vec listener,const Settings::GameSettings& settings,bool active){
-        if(!engine.frameCount)return;
-        const Battlefield::CombatUnit* nearest=nullptr;float closest=480.f;
-        if(active)for(const auto& u:units){
-            if(!u.present()||!u.alive()||u.unmanned||!Battlefield::isTank(u.type))continue;
-            const float distance=std::hypot(u.pos.x-listener.x,u.pos.y-listener.y);
-            if(distance<closest){closest=distance;nearest=&u;}
-        }
-        if(!nearest||!position(engine,nearest->pos,listener,settings.engines*(nearest->moving?.45f:.20f),480.f)){
-            if(IsSoundPlaying(engine))StopSound(engine);
-            return;
-        }
-        SetSoundPitch(engine,enginePitch(nearest->type,nearest->moving));
-        if(!IsSoundPlaying(engine))PlaySound(engine);
-    }
     static void release(TurretChannel& channel){StopMusicStream(channel.loop);UnloadMusicStream(channel.loop);}
-    void updateTurrets(const std::vector<Battlefield::CombatUnit>& units,Vec listener,const Settings::GameSettings& settings,bool active){
+    static bool audibleUnit(const Battlefield::World&,const UI::TacticalIntel&,const Battlefield::CombatUnit&);
+    void updateTurrets(const Battlefield::World& world,const UI::TacticalIntel& intel,
+                       const Settings::GameSettings& settings,bool active){
+        const auto& units=world.units();
+        const auto listener=world.playerPosition();
         std::vector<Candidate> candidates;
         const float volume=settings.effects*.32f;
         if(active&&volume>0)for(const auto& u:units){
@@ -270,7 +226,7 @@ private:
                 if(!(secondary?u.secondaryRotating:u.mainRotating))continue;
                 const Vec p=tank?Vehicles::turretPosition(u.pos,u.heading,u.size,Battlefield::tankTypeFor(u.type),secondary?Vehicles::TurretSlot::Secondary:Vehicles::TurretSlot::Main):u.pos;
                 const float distance=std::hypot(p.x-listener.x,p.y-listener.y);
-                if(distance<turretRange)candidates.push_back({u.id,secondary,turretAudio(u.type,secondary),p,distance});
+                if(distance<turretRange&&audibleUnit(world,intel,u))candidates.push_back({u.id,secondary,turretAudio(u.type,secondary),p,distance});
             }
         }
         std::stable_sort(candidates.begin(),candidates.end(),[](const Candidate& a,const Candidate& b){return a.distance<b.distance;});
@@ -281,7 +237,7 @@ private:
             if(found!=candidates.end()){c.retained=true;c.pos=found->pos;}
             else{
                 // Only a living, still audible turret produces a mechanical stop cue.
-                if(active)for(const auto& u:units)if(u.id==c.id&&u.alive()&&u.present()&&!u.unmanned){
+                if(active)for(const auto& u:units)if(u.id==c.id&&!u.unmanned&&audibleUnit(world,intel,u)){
                     if(!(c.secondary?u.secondaryRotating:u.mainRotating))
                         play(turrets[std::size_t(c.type)].stop,u.pos,listener,volume,turretRange);
                     break;
@@ -317,7 +273,14 @@ private:
     std::array<std::array<Sound,2>,weaponNames.size()> reloads{};
     std::array<TurretSamples,turretNames.size()> turrets{};
     std::array<Sound,static_cast<std::size_t>(Weapons::ProjectileType::Count)> fallback{};
-    Sound impact{},explosion{},heavyExplosion{},enter{},leave{},reloadFallback{},engine{};
+    Sound impact{},explosion{},heavyExplosion{},enter{},leave{},reloadFallback{};
+    struct Step {Entities::EntityId id;Vec last;float walked=0;bool gear=false,seen=false;};
+    std::vector<Step> walkers;
+    float flybyDelay=0,hurtDelay=0,impactDelay=0;
+    void loadEffects(const std::filesystem::path&);
+    std::array<std::array<Sound,3>,5> steps{},hits{};
+    std::array<Sound,2> gear{},place{},debris{},latch{},stone{},flyby{};
+    Sound tankBlast{},hurt{},fall{},eject{},splinters{},mine{},rocket{},shell{},metalBreak{},woodOpen{},hack{};
     std::vector<Voice> voices;
     std::vector<TurretChannel> rotating;
     Sound repairStart{},repairStop{};

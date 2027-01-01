@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(AnnihilationProtocol VERSION 0.3.5 LANGUAGES C CXX)
+project(AnnihilationProtocol VERSION 0.3.6 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -53,6 +53,12 @@ add_executable(AnnihilationProtocol
     src/resources/texture_cache.hpp
     src/resources/audio_cache.hpp
     src/resources/spatial_audio.hpp
+    src/resources/spatial_audio.cpp
+    src/resources/battlefield_loops.hpp
+    src/resources/battlefield_loops.cpp
+    src/resources/command_radio.hpp
+    src/resources/command_radio.cpp
+    src/ui/loading_screen.hpp
     src/resources/weapon_audio.hpp
     src/rendering/render_queue.hpp
     src/rendering/animation.hpp

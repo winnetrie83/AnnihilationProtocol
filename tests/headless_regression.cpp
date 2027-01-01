@@ -6,6 +6,7 @@
 #include "lan.hpp"
 #include "particles.hpp"
 #include "tactical_intel.hpp"
+#include <algorithm>
 #include <iostream>
 #include <filesystem>
 #include <fstream>
@@ -16,6 +17,12 @@
 using namespace Battlefield;
 
 namespace {
+using Engine::EventType;
+auto eventCount(const World& world,EventType type,int team=-1,int player=-1){
+    return std::count_if(world.events().begin(),world.events().end(),[&](const auto& event){
+        return event.type==type&&(team<0||int(event.team)==team)&&(player<0||int(event.player)==player);
+    });
+}
 void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
 template<class F> void rejected(F fn,const char* message){
     bool failed=false;try{fn();}catch(const std::exception&){failed=true;}require(failed,message);
@@ -232,6 +239,12 @@ void checkWorld(){
         require(!w.salvage().empty(),"barrel salvage preserved");
         require(std::any_of(w.events().begin(),w.events().end(),[&](const auto& e){return e.type==Engine::EventType::BarrelDestroyed&&e.variant>>2==unsigned(type)&&e.heading==90&&e.scale==1.5f;}),"barrel event retains color and transform");
     }
+    // Link the target barrel to the opposing team's only HQ for a short match.
+    h.team=1;h.linkGroup=barrel.linkGroup=1;
+    shooting.setCell(20,20,h);shooting.setCell(x,y,barrel);w.loadMatch(shooting);
+    for(int i=0;i<180;++i)w.step(input,1.f/60.f);
+    require(eventCount(w,EventType::HQDestroyed,1)==1&&eventCount(w,EventType::TeamEliminated,1)==1,"one HQ loss and elimination for team 1");
+    require(eventCount(w,EventType::MatchEnded)==1&&eventCount(w,EventType::MatchEnded,0)==1,"single result with team 0 as winner");
     MapData barriers=MapData::teamScenario();barriers.addBarrier({512,512,128,128});w.loadMap(barriers);
     require(w.blocked({550,550},5)&&!w.clearShot({400,550},{700,550})&&w.clearShot({400,700},{700,700}),"indexed barriers preserve collision and ray tests");
     std::cout<<"PASS failed spawn rollback, barrel destruction transforms, indexed movement/projectile barriers\n";
@@ -314,6 +327,7 @@ void checkExplosiveLoot(){
     for(int i=0;i<360&&w.at(x,y).object!=Object::None;++i)w.step(input,1.f/60.f);
     require(w.at(x,y).object==Object::None&&w.at(x,y).lootRemaining>0,"explosive crate destroyed and respawn scheduled");
     require(w.salvage().empty()&&w.resources(0,Economy::ResourceType::Electronics)==before,"explosive crate contents completely lost");
+    require(eventCount(w,EventType::SalvageCollected)==0,"exploding loot gives no collection cue");
     require(std::any_of(w.events().begin(),w.events().end(),[](const auto& e){return e.type==Engine::EventType::CrateDestroyed&&(e.variant&2u);}),"explosion event emitted");
     for(int i=0;i<65;++i)w.step({},1.f/60.f);
     require(w.at(x,y).object==Object::MetalCrate&&w.at(x,y).lootCycle==1&&w.at(x,y).canExplode,"explosive crate respawns with settings");
@@ -326,6 +340,7 @@ void checkExplosiveLoot(){
     const int stock=w.resources(0,Economy::ResourceType::Electronics);
     require(w.nearbyLoot()&&std::string(w.interact())=="Loot collected","explosive crate safely opened");
     require(w.resources(0,Economy::ResourceType::Electronics)==stock+30&&w.salvage().empty(),"safe opening pays full resource amount");
+    require(eventCount(w,EventType::CrateOpened,0,1)==1&&eventCount(w,EventType::SalvageCollected,0,1)==1,"opener gets one lid and one collection cue");
     require(std::none_of(w.events().begin(),w.events().end(),[](const auto& e){return e.type==Engine::EventType::CrateDestroyed;}),"no explosion from opening");
 
     // Legacy explosive crates must not emit their generic credits/metal.
@@ -365,7 +380,9 @@ void checkEngineerCapture(){
     require(w.at(x,y).team==neutralTeam&&w.entity(sentry).team==neutralTeam,"not captured before 18 seconds");
     for(int i=0;i<5;++i)w.step({},.05f);
     require(w.at(x,y).team==0&&w.entity(sentry).team==0,"engineer captures both after 18 seconds");
+    require(eventCount(w,EventType::CaptureStarted,0)==2&&eventCount(w,EventType::CaptureCompleted,0)==2,"one start and finish per capture");
     require(!w.startConstruction(1,y*field.width()+x),"captured platform is buildable");
+    require(eventCount(w,EventType::ConstructionStarted,0,1)==1,"construction order identifies team and builder");
 
     // A mounted engineer cannot capture: it must leave the vehicle.
     w.loadMap(field);w.beginDeployment(1);w.setInitialResources(Economy::sandboxStock);
@@ -404,6 +421,7 @@ void checkEngineerCapture(){
     require(std::hypot(aa.x-cx,aa.y-cy)<captureRange&&std::hypot(bb.x-cx,bb.y-cy)<captureRange,"both sides contest range");
     for(int i=0;i<140;++i)w.stepPlayers({},.05f);
     require(w.at(cx/tile,cy/tile).team==neutralTeam&&w.at(cx/tile,cy/tile).captureProgress==0,"enemy non-engineer contests without capturing");
+    require(eventCount(w,EventType::CaptureContested,0)==1&&eventCount(w,EventType::CaptureContested,1)==0,"single warning for the capturing team only");
     std::cout<<"PASS engineer-only on-foot capture, 3x slower timing, mounted allowance denied and enemy contest\n";
 }
 void checkHQElectronics(){
@@ -412,6 +430,7 @@ void checkHQElectronics(){
     const auto electronics=Economy::ResourceType::Electronics;
     require(Players::classCost(Object::ShotgunSoldier)==Economy::ResourceCost{50,0,10,0},"engineer retains full original cost");
     require(w.deployPlayer(1,Object::ShotgunSoldier)!=nullptr,"no free engineer without resources");
+    require(eventCount(w,EventType::InsufficientResources,0,1)==1&&eventCount(w,EventType::PlayerDeployed)==0,"failed purchase only warns the requesting player");
     for(int i=0;i<80;++i)w.step({},.05f);
     require(w.resources(0,electronics)==0,"no emergency electronics before 5 seconds");
     for(int i=0;i<25;++i)w.step({},.05f);

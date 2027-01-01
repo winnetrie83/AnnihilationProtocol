@@ -1,3 +1,12 @@
+## 0.3.6 - Battlefield Audio & ARGUS
+
+- Add 19 English ARGUS messages with team and player filtering, priority, repeat limits, cancellation and victory or defeat announcements. Let players audition and disable the voice separately.
+- Add distinct engines for all six tank types, movement and damage layers, continuous flamethrower and microwave channels, hit feedback, fading wrecks, wind and localized building ambience.
+- Base footsteps on travel distance and the floor under the player. Add equipment, infantry, material impacts, flybys, ejection, destruction, salvage, sentry, camouflage, deployment and mine cues. Keep the single-report Mammoth cannon behavior.
+- Add eight volume controls in total. Read previous profiles and save version 8 with commander name and bindings preserved.
+- Show a new startup illustration, live progress, stage, percentage and a field tip. Release startup resources when loading finishes.
+- Add headless event regression checks. Keep map format 20, LAN protocol 62 and gameplay rules. Apply this source update to 0.3.5. The existing portable release process includes the new assets.
+
 ## 0.3.5 - Layered tile painting and camera alignment
 - Restore 217 Walls & Doors entries under Tiles with transparent thumbnails and previews. Include 159 transparent overlays and keep the original terrain textures and IDs. Move three plain grey tiles to Floors & Ground.
 - Paint walls and roofs above map terrain. In Object Creator, prefer the active solid layer or the next editable solid layer above the floor for walls.

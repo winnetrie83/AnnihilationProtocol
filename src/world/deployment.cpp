@@ -26,7 +26,10 @@ const char* World::deployPlayer(PlayerId id,Object type,Object vehicle){
     if(!isPlayableClass(type))return "Invalid class";
     if(vehicle!=Object::None&&(!isTank(vehicle)||!canDriveVehicles(type)))return "Selected class cannot drive this vehicle";
     const auto cost=Players::deploymentCost(type,vehicle);
-    if(!teamResources[p.team].canAfford(cost))return "Not enough resources";
+    if(!teamResources[p.team].canAfford(cost)){
+        notify(Engine::EventType::InsufficientResources,soldier(p).pos,p.team,id);
+        return "Not enough resources";
+    }
     const bool newLife=p.awaitingDeployment;
     const Vec previousPosition=soldier(p).pos;
     const Vec* nearbyHQ=p.awaitingDeployment?nullptr:&previousPosition;
@@ -53,7 +56,16 @@ const char* World::deployPlayer(PlayerId id,Object type,Object vehicle){
     if(newLife)p.sentry=true;
     p.mines=3;p.repairSelected=false;p.repairCredit=0;p.repairTarget=0;
     for(int i=0;i<5;++i)p.ammo[i]=Weapons::Ammunition(unitSpec(Object(int(Object::PistolSoldier)+i)).projectile);
+    notify(Engine::EventType::PlayerDeployed,replacement.pos,p.team,id,unsigned(mounted?vehicle:type));
     return nullptr;
+}
+void World::collectResource(PlayerId player,Vec position,Economy::ResourceType type,int amount){
+    const auto team=players.at(player).team;
+    auto& stock=teamResources[team];
+    const int before=stock.amount(type);
+    stock.add(type,amount);
+    if(stock.amount(type)>before)
+        notify(Engine::EventType::SalvageCollected,position,team,player,unsigned(type));
 }
 void World::stepResources(float dt){
     for(PlayerId id=1;id<=Players::Roster::capacity;++id){
@@ -61,14 +73,17 @@ void World::stepResources(float dt){
         auto& p=players.at(id);
         const float respawnBoost=energyMultiplier(p.team);
         const float deathTime=std::min(dt,p.deathRemaining);
+        const bool waiting=p.awaitingDeployment&&p.respawnRemaining>0.f;
         p.deathRemaining=std::max(0.f,p.deathRemaining-deathTime);
         p.respawnRemaining=std::max(0.f,p.respawnRemaining-(dt-deathTime)*respawnBoost);
+        if(waiting&&p.respawnRemaining==0.f&&hasHQ(p.team)&&!teamEliminated(p.team))
+            notify(Engine::EventType::RespawnReady,soldier(p).pos,p.team,id);
         if(p.awaitingDeployment||!active(p).alive())continue;
         auto& u=active(p);
         for(auto& drop:pickups){
             if(drop.amount<=0)continue;
             if(std::hypot(drop.pos.x-u.pos.x,drop.pos.y-u.pos.y)>u.radius()+18)continue;
-            teamResources[p.team].add(drop.type,drop.amount);
+            collectResource(id,drop.pos,drop.type,drop.amount);
             drop.amount=0;
         }
     }

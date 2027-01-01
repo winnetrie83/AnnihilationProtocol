@@ -22,12 +22,21 @@ void World::damageObject(int index,int damage,std::uint8_t attackerTeam) {
     Cell cell = map.at(x,y);
     if(isStructure(cell.object)){
         if(!isFunctionalStructure(cell.object)||cell.team==attackerTeam||cell.structureHealth<=0)return;
-        signal({float(x*tile+cell.offsetX),float(map.physicalY(y)*tile+cell.offsetY)},cell.team,0,true,cell.object==Object::MainBuilding);
+        const auto position=map.position(x,y,cell);
+        const bool headquarters=cell.object==Object::MainBuilding;
+        signal(position,cell.team,0,true,headquarters);
         cell.structureHealth=std::max(0,cell.structureHealth-damage);
+        if(headquarters&&cell.team<neutralTeam&&cell.structureHealth>0&&lastMetrics.ticks>=hqAlertTick[cell.team]){
+            // At most one warning per team every eight seconds at 60 ticks/s.
+            hqAlertTick[cell.team]=lastMetrics.ticks+480;
+            notify(Engine::EventType::HQAttacked,position,cell.team,0,unsigned(cell.object));
+        }
         if(!cell.structureHealth){
+            notify(headquarters?Engine::EventType::HQDestroyed:Engine::EventType::StructureLost,
+                   position,cell.team,0,unsigned(cell.object));
             const int group=cell.linkGroup;cell.linkGroup=0;
             cell.object=platformFor(cell.object);cell.team=neutralTeam;cell.captureProgress=0;cell.capturingTeam=neutralTeam;
-            emit(Engine::EventType::ObjectDestroyed,{float(x*tile+cell.offsetX),float(map.physicalY(y)*tile+cell.offsetY)});++destroyed;
+            emit(Engine::EventType::ObjectDestroyed,position);++destroyed;
             map.setCell(x,y,cell);destroyLinked(group);refreshStructureCounts();return;
         }
         map.setCell(x,y,cell);refreshStructureCounts();return;
@@ -72,7 +81,7 @@ void World::explodeProp(Vec p){
 }
 // Opening gives the resource to the team; ordinary shooting leaves salvage.
 // An exploding crate loses its contents.
-void World::finishLoot(int index,bool opened,std::uint8_t team){
+void World::finishLoot(int index,bool opened,std::uint8_t team,PlayerId opener){
     int x=index%map.width(),y=index/map.width();
     const auto former=map.at(x,y);
     if(!former.configuredLoot())return;
@@ -87,7 +96,7 @@ void World::finishLoot(int index,bool opened,std::uint8_t team){
         amount=former.lootMin+int(seed%unsigned(amount-former.lootMin+1));
     }
     const auto resource=Economy::ResourceType(former.lootType);
-    if(opened&&team<teamResources.size())teamResources[team].add(resource,amount);
+    if(opened&&team<teamResources.size())collectResource(opener,p,resource,amount);
     else if(!opened&&!former.canExplode&&pickups.size()<2048)pickups.push_back({p,amount,resource});
     Cell empty=former;empty.clearObject();empty.solid=false;empty.walkMode=WalkMode::OnTop;
     empty.lootCycle=former.lootCycle;
@@ -96,7 +105,7 @@ void World::finishLoot(int index,bool opened,std::uint8_t team){
     if(former.lootRespawn>0)respawningLoot.push_back(index);
     // Opening plays only a lid animation; destruction generates fragments.
     const unsigned variant=(former.object==Object::MetalCrate?1u:0u)|(!opened&&former.canExplode?2u:0u);
-    emit(opened?Engine::EventType::CrateOpened:Engine::EventType::CrateDestroyed,p,0,0,Weapons::ProjectileType::Pistol,90.f*former.rotation,variant,former.sizePercent/100.f);
+    emit(opened?Engine::EventType::CrateOpened:Engine::EventType::CrateDestroyed,p,0,opener,Weapons::ProjectileType::Pistol,90.f*former.rotation,variant,former.sizePercent/100.f,team);
     if(!opened){
         ++destroyed;
         if(former.canExplode)explodeProp(p);

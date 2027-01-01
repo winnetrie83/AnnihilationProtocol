@@ -21,7 +21,8 @@ class GameSettings {
 public:
     Layout layout=Layout::Auto;
     float master=.55f,weapons=1.f,effects=.8f,engines=.55f;
-    bool muted=false;
+    float movement=.55f,ambience=.35f,interfaceVolume=.65f,commanderVolume=.90f;
+    bool muted=false,argusEnabled=true;
     std::string commander="Player";
     int key(Action a) const;
     std::string label(Action a) const;
@@ -39,3 +40,4 @@ private:
     std::array<int,count> overrides{};
 };
 }
+
