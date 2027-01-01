@@ -67,7 +67,9 @@ GameAssets::GameAssets(Progress progress) {
     auto report=[&](float fraction,const char* stage){if(progress)progress(fraction,stage);};
     report(0.f,"Preparing asset paths");
     assetRoot=std::filesystem::path(GetApplicationDirectory())/"assets";
+#ifndef AP_PORTABLE_RELEASE
     if (!std::filesystem::exists(assetRoot)) assetRoot=ANNIHILATION_PROTOCOL_ASSETS;
+#endif
     {
         for(std::size_t i=0;i<terrain.size();++i){
             terrain[i]=i>=Battlefield::roofTerrainStart?loadAsset(std::string("RoofTiles/")+Battlefield::terrainCatalog[i].sprite+".png"):i<Battlefield::shooterTerrainStart?load(std::string("tiles/")+Battlefield::terrainCatalog[i].sprite):loadAsset(std::string("Topdown Shooter/PNG/Tiles/")+Battlefield::terrainCatalog[i].sprite+".png");
@@ -234,4 +236,5 @@ Texture2D GameAssets::tankBase(std::uint8_t team) const {return team==Battlefiel
 Texture2D GameAssets::secondaryBarrel(std::uint8_t team) const {return team==Battlefield::neutralTeam?neutralSecondary:mammothSecondaryBarrels[Vehicles::colorForTeam(team)];}
 GameAssets::~GameAssets() = default;
 }
+
 

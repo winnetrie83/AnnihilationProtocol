@@ -66,6 +66,11 @@ struct DeploymentMenu {
         const bool ready=valid&&player.deathRemaining<=0&&player.respawnRemaining<=0&&affordable&&!pending;
         const char* text=pending?"Waiting for host...":!valid?"No available HQ deployment":player.respawnRemaining>0?TextFormat("Respawn in %.1f s",player.respawnRemaining):!affordable?"Insufficient resources":"DEPLOY";
         if(!notice.empty())Skin::label(notice.c_str(),{x+16,y+h-88,w-32,25},15,RED,true);
+        else if(isEngineer(choice.type)&&world.hasHQ(player.team)&&
+                world.resources(player.team,Economy::ResourceType::Electronics)<Players::engineerElectronicsCost&&
+                world.structureStacks(player.team,Object::ElectronicsPlant)==0)
+            Skin::label(TextFormat("HQ restores 1 EL / %.0f s up to %d EL",1.f/hqEmergencyElectronicsRate,Players::engineerElectronicsCost),
+                {x+16,y+h-88,w-32,25},15,GOLD,true);
         if(skin.button(text,{x+w-245,y+h-48,229,34},ready)){purchase(choice.type,v.type);return DeploymentAction::Submitted;}
         if(optional&&skin.button("Cancel",{x+16,y+h-48,145,34},!pending))return DeploymentAction::Cancel;
         if(!optional&&skin.button("Leave match",{x+16,y+h-48,145,34}))return DeploymentAction::Leave;
@@ -73,4 +78,5 @@ struct DeploymentMenu {
     }
 };
 }
+
 

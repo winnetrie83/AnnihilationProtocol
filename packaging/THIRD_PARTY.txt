@@ -1,0 +1,20 @@
+THIRD-PARTY NOTICES
+===================
+Annihilation Protocol is developed by Timmy Verrept (Winnetrie).
+The package preserves the existing asset license notices inside assets/.
+Many asset packs are provided by Kenney: https://kenney.nl/
+
+raylib 5.5 is statically linked from the upstream source fetched by CMake.
+Its license and available embedded library license notices are included in
+licenses/raylib/; source: https://github.com/raysan5/raylib/tree/5.5
+
+The Windows build links against the MinGW-w64/GCC runtime and the native Windows
+system libraries. GCC runtime license information and runtime exception:
+https://gcc.gnu.org/onlinedocs/libstdc++/manual/license.html
+https://www.gnu.org/licenses/gcc-exception-3.1.html
+https://www.mingw-w64.org/
+Toolchain notices are copied into licenses/MinGW/ when present in the installed
+kit's standard license directories. Review the exact toolchain and asset
+license/redistribution terms before a public distribution. This notice does
+not change the licenses of the game or third-party components.
+

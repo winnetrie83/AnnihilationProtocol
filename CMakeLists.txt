@@ -1,12 +1,24 @@
 cmake_minimum_required(VERSION 3.20)
-project(AnnihilationProtocol VERSION 0.3.2 LANGUAGES C CXX)
+project(AnnihilationProtocol VERSION 0.3.4 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 if(POLICY CMP0135)
     cmake_policy(SET CMP0135 NEW)
 endif()
-find_package(raylib 5.5 QUIET)
+option(AP_PORTABLE_RELEASE "Build a self-contained Windows x64 release" OFF)
+if(AP_PORTABLE_RELEASE)
+    if(NOT WIN32 OR NOT MINGW OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+        message(FATAL_ERROR "Portable releases require a 64-bit Windows MinGW kit.")
+    endif()
+    if(NOT CMAKE_GENERATOR STREQUAL "MinGW Makefiles" OR NOT CMAKE_BUILD_TYPE STREQUAL "Release")
+        message(FATAL_ERROR "Use packaging/build_release.cmd to configure the portable Release build.")
+    endif()
+    # Do not accidentally link an installed shared raylib from the development PC.
+    set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build static libraries for the portable release" FORCE)
+else()
+    find_package(raylib 5.5 QUIET)
+endif()
 if(NOT TARGET raylib)
     include(FetchContent)
     set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -68,6 +80,7 @@ add_executable(AnnihilationProtocol
     src/map/map_file.cpp
     src/map/map_file.hpp
     src/map/map_paths.hpp
+    src/map/bundled_maps.hpp
     src/editor/map_editor.cpp
     src/editor/map_editor.hpp
     src/rendering/game_assets.cpp
@@ -135,9 +148,24 @@ target_link_libraries(AnnihilationProtocol PRIVATE raylib)
 if(WIN32)
     target_link_libraries(AnnihilationProtocol PRIVATE user32 ws2_32 iphlpapi)
 endif()
-target_compile_definitions(AnnihilationProtocol PRIVATE ANNIHILATION_PROTOCOL_MAPS="${CMAKE_CURRENT_SOURCE_DIR}/maps" ANNIHILATION_PROTOCOL_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/assets")
+if(AP_PORTABLE_RELEASE)
+    # MinGW's C++ and thread runtimes must not be required on a tester's PC.
+    # Windows system DLLs remain dynamically linked. Packaging verifies the PE imports.
+    target_link_options(AnnihilationProtocol PRIVATE -static -static-libgcc -static-libstdc++)
+    target_compile_definitions(AnnihilationProtocol PRIVATE AP_PORTABLE_RELEASE=1)
+    if(NOT CMAKE_OBJDUMP OR NOT raylib_SOURCE_DIR)
+        message(FATAL_ERROR "Portable packaging needs MinGW objdump and the fetched raylib source.")
+    endif()
+    configure_file(packaging/package_portable.cmake.in
+        "${CMAKE_CURRENT_BINARY_DIR}/package_portable.cmake" @ONLY)
+else()
+    target_compile_definitions(AnnihilationProtocol PRIVATE
+        ANNIHILATION_PROTOCOL_MAPS="${CMAKE_CURRENT_SOURCE_DIR}/maps"
+        ANNIHILATION_PROTOCOL_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/assets")
+endif()
 add_custom_command(TARGET AnnihilationProtocol POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_CURRENT_SOURCE_DIR}/assets" "$<TARGET_FILE_DIR:AnnihilationProtocol>/assets"
 )
+
 

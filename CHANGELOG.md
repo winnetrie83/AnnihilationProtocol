@@ -1,3 +1,18 @@
+## 0.3.4 - Engineer Capture & Economy
+- Explosive loot crates now lose all contents when destroyed; ordinary shot crates still create salvage and safe opening still pays out. Preserve crate respawn and barrel salvage.
+- Require living engineers on foot for capture of construction platforms and neutral stationary defenses (including neutral sentries); friendly non-engineers do not accelerate capture, but opposing infantry still contest it.
+- Triple all platform capture durations (18–30 seconds per engineer) and neutral defense capture duration (18 seconds). Keep the original radius and cooperating engineer acceleration.
+- Retain engineer deployment cost of 50 Credits and 10 Electronics. Teams with a functioning HQ and no Electronics Plant receive 1 Electronics per 5 seconds until they reach 10, per team regardless of HQ count. Normal plant production is unchanged.
+- AI now chooses an engineer when the team lacks one and can afford it; bots with free classes can return to HQ after the reserve recovers. Adjust inspector and deployment information.
+- Map format 20 unchanged; LAN protocol 62, all clients must update. Preserve portable-release packaging from 0.3.3. Full headless suite passed (all nine maps/prefabs and 340+ synchronized ticks); all C++ translation units passed the raylib 5.5 syntax check with two existing unrelated indentation warnings. Native Windows and real-LAN playtesting remain pending.
+
+## 0.3.3 - Windows Portable Distribution
+- Add an optional Windows x64 MinGW portable Release build and a single CMD packaging script; keep the normal developer build and one project target.
+- Build raylib and the MinGW runtimes statically for the release; reject non-system DLL imports and non-x64 executables before packaging.
+- Generate a versioned ZIP with the executable, complete assets, maps, prefabs, play instructions, changelog and third-party license notices. Generated build and dist directories stay out of Git.
+- Portable asset lookup uses the executable directory; seed missing bundled map/prefab JSON files into writable app data without overwriting existing files. Developer maps remain in the repository.
+- No changes to gameplay, assets, map format (20) or LAN protocol (61). All headless regressions passed on the pinned source snapshot, including nine existing maps/prefabs and the new map-seeding regression. Developer and portable map path selection passed with mocked raylib paths. Native Windows build, ZIP generation and clean-PC acceptance testing are required.
+
 ## 0.3.2 - Combat Destruction & Defense
 - Fixed Gatling, Cannon and Rocket defense turrets reload from unlimited reserve; portable sentries have 600 total rounds (60 + 540) and cannot be resupplied.
 - Engineers can dismantle nearby friendly sentries via Interact for 12 Metal and 5 Electronics. No kill, duplicate reward, or replenishment of a used sentry kit through voluntary HQ redeployment.
@@ -546,4 +561,5 @@
 - Main menu, pause menu, session sound settings, fullscreen and grid toggle.
 - Original asset packs and licenses included.
 - LAN and editor menu placeholders only; no networking or map editing yet.
+
 

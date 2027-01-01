@@ -5,8 +5,8 @@
 Annihilation Protocol is een in ontwikkeling zijnde tank- en infanteriegame voor het vak C++ binnen de opleiding Elektronica-ICT aan Hogeschool PXL. Je bestuurt zelf een soldaat of voertuig, werkt samen met je team, verovert bouwplaatsen, beheert grondstoffen en probeert het vijandelijke team uit te schakelen. De ingebouwde map editor maakt het mogelijk om eigen speelvelden en herbruikbare objecten te ontwerpen.
 
 - **Auteur:** Timmy Verrept (Winnetrie)
-- **Huidige codeversie:** 0.3.2 (Combat Destruction & Defense), boven op 0.3.1
-- **Mapformaat:** 20 | **LAN-protocol:** 61
+- **Huidige codeversie:** 0.3.4 (Engineer Capture & Economy), boven op 0.3.3
+- **Mapformaat:** 20 | **LAN-protocol:** 62
 - **Repository:** [winnetrie83/AnnihilationProtocol](https://github.com/winnetrie83/AnnihilationProtocol)
 - **Ontwikkelstatus:** speelbaar prototype; verdere balans, tests en afwerking gepland.
 
@@ -41,7 +41,7 @@ Het speelveld wordt van bovenaf weergegeven. Infanterie beweegt vrij, terwijl ta
 
 Alle zes tanktypes gebruiken dezelfde abstracte basisklasse `Vehicles::Tank`. De concrete klasse levert voertuigstatistieken; `CombatUnit` bewaart de actuele toestand van iedere eenheid. De vlammenwerper en microwavetank gebruiken pulsen die daadwerkelijk vooruit bewegen en door obstakels worden tegengehouden. De microwavepuls wordt zwakker naarmate ze verder reist.
 
-Infanterierollen omvatten de Crewman, Engineer en gespecialiseerde schutters, waaronder Phantom en Bazooka. De Engineer kan vriendelijke voertuigen en geschikte ondersteunende eenheden herstellen en bevriende sentry guns ontmantelen. Er zijn ook autonome infanterie/robots, Gatling-, Cannon- en Rocket-verdedigingstorens, mijnen en sentry guns. De exacte rollen en balans staan in `src/infantry/infantry_classes.hpp`, `src/players/deployment.hpp`, `src/world/combat_units.hpp` en `src/weapons/`.
+Infanterierollen omvatten de Crewman, Engineer en gespecialiseerde schutters, waaronder Phantom en Bazooka. De Engineer kan als enige klasse te voet bouwplatformen en neutrale vaste verdedigingen veroveren, vriendelijke voertuigen en geschikte ondersteunende eenheden herstellen en bevriende sentry guns ontmantelen. Er zijn ook autonome infanterie/robots, Gatling-, Cannon- en Rocket-verdedigingstorens, mijnen en sentry guns. De exacte rollen en balans staan in `src/infantry/infantry_classes.hpp`, `src/players/deployment.hpp`, `src/world/combat_units.hpp` en `src/weapons/`.
 
 ### Teams, economie en gebouwen
 
@@ -49,7 +49,7 @@ Er zijn maximaal **12 deelnemers** (mensen en AI samen), verdeeld over **2–4 t
 
 | Gebouw | Effect per actief gebouw (voorlopige balans) |
 |---|---|
-| Main Building / HQ | Deployment en respawn binnen 300 wereldpixels; 5 Credits/s |
+| Main Building / HQ | Deployment en respawn binnen 300 wereldpixels; 5 Credits/s; kleine Electronics-noodvoorraad per team |
 | Radar Station | Toegang tot minimap en tactische kaart |
 | Oil Refinery | 2 Oil/s; +10% voertuigsnelheid |
 | Vehicle Repair Center | Passieve reparatie van voertuigen, extra lokaal effect |
@@ -58,17 +58,43 @@ Er zijn maximaal **12 deelnemers** (mensen en AI samen), verdeeld over **2–4 t
 | Metal Processing Plant | 3 Metal/s |
 | Energy Plant | +20% respawn- en verdedigingstorenfrequentie |
 
-Numerieke gebouweffecten tellen maximaal vijf actieve exemplaren per soort mee. De actuele kosten, HP, bouwtijden en effecten zijn gecentraliseerd in [`src/world/structure_specs.hpp`](src/world/structure_specs.hpp). Een bouwplatform wordt met infanterie veroverd en vervolgens door het team bebouwd. Een vijandelijk voltooid gebouw moet eerst worden vernietigd voordat het platform opnieuw kan worden veroverd. De simulatie controleert eigendom, kosten en bouwstatus. Een team zonder operationeel HQ kan niet opnieuw deployen; uitschakeling houdt ook rekening met de resterende eenheden.
+Numerieke gebouweffecten tellen maximaal vijf actieve exemplaren per soort mee. De actuele kosten, HP, bouwtijden en effecten zijn gecentraliseerd in [`src/world/structure_specs.hpp`](src/world/structure_specs.hpp). Een bouwplatform wordt uitsluitend door levende engineers te voet veroverd en vervolgens door het team bebouwd. Ook neutrale vaste verdedigingen (inclusief sentries) volgen deze regel. De normale capturetijd per engineer is driemaal langer: 18–30 seconden afhankelijk van het platform, 18 seconden voor een neutrale verdediging. Meerdere engineers van hetzelfde team versnellen de capture; andere klassen voegen geen voortgang toe. Vijandelijke infanterie binnen het bereik kan de capture betwisten, maar alleen engineers maken voortgang. Een betwiste capture pauzeert; bij afwezigheid van een engineer en zonder betwisting loopt de voortgang terug. Een vijandelijk voltooid gebouw moet eerst worden vernietigd voordat het platform opnieuw kan worden veroverd. De simulatie controleert eigendom, kosten en bouwstatus. Een team zonder operationeel HQ kan niet opnieuw deployen; uitschakeling houdt ook rekening met de resterende eenheden.
+
+**Noodvoorraad voor engineers:** de klasse blijft 50 Credits en 10 Electronics kosten. Heeft een team een operationeel HQ maar geen actieve Electronics Plant, dan ontvangt het één Electronics per vijf seconden zolang de teamvoorraad lager dan 10 is. De productie is per team (niet per HQ), stopt bij de prijs van een engineer en begint opnieuw na uitgaven. Een Electronics Plant produceert normaal 2 Electronics/s per actief exemplaar, zonder deze noodlimiet. Hierdoor kan een team zelfs vanuit nul Electronics herstellen; het kan geen onbeperkte Electronics met alleen een HQ opbouwen.
 
 ### Fog of war en AI
 
 Een team deelt zichtinformatie van zijn eigen eenheden en gebouwen. Niet-waargenomen vijanden worden niet live op de kaart getoond. De tactische kaart onthoudt eerder verkende informatie; wrakken verdwijnen na verloop van tijd. De huidige zichtberekening is radiaal, met aparte regels voor camouflage en concealment; het is geen volledig zichtlijnmodel door muren.
 
-AI-tegenstanders draaien op de host. Er zijn zeven profielen: Infantry, Armor, Defense, Balanced, Aggressive, Engineer en Economic. Ze gebruiken dezelfde spelregels als mensen en kiezen doelen op basis van onder meer gezondheid, munitie, beschikbare middelen en waargenomen vijanden. A*-routeplanning en lokale obstakelvermijding helpen bij navigatie. AI is nog in ontwikkeling en kan vastlopen of suboptimale keuzes maken.
+AI-tegenstanders draaien op de host. Er zijn zeven profielen: Infantry, Armor, Defense, Balanced, Aggressive, Engineer en Economic. Ze gebruiken dezelfde spelregels als mensen en kiezen doelen op basis van onder meer gezondheid, munitie, beschikbare middelen en waargenomen vijanden. Bots zonder team-engineer proberen er één te deployen zodra de normale kosten betaalbaar zijn; indien nodig keren bots terug naar hun HQ. Alleen bots met engineer als infanterieklasse kiezen capturedoelen. A*-routeplanning en lokale obstakelvermijding helpen bij navigatie. AI is nog in ontwikkeling en kan vastlopen of suboptimale keuzes maken.
 
 ## Installeren en compileren
 
 ### Vereiste 20: 20. working build manual as readme on GitHub (project must be possible to build from scratch on a clean PC)
+
+### Portable Windows-release (voor testers)
+
+Testers hebben **geen Qt Creator, compiler, CMake, raylib of internetverbinding** nodig voor singleplayer. Download de complete `AnnihilationProtocol_v0.3.4_Windows_x64_Portable.zip`, pak de volledige map uit en start `AnnihilationProtocol.exe`. De portable release is bedoeld voor 64-bit Windows 10/11. Voor LAN moet de speler zo nodig de Windows Firewall-toegang voor het vertrouwde privénetwerk toestaan; alle spelers gebruiken protocol 62. De executable is niet digitaal ondertekend.
+
+**Release maken (op de ontwikkel-pc, vanuit Windows CMD in de projecthoofdmap):**
+
+```bat
+packaging\build_release.cmd
+```
+
+Het script configureert een afzonderlijke MinGW Release-build in `build-portable/`, bouwt raylib statisch mee, controleert de 64-bit PE-imports op niet-toegestane DLL-afhankelijkheden en maakt een versiegebonden ZIP in `dist/`. Dit gebeurt alleen als de build en controle slagen. De broncode, buildbestanden en persoonlijke instellingen komen niet in de ZIP. De assets (inclusief de meegeleverde licentieteksten), JSON-kaarten en prefab-objecten, korte speelhandleiding en raylib-licentie zijn inbegrepen. Alle JSON-bestanden in maps/custom/ en maps/objects/ worden meegenomen, behalve LAN-cachebestanden (lan_<hash>.json). Controleer dus vóór verspreiding welke eigen kaarten je deelt. Voor de eerste build kan internet nodig zijn om raylib op te halen.
+
+Het script gebruikt een MinGW x64-kit uit PATH of een enkele standaardkit onder `C:\Qt\Tools\`, en CMake uit PATH of `C:\Qt\Tools\CMake_64\bin`. Bij afwijkende paden of meerdere kits kunnen beide bin-mappen expliciet worden meegegeven:
+
+```bat
+packaging\build_release.cmd "C:\Qt\Tools\mingw1310_64\bin" "C:\Qt\Tools\CMake_64\bin"
+```
+
+Pas het voorbeeldpad aan je eigen kit aan. Verwijder bij een kitwissel alleen de gegenereerde `build-portable/`-map en voer het script opnieuw uit. `dist/` en buildmappen worden genegeerd door Git. De ZIP kan rechtstreeks aan testers worden gegeven; een installer is niet vereist.
+
+In de portable versie staan assets en de standaardkaarten naast de executable. Bij de start worden ontbrekende meegeleverde kaarten en prefab-objecten naar `%LOCALAPPDATA%\AnnihilationProtocol\maps\custom` en `maps\objects` gekopieerd. Bestaande bestanden worden nooit overschreven; een verwijderde meegeleverde kaart kan bij het volgende opstarten opnieuw worden toegevoegd. Instellingen, eigen kaarten, prefab-objecten en LAN-downloads blijven in de schrijfbare app-data-map bij updates. De ontwikkelbuild blijft de repositorykaarten gebruiken.
+
+**Verificatie voor verspreiding:** test de gegenereerde ZIP op een tweede Windows x64-pc zonder ontwikkelsoftware (ook offline), start vanuit een andere werkmap, laad een kaart en prefab, sla een eigen kaart op, herstart, en test een LAN-match. De importcontrole is geen vervanging van deze native test. Het ZIP-bestand dat de ontwikkel-pc genereert is de speelbare release; de incrementele broncode-update is dat niet.
 
 ### Benodigdheden
 
@@ -107,7 +133,7 @@ Als de repository privé is, moet Git eerst toegang tot de repository hebben. Bi
 
 CMake kopieert `assets/` na het bouwen naar de uitvoermap. De ontwikkelbuild kent daarnaast de paden van de bronmap en kaarten. Kaarten worden in een ontwikkelomgeving opgeslagen in `maps/custom/`, herbruikbare objecten in `maps/objects/`; voor verpakte builds wordt zo nodig een schrijfbare app-data-map gebruikt.
 
-Gebruik voor een incrementele update altijd de bijbehorende basisversie. Pak de update-ZIP uit in de projecthoofdmap en overschrijf alleen de meegeleverde bestanden. Laat `.git/`, bestaande kaarten, instellingen en niet-meegeleverde assets intact. Deze update bevat geen uitvoerbare bestanden en wijzigt geen assets of kaarten. Gebruik op alle LAN-pc’s dezelfde nieuwe versie; oudere clients zijn niet compatibel met protocol 61. Het kaartformaat blijft 20 en eerdere kaartformaten blijven leesbaar.
+Gebruik voor een incrementele update altijd de bijbehorende basisversie. De update 0.3.4 bevat ook de portable-distributiebestanden van 0.3.3 en kan over de huidige 0.3.2- of 0.3.3-bronversie worden uitgepakt. Pak de update-ZIP uit in de projecthoofdmap en overschrijf alleen de meegeleverde bestanden. Laat `.git/`, bestaande kaarten, instellingen en niet-meegeleverde assets intact. Deze update bevat geen uitvoerbare bestanden en wijzigt geen assets of kaarten. De portable ZIP wordt op de ontwikkel-pc gemaakt met het releasescript. Gebruik op alle LAN-pc’s dezelfde nieuwe versie; oudere clients zijn niet compatibel met protocol 62 doordat capture en economie de deterministische simulatie wijzigen. Het kaartformaat blijft 20 en eerdere kaartformaten blijven leesbaar.
 
 **Problemen oplossen:** controleer bij ontbrekende textures of de volledige assetmap aanwezig is; bouw daarna opnieuw. Als FetchContent faalt, controleer internettoegang/GitHub of installeer raylib 5.5 lokaal. Bij linkerfouten controleer de compilerkit en de CMake-cache. Bij Windows LAN-problemen controleer de firewall en hetzelfde protocolnummer op alle computers.
 
@@ -205,7 +231,7 @@ Solid uitschakelen maakt een laag automatisch Walk under; kies desgewenst explic
 1. Open Object Creator. Gebruik Props > Loot crates en kies een houten of metalen kist. De editor selecteert een Interactive-laag of maakt er een aan. Zet het dak desgewenst tijdelijk uit via Hide layer.
 2. Stel in de inspector in: loot aan/uit, Break by shooting, Open with interact of Open or shoot; Credits, Metal, Electronics of Oil; een vast bedrag of minimum/maximum; optionele respawn (15/30/60/120/300/600 seconden); individuele collision en explosies bij kapotschieten. Wijzigingen aan een geplaatste kist gelden voor die kist, ook bij het plaatsen van de prefab in een map via Edit individual parts.
 3. Sla het gebouw op en plaats het via Custom. Iedere prefabinstantie bevat zijn eigen kisten. Kisten zijn onafhankelijk van de vernietigingslinks van andere onderdelen; standaard leveren nieuw geplaatste kisten 20 credits op, met zowel interactie als kapotschieten en zonder respawn.
-4. Tijdens het spel: ga te voet naar een kist die geopend kan worden, gebruik de ingestelde Interact-toets (standaard E). De inhoud gaat rechtstreeks naar de teamvoorraad. Kapotschieten maakt een bestaande wreck-sprite en laat de inhoud als salvage achter. Muren en barrier-blokken blokkeren interactie. Een respawnende solid kist wacht zo nodig totdat de plaats vrij is. Een exploderende kist ontploft alleen bij vernietiging, niet wanneer deze veilig geopend wordt.
+4. Tijdens het spel: ga te voet naar een kist die geopend kan worden, gebruik de ingestelde Interact-toets (standaard E). De inhoud gaat rechtstreeks naar de teamvoorraad. Een gewone kapotgeschoten kist spat uiteen en laat de inhoud als salvage achter. Bij een explosieve kist die wordt kapotgeschoten, gaat de volledige inhoud verloren. Muren en barrier-blokken blokkeren interactie. Een respawnende solid kist wacht zo nodig totdat de plaats vrij is. Een exploderende kist ontploft alleen bij vernietiging, niet wanneer deze veilig geopend wordt.
 
 Reguliere kaarten en objecten uit oudere versies behouden hun vorige instellingen. Lootrollen en respawn worden deterministisch verwerkt in de bestaande LAN-lockstep.
 
@@ -215,7 +241,7 @@ Kies Barrier layer in de creator of map editor. Kies de vaste blokgrootte (8, 16
 
 **Ingangen markeren:** selecteer in Props de categorie Entrances. Plaats de Entrance Marker op de rand van het dak (eventueel vrij plaatsen in plaats van grid snap) en draai de pijl naar binnen. Deze marker ligt altijd boven het dak, is niet solid en wordt met het custom object opgeslagen, verplaatst en geroteerd. De marker opent zelf geen muur: laat bij het tekenen van de barrier grid een echte doorgang vrij.
 
-**Loot tijdens het spel:** een kapotgeschoten houten of metalen crate spat uiteen in korte materiaalspecifieke effecten en verdwijnt volledig. Handmatig openen toont een korte lid-animatie; de bestaande uitbetaling, salvage en respawn blijven gelden. Een crate zonder respawn blijft weg, een solid crate respawnt zodra de plek vrij is.
+**Loot tijdens het spel:** een kapotgeschoten houten of metalen crate spat uiteen in korte materiaalspecifieke effecten en verdwijnt volledig. Handmatig openen toont een korte lid-animatie en levert de volledige ingestelde buit op, ook bij een explosieve kist. Gewone beschoten kisten laten salvage achter; exploderende kisten leveren geen grondstoffen of pickups. De bestaande respawn blijft gelden. Een crate zonder respawn blijft weg, een solid crate respawnt zodra de plek vrij is.
 
 **Verdedigingsinstallaties:** een engineer op de grond kan met Interact een nabije, zichtbare friendly sentry ontmantelen voor 12 Metal en 5 Electronics. De sentry verdwijnt zonder kill of explosie en kan maar één keer worden gerecycleerd. Een vrijwillige klassewijziging aan het HQ vult de eenmaal gebruikte sentry-kit niet opnieuw aan; bij een daadwerkelijke respawn komt de kit terug.
 
@@ -384,7 +410,7 @@ Status: **Aanwezig** = implementatie zichtbaar; **Deels** = verdere verificatie,
 
 Deze release breidt de reproduceerbare C++17-tests uit in [tests/headless_regression.cpp](tests/headless_regression.cpp). Start de tests vanuit de repository met `bash tests/run_headless.sh` (Linux) of `tests\run_headless.cmd` (Windows CMD met MinGW). Raylib is niet vereist voor deze tests; het project behoudt één eigen CMake-target.
 
-Gecontroleerd in de Linux-ontwikkelomgeving: kaartopslag en -validatie (inclusief de vijf bestaande kaart- en objectbestanden), selectie- en prefabmodel, overlappende instanties (inclusief het bestaande object hous1_floor), gezamenlijke laaginstellingen, migratie en ondergrond, volledige laag-fade per prefab, samengevoegde gridbarrières en open doorgangen, barrelvernietiging, onbeperkte turretmunitie, 600 sentryschoten, ontmanteling zonder dubbele beloning, echte voertuigvernietiging met overlevende bemanning, vergankelijke fragmenten, geblokkeerde spawn, UDP-discovery, daadwerkelijke lokale TCP-kaarttransfer en meer dan 120 gesynchroniseerde simulatieticks. Alle C++-translation units zijn daarnaast syntactisch gecontroleerd met de raylib 5.5-header. De native Windows-build, grafische editor, laadscherm en discovery tussen fysieke computers moeten nog op de doelhardware getest worden.
+Gecontroleerd in de Linux-ontwikkelomgeving: de volledige headless-regressiesuite voor 0.3.4 is geslaagd, inclusief alle negen bestaande kaart- en prefabbestanden, selectie en kaartopslag, barrières, loot, destructie, deployment, AI en lokale TCP/UDP-LAN met meer dan 340 gesynchroniseerde simulatieticks. Nieuwe tests bevestigen verlies van de inhoud bij exploderende kisten (met veilig openen en respawn), uitsluitend engineers te voet voor capture, de driemaal langere captureduur, vijandelijke betwisting en geen bijdrage door vriendelijke niet-engineers, ongewijzigde engineerprijs, begrensde HQ-noodproductie, normale plantproductie en AI-engineerselectie. De ontwikkel- en portable maplocaties zijn in 0.3.3 afzonderlijk getest met C++17 en gemockte raylib-paden. Voor 0.3.4 is ook de C++17-syntaxcontrole van alle translation units met de officiële raylib 5.5-header geslaagd (twee bestaande waarschuwingen voor inspringing in de editor). De native Windows-build, het portable releasescript, de grafische editor, het laadscherm, volledige AI-matchbalans en discovery tussen fysieke computers moeten nog op de doelhardware worden getest.
 
 ### Praktische acceptatietest (nog uit te voeren op de doel-pc)
 
@@ -396,7 +422,8 @@ Gecontroleerd in de Linux-ontwikkelomgeving: kaartopslag en -validatie (inclusie
 | Twee pc's op LAN | Discovery of directe IP-join, chat, kaarttransfer, ready en gesynchroniseerde match |
 | Map editor | Terrain, overlap, prefab verplaatsen, undo/redo, save/load en playtest |
 | Alle zes tanks | Beweging, koepel, munitie en schieten; specialiststralen hebben correcte vorm en schade |
-| Gebouwen en economie | Capture, bouwkosten, passief effect, vernietiging, opnieuw veroveren |
+| Gebouwen en economie | Engineer-only capture (18–30 s), HQ-noodvoorraad bij nul EL, bouwkosten, passief effect, vernietiging, opnieuw veroveren |
+| Lootkisten | Explosieve kist: veilig openen geeft loot, vernietiging geeft geen loot; gewone kist laat salvage achter; respawn werkt |
 | Fog en botsingen | Verborgen vijanden niet live zichtbaar; muren/barrières blokkeren volgens regels |
 | Herstart/exit | Resources worden vrijgegeven; geen onverwachte crash |
 
@@ -419,4 +446,5 @@ Deze planning beschrijft doelen, geen reeds gerealiseerde klassen of beloofde fu
 Ontwikkeld door Timmy Verrept als educatief C++-project. Het project gebruikt [raylib](https://www.raylib.com/) en game-assets van [Kenney](https://kenney.nl/) (onder meer Topdown Tanks Remastered, Topdown Shooter, Tower Defense, RTS Sci-fi, UI, particles, icons en audio). De originele assetlicenties blijven bij de betreffende packs; raadpleeg ze bij hergebruik of distributie. Overige aangepaste assets en geluiden bevinden zich in `assets/`. UML Studio is de eigen webtool van Winnetrie, met [broncode](https://github.com/winnetrie83/WinnetrieWebsite).
 
 Bij de ontwikkeling is AI-ondersteuning gebruikt voor onder meer codevoorstellen, documentatie, analyse en tests. De auteur blijft verantwoordelijk voor het begrijpen, testen en verdedigen van de ingediende code. Het project is een leer- en ontwikkelproject, geen afgewerkt commercieel product. De documentatie pretendeert geen officiële beoordeling of gegarandeerde foutloosheid.
+
 

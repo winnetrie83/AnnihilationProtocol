@@ -40,10 +40,14 @@ void World::damageObject(int index,int damage,std::uint8_t attackerTeam) {
     if(++hits<threshold)return;
     if(cell.configuredLoot()){finishLoot(index,false,attackerTeam);return;}
     const auto p=map.position(x,y,cell);
-    if(cell.walkMode==WalkMode::Legacy){
-        if(pickups.size()<2048)pickups.push_back({p,20});
-        if(pickups.size()<2048){const bool crate=cell.object==Object::WoodCrate||cell.object==Object::MetalCrate;pickups.push_back({{std::clamp(p.x+24.f,4.f,float(map.width()*tile-4)),p.y},crate?15:20,crate?Economy::ResourceType::Metal:Economy::ResourceType::Fuel});}
-    }else if(cell.lootAmount>0&&pickups.size()<2048)pickups.push_back({p,cell.lootAmount,Economy::ResourceType(cell.lootType)});
+    // An exploding crate destroys its contents, including legacy crates.
+    // Ordinary crates and all existing barrel salvage stay unchanged.
+    if(!(isLootCrate(cell.object)&&cell.canExplode)){
+        if(cell.walkMode==WalkMode::Legacy){
+            if(pickups.size()<2048)pickups.push_back({p,20});
+            if(pickups.size()<2048){const bool crate=isLootCrate(cell.object);pickups.push_back({{std::clamp(p.x+24.f,4.f,float(map.width()*tile-4)),p.y},crate?15:20,crate?Economy::ResourceType::Metal:Economy::ResourceType::Fuel});}
+        }else if(cell.lootAmount>0&&pickups.size()<2048)pickups.push_back({p,cell.lootAmount,Economy::ResourceType(cell.lootType)});
+    }
     const int group=cell.linkGroup;const bool explosion=cell.canExplode;
     const Cell former=cell;
     cell.clearObject();cell.solid=false;cell.walkMode=WalkMode::OnTop;
@@ -66,7 +70,8 @@ void World::explodeProp(Vec p){
         for(int yy=0;yy<map.objectRows();++yy)for(int xx=0;xx<map.width();++xx){const auto& other=map.at(xx,yy);if(other.object==Object::None||!other.canExplode||other.indestructible||(!other.blocks()&&!other.canBreakLoot())||isStructure(other.object))continue;auto q=map.position(xx,yy,other);if(std::hypot(q.x-p.x,q.y-p.y)<96.f){auto& h=objectHits[yy*map.width()+xx];h=255-1;damageObject(yy*map.width()+xx,100,neutralTeam);}}
     
 }
-// Opening gives the resource to the team; blasting it leaves the existing salvage pickup.
+// Opening gives the resource to the team; ordinary shooting leaves salvage.
+// An exploding crate loses its contents.
 void World::finishLoot(int index,bool opened,std::uint8_t team){
     int x=index%map.width(),y=index/map.width();
     const auto former=map.at(x,y);
@@ -83,7 +88,7 @@ void World::finishLoot(int index,bool opened,std::uint8_t team){
     }
     const auto resource=Economy::ResourceType(former.lootType);
     if(opened&&team<teamResources.size())teamResources[team].add(resource,amount);
-    else if(pickups.size()<2048)pickups.push_back({p,amount,resource});
+    else if(!opened&&!former.canExplode&&pickups.size()<2048)pickups.push_back({p,amount,resource});
     Cell empty=former;empty.clearObject();empty.solid=false;empty.walkMode=WalkMode::OnTop;
     empty.lootCycle=former.lootCycle;
     empty.lootRemaining=float(former.lootRespawn);
@@ -134,4 +139,5 @@ void World::destroyLinked(int group){
     for(auto& u:registry.all())if(u.linkGroup==group){u.linkGroup=0;if(u.alive())damageUnit(u,u.health);}
 }
 } // namespace Battlefield
+
 

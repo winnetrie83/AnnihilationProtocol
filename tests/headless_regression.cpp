@@ -1,4 +1,5 @@
 #include "map_data.hpp"
+#include "bundled_maps.hpp"
 #include "asset_categories.hpp"
 #include "map_file.hpp"
 #include "world.hpp"
@@ -18,6 +19,37 @@ namespace {
 void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
 template<class F> void rejected(F fn,const char* message){
     bool failed=false;try{fn();}catch(const std::exception&){failed=true;}require(failed,message);
+}
+void checkBundledMapSeed(const std::filesystem::path& root){
+    namespace fs = std::filesystem;
+    const auto source = root / "bundled maps";
+    const auto destination = root / "user maps";
+    fs::create_directories(source / "nested");
+    fs::create_directories(destination);
+    std::ofstream(source / "default.json") << "bundled";
+    std::ofstream(source / "existing.json") << "default";
+    std::ofstream(source / "readme.txt") << "not a map";
+    std::ofstream(source / "nested" / "ignored.json") << "nested";
+    std::ofstream(destination / "existing.json") << "user edit";
+    require(seedBundledMaps(source, destination), "seed bundled maps into writable user directory");
+    auto read = [](const fs::path& p) {
+        std::ifstream in(p);
+        std::string contents;
+        std::getline(in, contents);
+        return contents;
+    };
+    require(read(destination / "default.json") == "bundled", "default map copied");
+    require(read(destination / "existing.json") == "user edit", "existing map not overwritten");
+    require(!fs::exists(destination / "readme.txt") && !fs::exists(destination / "nested"), "only top-level JSON files copied");
+    std::ofstream(source / "default.json") << "new bundle";
+    std::ofstream(source / "new.json") << "new map";
+    require(seedBundledMaps(source, destination), "seed newly bundled maps on later launch");
+    require(read(destination / "default.json") == "bundled" && read(destination / "new.json") == "new map", "preserve all existing user files on update");
+    require(seedBundledMaps(root / "absent bundle", destination), "missing bundle is harmless");
+    require(seedBundledMaps(source, source), "same source and destination is harmless");
+    std::ofstream(root / "blocked destination") << "file";
+    require(!seedBundledMaps(source, root / "blocked destination"), "invalid destination reported");
+    std::cout << "PASS portable bundled maps, preserve user edits, new defaults and safe failure\n";
 }
 void checkMaps(const std::filesystem::path& root){
     MapData map(8,8), prefab(8,8);
@@ -269,6 +301,148 @@ void checkLoot(const std::filesystem::path& root){
     require(std::any_of(w.events().begin(),w.events().end(),[](const auto& e){return e.type==Engine::EventType::CrateDestroyed&&(e.variant&1u);}),"metal crate event");
     std::cout<<"PASS 45 roof assets, categories, independent loot layer, save/load, interact, random roll, respawn, wall cover and shooting\n";
 }
+void checkExplosiveLoot(){
+    MapData field(24,24);Cell h;h.object=Object::MainBuilding;h.team=0;field.setCell(12,12,h);
+    World w;w.loadMap(field);const auto p=w.playerPosition();
+    const int wx=int(p.x+120),wy=int(p.y),x=wx/tile,y=wy/tile;
+    Cell crate;crate.object=Object::MetalCrate;crate.walkMode=WalkMode::OnTop;crate.solid=false;
+    crate.lootAmount=30;crate.lootType=2;crate.lootMode=LootMode::Both;crate.canExplode=true;crate.lootRespawn=1;
+    crate.offsetX=wx%tile;crate.offsetY=wy%tile;
+    field.setCell(x,y,crate);w.loadMap(field);
+    const int before=w.resources(0,Economy::ResourceType::Electronics);
+    Vehicles::Input input{};input.aim=90;input.fire=true;
+    for(int i=0;i<360&&w.at(x,y).object!=Object::None;++i)w.step(input,1.f/60.f);
+    require(w.at(x,y).object==Object::None&&w.at(x,y).lootRemaining>0,"explosive crate destroyed and respawn scheduled");
+    require(w.salvage().empty()&&w.resources(0,Economy::ResourceType::Electronics)==before,"explosive crate contents completely lost");
+    require(std::any_of(w.events().begin(),w.events().end(),[](const auto& e){return e.type==Engine::EventType::CrateDestroyed&&(e.variant&2u);}),"explosion event emitted");
+    for(int i=0;i<65;++i)w.step({},1.f/60.f);
+    require(w.at(x,y).object==Object::MetalCrate&&w.at(x,y).lootCycle==1&&w.at(x,y).canExplode,"explosive crate respawns with settings");
+
+    // The very same configuration is safe and pays out when opened normally.
+    field.setCell(x,y,Cell{});
+    const int nearX=int(p.x+38),nearY=int(p.y);
+    crate.offsetX=nearX%tile;crate.offsetY=nearY%tile;
+    field.setCell(nearX/tile,nearY/tile,crate);w.loadMap(field);
+    const int stock=w.resources(0,Economy::ResourceType::Electronics);
+    require(w.nearbyLoot()&&std::string(w.interact())=="Loot collected","explosive crate safely opened");
+    require(w.resources(0,Economy::ResourceType::Electronics)==stock+30&&w.salvage().empty(),"safe opening pays full resource amount");
+    require(std::none_of(w.events().begin(),w.events().end(),[](const auto& e){return e.type==Engine::EventType::CrateDestroyed;}),"no explosion from opening");
+
+    // Legacy explosive crates must not emit their generic credits/metal.
+    field.setCell(nearX/tile,nearY/tile,Cell{});
+    Cell legacy;legacy.object=Object::WoodCrate;legacy.canExplode=true;legacy.offsetX=wx%tile;legacy.offsetY=wy%tile;
+    field.setCell(x,y,legacy);w.loadMap(field);
+    for(int i=0;i<180&&w.at(x,y).object!=Object::None;++i)w.step(input,1.f/60.f);
+    require(w.at(x,y).object==Object::None&&w.salvage().empty(),"legacy explosive crate also loses contents");
+    std::cout<<"PASS explosive loot lost, safe opening payout and configured respawn\n";
+}
+void checkEngineerCapture(){
+    MapData field(32,32);Cell h;h.object=Object::MainBuilding;h.team=0;field.setCell(12,12,h);
+    World w;w.loadMap(field);
+    const auto spawn=w.playerPosition();
+    Cell site;site.object=Object::ElectronicsPlatform;site.team=neutralTeam;site.sizePercent=50;
+    const int sx=int(spawn.x+100),sy=int(spawn.y),x=sx/tile,y=sy/tile;
+    site.offsetX=sx%tile;site.offsetY=sy%tile;field.setCell(x,y,site);
+    Cell defense;defense.object=Object::SentryGun;defense.team=neutralTeam;defense.sizePercent=50;
+    const int dx=int(spawn.x-100),dy=int(spawn.y);
+    defense.offsetX=dx%tile;defense.offsetY=dy%tile;field.setCell(dx/tile,dy/tile,defense);
+    w.loadMap(field);
+    auto sentryId=[&](){for(const auto& u:w.units())if(u.type==Object::SentryGun)return u.id;return EntityId(0);};
+    auto sentry=sentryId();require(sentry!=0,"neutral sentry exists");
+    require(std::hypot(w.playerPosition().x-sx,w.playerPosition().y-sy)<captureRange&&
+            std::hypot(w.playerPosition().x-dx,w.playerPosition().y-dy)<captureRange,"capture targets in range");
+    for(int i=0;i<600;++i)w.step({},.05f);
+    require(w.at(x,y).team==neutralTeam&&w.at(x,y).captureProgress==0&&w.entity(sentry).team==neutralTeam&&w.entity(sentry).captureProgress==0,"ordinary infantry cannot capture structures or fixed defenses");
+    const auto oldCredits=w.resources(0),oldEL=w.resources(0,Economy::ResourceType::Electronics);
+    require(!w.deployPlayer(1,Object::ShotgunSoldier),"engineer redeployment");
+    require(w.resources(0)==oldCredits-50&&w.resources(0,Economy::ResourceType::Electronics)==oldEL-10,"ordinary engineer cost unchanged");
+    require(std::hypot(w.playerPosition().x-sx,w.playerPosition().y-sy)<captureRange&&
+            std::hypot(w.playerPosition().x-dx,w.playerPosition().y-dy)<captureRange,"engineer in range");
+    for(int i=0;i<120;++i)w.step({},.05f); // 6 seconds, former full capture time
+    require(w.at(x,y).team==neutralTeam&&w.entity(sentry).team==neutralTeam,"six seconds no longer sufficient");
+    require(std::abs(w.at(x,y).captureProgress-1.f/3.f)<.01f&&std::abs(w.entity(sentry).captureProgress-1.f/3.f)<.01f,"exactly one-third capture rate");
+    for(int i=0;i<238;++i)w.step({},.05f);
+    require(w.at(x,y).team==neutralTeam&&w.entity(sentry).team==neutralTeam,"not captured before 18 seconds");
+    for(int i=0;i<5;++i)w.step({},.05f);
+    require(w.at(x,y).team==0&&w.entity(sentry).team==0,"engineer captures both after 18 seconds");
+    require(!w.startConstruction(1,y*field.width()+x),"captured platform is buildable");
+
+    // A mounted engineer cannot capture: it must leave the vehicle.
+    w.loadMap(field);w.beginDeployment(1);w.setInitialResources(Economy::sandboxStock);
+    require(!w.deployPlayer(1,Object::ShotgunSoldier,Object::LightTank)&&w.inTank(),"mounted engineer");
+    for(int i=0;i<400;++i)w.step({},.05f);
+    require(w.at(x,y).team==neutralTeam&&w.at(x,y).captureProgress==0&&w.entity(sentryId()).team==neutralTeam,"mounted engineer cannot capture");
+
+    // A friendly rifleman does not add capture speed to an engineer.
+    MapData allies(32,32);h.team=0;allies.setCell(10,12,h);h.team=1;allies.setCell(27,27,h);
+    auto deployAllies=[&](const MapData& map){
+        w.startLanMatch(map,{0,0,1},1);w.setInitialResources(Economy::sandboxStock);
+        require(!w.deployPlayer(1,Object::ShotgunSoldier)&&!w.deployPlayer(2,Object::RifleSoldier),"mixed friendly capture group deployed");
+    };
+    deployAllies(allies);
+    const auto a1=w.entity(w.playerState(1).infantry).pos,a2=w.entity(w.playerState(2).infantry).pos;
+    int ax=int((a1.x+a2.x)*.5f+90),ay=int((a1.y+a2.y)*.5f);
+    site.offsetX=ax%tile;site.offsetY=ay%tile;allies.setCell(ax/tile,ay/tile,site);
+    deployAllies(allies);
+    const auto a3=w.entity(w.playerState(1).infantry).pos,a4=w.entity(w.playerState(2).infantry).pos;
+    require(std::hypot(a3.x-ax,a3.y-ay)<captureRange&&std::hypot(a4.x-ax,a4.y-ay)<captureRange,"mixed friendly group in range");
+    for(int i=0;i<120;++i)w.stepPlayers({},.05f);
+    require(std::abs(w.at(ax/tile,ay/tile).captureProgress-1.f/3.f)<.01f,"friendly non-engineer adds no capture speed");
+
+    // Enemies of any infantry role still contest a capture.
+    MapData contest(32,32);h.team=0;contest.setCell(10,12,h);h.team=1;contest.setCell(13,12,h);
+    auto deployContest=[&](const MapData& map){
+        w.startLanMatch(map,{0,1},1);w.setInitialResources(Economy::sandboxStock);
+        require(!w.deployPlayer(1,Object::ShotgunSoldier)&&!w.deployPlayer(2,Object::RifleSoldier),"contest players deployed");
+    };
+    deployContest(contest);
+    const auto a=w.entity(w.playerState(1).infantry).pos,b=w.entity(w.playerState(2).infantry).pos;
+    const int cx=int((a.x+b.x)*.5f),cy=int((a.y+b.y)*.5f);
+    site.offsetX=cx%tile;site.offsetY=cy%tile;contest.setCell(cx/tile,cy/tile,site);
+    deployContest(contest);
+    const auto aa=w.entity(w.playerState(1).infantry).pos,bb=w.entity(w.playerState(2).infantry).pos;
+    require(std::hypot(aa.x-cx,aa.y-cy)<captureRange&&std::hypot(bb.x-cx,bb.y-cy)<captureRange,"both sides contest range");
+    for(int i=0;i<140;++i)w.stepPlayers({},.05f);
+    require(w.at(cx/tile,cy/tile).team==neutralTeam&&w.at(cx/tile,cy/tile).captureProgress==0,"enemy non-engineer contests without capturing");
+    std::cout<<"PASS engineer-only on-foot capture, 3x slower timing, mounted allowance denied and enemy contest\n";
+}
+void checkHQElectronics(){
+    MapData field(24,24);Cell h;h.object=Object::MainBuilding;h.team=0;field.setCell(12,12,h);field.setCell(4,4,h);
+    World w;w.loadMap(field);w.setInitialResources({0,0,0,0});
+    const auto electronics=Economy::ResourceType::Electronics;
+    require(Players::classCost(Object::ShotgunSoldier)==Economy::ResourceCost{50,0,10,0},"engineer retains full original cost");
+    require(w.deployPlayer(1,Object::ShotgunSoldier)!=nullptr,"no free engineer without resources");
+    for(int i=0;i<80;++i)w.step({},.05f);
+    require(w.resources(0,electronics)==0,"no emergency electronics before 5 seconds");
+    for(int i=0;i<25;++i)w.step({},.05f);
+    require(w.resources(0,electronics)==1,"one electronics per 5 seconds even with two HQs");
+    for(int i=0;i<1100;++i)w.step({},.05f);
+    require(w.resources(0,electronics)==10&&w.resources(1,electronics)==0,"reserve capped at engineer cost and no income without HQ");
+    require(w.canAfford(0,Players::classCost(Object::ShotgunSoldier)),"team can recover engineer from zero starting resources");
+    const int credits=w.resources(0);
+    require(!w.deployPlayer(1,Object::ShotgunSoldier)&&w.resources(0,electronics)==0&&w.resources(0)==credits-50,"recovered engineer is normally paid");
+    for(int i=0;i<105;++i)w.step({},.05f);
+    require(w.resources(0,electronics)==1,"reserve replenishes after spending");
+
+    Cell plant;plant.object=Object::ElectronicsPlant;plant.team=0;field.setCell(18,18,plant);
+    w.loadMap(field);w.setInitialResources({0,0,0,0});
+    for(int i=0;i<125;++i)w.step({},.05f);
+    require(w.resources(0,electronics)==12,"electronics plant keeps normal 2 per second, no emergency bonus/cap");
+
+    // A bot with no team engineer chooses one when affordable (also armor AI).
+    MapData match(32,32);h.team=0;match.setCell(5,5,h);h.team=1;match.setCell(26,26,h);
+    w.startLanMatch(match,{0,1},1);
+    CommanderAI ai;
+    auto first=ai.decide(w,1,2,1);
+    require(first.deploy==Object::ShotgunSoldier&&first.vehicle==Object::None,"AI prioritizes a missing engineer");
+    w.setInitialResources({0,0,0,0});ai.reset();
+    first=ai.decide(w,1,2,1);
+    require(first.deploy==Object::RifleSoldier&&!w.deployPlayer(1,first.deploy),"AI can use a free class while reserve recovers");
+    for(int i=0;i<1100;++i)w.stepPlayers({},.05f);
+    auto recovered=ai.decide(w,1,2,1111); // tick mod 30 = 1
+    require(recovered.deploy==Object::ShotgunSoldier,"AI buys engineer once emergency resources recover");
+    std::cout<<"PASS HQ emergency electronics cap, restart after spending, unchanged plant income and AI engineer selection\n";
+}
 void checkPolish(const std::filesystem::path& root){
     require(objectCategory(int(Object::EntranceMarker))==AssetCategory::Entrances&&!isTileObject(Object::EntranceMarker),"entrance marker category");
     for(const char* name:{"credits","metal","electronics","oil","entrance_marker"})
@@ -438,7 +612,7 @@ void checkLan(const std::filesystem::path& root){
     int lr=map.placeObject(lx,ly,near);require(lr>=0,"LAN crate placed");
 
     require(host.host(map,28749)&&!host.singleplayer(),"host TCP");
-    auto settings=host.settings();settings.randomSpawn=false;host.setSettings(settings);
+    auto settings=host.settings();settings.randomSpawn=false;settings.stock[Economy::index(Economy::ResourceType::Electronics)]=0;host.setSettings(settings);
     host.setName("Host");client.setName("Peer");client.setMapDirectory(root/"client");
     auto pump=[&]{host.poll(a,.01f);client.poll(b,.01f);std::this_thread::sleep_for(std::chrono::milliseconds(2));};
     for(int i=0;i<100&&client.hosts().empty();++i){client.browse();pump();}
@@ -460,19 +634,21 @@ void checkLan(const std::filesystem::path& root){
     for(int i=0;i<20;++i){pump();host.advance(a,1.f/60.f);client.advance(b,0.f);}
     require(a.nearbyLoot(),"host deploys beside LAN loot crate");
     host.request({Request::Action,int(Action::Interact),0,0});
-    for(int i=0;i<125;++i){host.advance(a,1.f/60.f);pump();client.advance(b,0.f);}
+    for(int i=0;i<325;++i){host.advance(a,1.f/60.f);pump();client.advance(b,0.f);}
 
     for(int i=0;i<50;++i){pump();client.advance(b,0.f);if(a.metrics().ticks==b.metrics().ticks)break;}
-    require(client.inMatch()&&a.metrics().ticks==b.metrics().ticks&&a.metrics().ticks>=120,"120+ synchronized ticks/checksums");
+    require(client.inMatch()&&a.metrics().ticks==b.metrics().ticks&&a.metrics().ticks>=340,"340+ synchronized ticks/checksums");
     require(a.at(lx,lr).lootCycle==1&&b.at(lx,lr).lootCycle==1&&a.resources(a.team(),Economy::ResourceType::Electronics)==b.resources(a.team(),Economy::ResourceType::Electronics),"LAN loot collected and respawned identically");
-    std::cout<<"PASS UDP discovery, TCP lobby, protocol 61 map download and synchronized match\n";
+    require(a.resources(b.team(),Economy::ResourceType::Electronics)==1&&b.resources(b.team(),Economy::ResourceType::Electronics)==1,"HQ reserve synchronized across LAN");
+    std::cout<<"PASS UDP discovery, TCP lobby, protocol 62 map download and synchronized match\n";
 }
 }
 int main(){
     const auto root=std::filesystem::temp_directory_path()/("ap_regression_"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     try{
         std::filesystem::create_directories(root);
-        checkMaps(root);checkLayeredCreator(root);checkBarrierLayer(root);checkLayerFade();checkExistingMaps();checkWorld();checkLoot(root);checkPolish(root);checkDestruction();checkLan(root);
+        checkBundledMapSeed(root);checkMaps(root);checkLayeredCreator(root);checkBarrierLayer(root);checkLayerFade();checkExistingMaps();checkWorld();checkLoot(root);checkExplosiveLoot();checkEngineerCapture();checkHQElectronics();checkPolish(root);checkDestruction();checkLan(root);
         std::filesystem::remove_all(root);std::cout<<"ALL HEADLESS REGRESSIONS PASSED\n";return 0;
     }catch(const std::exception& e){std::cerr<<"FAIL: "<<e.what()<<"\n";std::filesystem::remove_all(root);return 1;}
 }
+

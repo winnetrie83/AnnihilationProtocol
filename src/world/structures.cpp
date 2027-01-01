@@ -79,6 +79,33 @@ const char* World::startConstruction(PlayerId id,int index){
     c.buildRemaining=spec.buildSeconds;c.captureProgress=0;c.capturingTeam=neutralTeam;map.setCell(index%map.width(),index/map.width(),c);return nullptr;
 }
 void World::stepStructures(float dt){
+    // Only living engineers on foot advance a capture. All opposing infantry
+    // can still contest the area, preserving the existing contested rule.
+    auto capture=[&](Vec position,float seconds,std::uint8_t& owner,
+                     float& progress,std::uint8_t& capturingTeam){
+        int team=-1,engineers=0;
+        for(PlayerId id=1;id<=Players::Roster::capacity;++id){
+            if(!players.contains(id))continue;
+            const auto& player=players.at(id);
+            if(player.awaitingDeployment||player.vehicle)continue;
+            const auto& unit=soldier(player);
+            if(!unit.alive()||!unit.present()||distance(unit.pos,position)>captureRange)continue;
+            if(team>=0&&team!=player.team)return; // contested: pause progress
+            team=player.team;
+            if(isEngineer(unit.type)&&unit.ejectionTime<=0.f)++engineers;
+        }
+        if(team<0||team==owner||engineers==0){
+            progress=std::max(0.f,progress-dt/seconds);
+            if(progress==0.f)capturingTeam=neutralTeam;
+            return;
+        }
+        if(capturingTeam!=team){progress=0.f;capturingTeam=static_cast<std::uint8_t>(team);}
+        progress+=dt*engineers/seconds;
+        if(progress>=1.f){
+            owner=static_cast<std::uint8_t>(team);
+            progress=0.f;capturingTeam=neutralTeam;
+        }
+    };
     bool changed=false;
     for(int index:structureCells){
         const auto* site=structureCell(index);if(!site)continue;auto c=*site;if(!isStructurePlatform(c.object))continue;
@@ -94,33 +121,16 @@ void World::stepStructures(float dt){
                 changed=true;
             }
         }else{
-            std::array<int,14> counts{};const auto p=center(c,index,map.width(),map.height());
-            for(PlayerId id=1;id<=Players::Roster::capacity;++id){if(!players.contains(id))continue;const auto& player=players.at(id);if(player.awaitingDeployment||player.vehicle)continue;const auto& u=soldier(player);if(u.alive()&&u.present()&&distance(u.pos,p)<=captureRange)++counts[player.team];}
-            int team=-1;bool contested=false;
-            for(int t=0;t<neutralTeam;++t)if(counts[t]){if(team>=0)contested=true;team=t;}
-            if(!contested){
-                if(team<0||team==c.team){c.captureProgress=std::max(0.f,c.captureProgress-dt/spec.captureSeconds);if(c.captureProgress==0)c.capturingTeam=neutralTeam;}
-                else {if(c.capturingTeam!=team){c.captureProgress=0;c.capturingTeam=static_cast<std::uint8_t>(team);}c.captureProgress+=dt*counts[team]/spec.captureSeconds;if(c.captureProgress>=1){c.team=static_cast<std::uint8_t>(team);c.captureProgress=0;c.capturingTeam=neutralTeam;}}
-            }
+            capture(center(c,index,map.width(),map.height()),spec.captureSeconds,
+                    c.team,c.captureProgress,c.capturingTeam);
         }
         map.setCell(index%map.width(),index/map.width(),c);
     }
     if(changed)refreshStructureCounts();
     for(auto& u:registry.all()){
         if(!u.alive()||!isDefenseTurret(u.type)||u.team!=neutralTeam)continue;
-        std::array<int,14> counts{};
-        for(PlayerId id=1;id<=Players::Roster::capacity;++id){
-            if(!players.contains(id))continue;
-            const auto& p=players.at(id);if(p.vehicle||p.awaitingDeployment)continue;
-            const auto& s=soldier(p);if(s.alive()&&s.present()&&distance(s.pos,u.pos)<=captureRange)++counts[p.team];
-        }
-        int team=-1;bool contested=false;
-        for(int t=0;t<neutralTeam;++t)if(counts[t]){if(team>=0)contested=true;team=t;}
-        if(contested)continue;
-        if(team<0){u.captureProgress=std::max(0.f,u.captureProgress-dt/neutralDefenseCaptureSeconds);if(u.captureProgress==0)u.capturingTeam=neutralTeam;continue;}
-        if(u.capturingTeam!=team){u.captureProgress=0;u.capturingTeam=static_cast<std::uint8_t>(team);}
-        u.captureProgress+=dt*counts[team]/neutralDefenseCaptureSeconds;
-        if(u.captureProgress>=1){u.team=static_cast<std::uint8_t>(team);u.captureProgress=0;u.capturingTeam=neutralTeam;}
+        capture(u.pos,neutralDefenseCaptureSeconds,u.team,u.captureProgress,u.capturingTeam);
     }
 }
 }
+

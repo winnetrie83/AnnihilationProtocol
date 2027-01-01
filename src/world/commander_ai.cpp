@@ -80,15 +80,28 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick){
     if(w.teamEliminated(p.team))return order;
     observe(w,in,p.team,tick);
     const bool armored=type==2,defensive=type==3,engineer=type==6,economic=type==7,aggressive=type==5;
+    // Keep at least one player-controlled engineer in an AI team when possible.
+    // A map unit cannot capture; count actual deployed players, including crew.
+    bool teamHasEngineer=false;
+    for(PlayerId other=1;other<=Players::Roster::capacity;++other){
+        if(!w.hasPlayer(other))continue;
+        const auto& ally=w.playerState(other);
+        if(ally.team!=p.team||ally.awaitingDeployment)continue;
+        const auto& infantry=w.entity(ally.infantry);
+        if(infantry.alive()&&isEngineer(infantry.type)){teamHasEngineer=true;break;}
+    }
+    const bool canBuyEngineer=w.canAfford(p.team,Players::classCost(Object::ShotgunSoldier));
+    const bool wantsEngineer=!teamHasEngineer&&canBuyEngineer&&w.hasHQ(p.team);
     if(w.needsDeployment(id)){
         if(p.deathRemaining>0||p.respawnRemaining>0||!w.hasHQ(p.team)||tick%30!=id%30)return order;
         b={};Object role=Object::RifleSoldier,vehicle=Object::None;
-        if(armored){role=Object::PistolSoldier;for(auto v:{Object::MicrowaveTank,Object::HeavyTank,Object::FlamethrowerTank,Object::MediumTank,Object::LightTank})if(w.canAfford(p.team,Players::deploymentCost(role,v))){vehicle=v;break;}}
-        else if(engineer&&w.canAfford(p.team,Players::classCost(Object::ShotgunSoldier)))role=Object::ShotgunSoldier;
-        else if(!economic&&std::any_of(in.contacts.begin(),in.contacts.end(),[](auto& c){return !c.neutral&&isTank(c.type);})&&w.canAfford(p.team,Players::classCost(Object::BazookaSoldier)))role=Object::BazookaSoldier;
+        if((engineer||economic||!teamHasEngineer)&&canBuyEngineer)role=Object::ShotgunSoldier;
+        else if(teamHasEngineer&&armored){role=Object::PistolSoldier;for(auto v:{Object::MicrowaveTank,Object::HeavyTank,Object::FlamethrowerTank,Object::MediumTank,Object::LightTank})if(w.canAfford(p.team,Players::deploymentCost(role,v))){vehicle=v;break;}}
+        else if(teamHasEngineer&&!economic&&std::any_of(in.contacts.begin(),in.contacts.end(),[](auto& c){return !c.neutral&&isTank(c.type);})&&w.canAfford(p.team,Players::classCost(Object::BazookaSoldier)))role=Object::BazookaSoldier;
         order.deploy=role;order.vehicle=vehicle;return order;
     }
     const auto& u=w.entity(p.controlled());if(!u.alive())return order;
+    const bool captureRole=isEngineer(w.entity(p.infantry).type);
     if(b.controlled!=u.id){b={};b.controlled=u.id;b.lastPos=u.pos;}
     const float reach=range(u);const bool low=u.health<unitSpec(u.type).health*.28f;
     const bool empty=u.nextMainAmmo().empty();
@@ -97,7 +110,12 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick){
     // Choose the closest friendly HQ, using only own team information.
     Vec hq{};float hqDist=1e9f;int hqSite=-1;
     for(int i:in.knownStructures){auto& s=in.sites[i];if(s.cell.team==p.team&&s.cell.object==Object::MainBuilding){auto pos=center(s.cell,i,in.width,in.height);if(dist(pos,u.pos)<hqDist){hq=pos;hqDist=dist(pos,u.pos);hqSite=i;}}}
-    if(tick>=b.nextPlan){
+    // If a team's electronics reserve has recovered, a free-class bot can
+    // return to the HQ and pay the full normal engineer deployment cost.
+    if(wantsEngineer&&!captureRole&&!p.vehicle&&w.canRedeploy(id)&&!enemyNear&&tick%30==id%30){
+        b={};order.deploy=Object::ShotgunSoldier;return order;
+    }
+    if(tick>=b.nextPlan||(b.kind==Capture&&!captureRole)){
         b.nextPlan=tick+24;float best=-1e9f;Vec goal=u.pos;int kind=Explore,site=-1;EntityId enemy=0;
         auto offer=[&](float score,Vec pos,int k,int s=-1,EntityId e=0){score-=dist(u.pos,pos)*.055f;if(tick<b.avoidUntil&&dist(pos,b.avoided)<100&&k!=Return)score-=150;if(b.kind==k&&b.objective==s&&b.target==e&&dist(b.goal,pos)<80)score+=12;
             if(k==Capture)for(unsigned j=1;j<bots.size();++j)if(j!=id&&w.hasPlayer(j)&&w.playerState(j).team==p.team&&bots[j].kind==Capture&&bots[j].objective==s&&bots[j].target==e)score-=24;
@@ -110,14 +128,14 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick){
             else if(!s.distress&&s.team!=p.team){bool audible=false;for(auto sensor:in.sensors)if(dist(sensor.first,s.pos)<s.radius){audible=true;break;}if(audible)offer(142.f-(tick-s.tick)*.09f,s.pos,Investigate);}}
         for(auto& c:in.contacts){
             if(c.current&&c.unmanned&&isTank(c.type)&&!p.vehicle&&canDriveVehicles(u.type)&&(c.neutral||canHackVehicles(u.type))){offer(armored?150:115,c.pos,Mount,-1,c.id);continue;}
-            if(c.neutral){if(c.current&&isDefenseTurret(c.type)&&(!p.vehicle||!enemyNear))offer(economic?155:105,c.pos,Capture,-1,c.id);continue;}
+            if(c.neutral){if(captureRole&&c.current&&isDefenseTurret(c.type)&&(!p.vehicle||!enemyNear))offer(economic?155:105,c.pos,Capture,-1,c.id);continue;}
             if(c.current){float score=150+(aggressive?45:0)-(economic?48:0);if(isTank(c.type)&&!isTank(u.type)&&!isAntiTank(u.type))score-=35;if(c.health<unitSpec(c.type).health*.25f)score+=18;if(c.unmanned)score-=60;
                 for(const auto& report:w.combatSignals())if(report.distress&&report.team==p.team&&tick-report.tick<240&&dist(report.pos,c.pos)<480){score+=report.headquarters?95:35;break;}
                 offer(score,c.pos,Attack,-1,c.id);}
             else offer(85-(tick-c.seen)*.10f,c.pos,Investigate,-1,c.id);
         }
         for(int i:in.knownStructures){const auto& s=in.sites[i];const auto& c=s.cell;const auto pos=center(c,i,in.width,in.height);
-            if(isStructurePlatform(c.object)&&c.buildRemaining<=0&&c.team!=p.team){if(!p.vehicle||!enemyNear){float score=(economic?170:105)+(baseStructure(c.object)==Object::MetalProcessingPlant?30:0);
+            if(captureRole&&isStructurePlatform(c.object)&&c.buildRemaining<=0&&c.team!=p.team){if(!p.vehicle||!enemyNear){float score=(economic?170:105)+(baseStructure(c.object)==Object::MetalProcessingPlant?30:0);
                 if(dist(u.pos,pos)<190&&!enemyNear)score+=65;
                 if(p.vehicle)score-=45;
                 if(c.capturingTeam==p.team)score+=35;
@@ -127,13 +145,13 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick){
         if(!p.vehicle&&canDriveVehicles(u.type)&&!enemyNear)for(auto& ally:w.units())if(ally.team==p.team&&ally.alive()&&ally.present()&&isTank(ally.type)&&ally.unmanned&&ally.health>unitSpec(ally.type).health*.3f&&!ally.nextMainAmmo().empty())offer(armored?145:105,ally.pos,Mount,-1,ally.id);
         if(engineer&&isEngineer(u.type)&&w.resources(p.team,Economy::ResourceType::Metal)>0)for(auto& ally:w.units())if(ally.team==p.team&&ally.alive()&&ally.present()&&(isTank(ally.type)||isDefenseTurret(ally.type))&&ally.health<unitSpec(ally.type).health*.8f)offer(145,ally.pos,Repair,-1,ally.id);
         for(auto& drop:w.salvage())if(in.sees(drop.pos))offer(economic?115:70,drop.pos,CollectSalvage);
-        if(hqSite>=0){if(empty||needsRecovery)offer(empty?420:190,hq,Return,hqSite);if(defensive&&hqDist>480)offer(105,hq,Defend,hqSite);}
+        if(hqSite>=0){if(wantsEngineer&&!captureRole)offer(500.f,hq,Return,hqSite);if(empty||needsRecovery)offer(empty?420:190,hq,Return,hqSite);if(defensive&&hqDist>480)offer(105,hq,Defend,hqSite);}
         // Explore old/unknown sectors, spread bots using a stable sector preference.
         for(int y=1;y<in.height;y+=4)for(int x=1;x<in.width;x+=4){int i=y*in.width+x;Vec pos{float(x*tile+32),float(y*tile+32)};if(dist(u.pos,pos)<110)continue;float age=in.explored[i]?std::min(70.f,float(tick+1-in.explored[i])*.015f):95.f;offer(age+(float((i*37+id*71)%31))-(defensive&&hqSite>=0?dist(hq,pos)*.08f:0),pos,Explore,i);}
         if(kind!=b.kind||site!=b.objective||enemy!=b.target||dist(goal,b.goal)>48){b.path.clear();b.nextPath=0;}
         b.goal=goal;b.kind=kind;b.objective=site;b.target=enemy;
         // Build only owned, observed sites; prioritize economy and HQ recovery, no phantom ownership.
-        float buildScore=-1;for(int i:in.knownStructures){const auto& s=in.sites[i];if(!s.current||!isStructurePlatform(s.cell.object)||s.cell.team!=p.team||s.cell.buildRemaining>0)continue;const auto o=baseStructure(s.cell.object);const auto& spec=structureSpec(o);if(!w.canAfford(p.team,spec.cost))continue;if(isFunctionalStructure(o)&&w.structureStacks(p.team,o)>=spec.maxStacks)continue;
+        float buildScore=-1;for(int i:in.knownStructures){const auto& s=in.sites[i];if(!s.current||!isStructurePlatform(s.cell.object)||s.cell.team!=p.team||s.cell.buildRemaining>0)continue;const auto o=baseStructure(s.cell.object);const auto& spec=structureSpec(o);if(!w.canAfford(p.team,spec.cost))continue;if(!teamHasEngineer&&spec.cost[Economy::index(Economy::ResourceType::Electronics)]>0)continue;if(isFunctionalStructure(o)&&w.structureStacks(p.team,o)>=spec.maxStacks)continue;
             float score=o==Object::MainBuilding&&!w.hasHQ(p.team)?220:o==Object::MetalProcessingPlant?115:o==Object::ElectronicsPlant||o==Object::OilRefinery?100:o==Object::EnergyPlant?90:70;score-=isFunctionalStructure(o)?w.structureStacks(p.team,o)*12:0; if(score>buildScore){buildScore=score;order.build=i;}}
     }
     if(tick>=b.nextStuck){if(dist(b.lastPos,u.pos)<5&&dist(b.goal,u.pos)>100)++b.stuck;else b.stuck=0;b.lastPos=u.pos;b.nextStuck=tick+60;if(b.stuck)b.nextPath=0;if(b.stuck>=3&&b.kind!=Return){b.avoided=b.goal;b.avoidUntil=tick+480;b.nextPlan=0;b.stuck=0;}}
@@ -146,10 +164,18 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick){
     if(b.kind==Defend)stop=b.objective>=0?180.f:150.f;
     if(b.kind==Capture&&p.vehicle&&!enemyNear&&d<=stop+6&&tick%30==id%30)order.actions.push_back({Action::Interact,u.aim});
     if(b.kind==Mount&&!p.vehicle&&d<105&&tick%30==id%30)order.actions.push_back({Action::Interact,u.aim});
-    if(armored&&!p.vehicle&&!enemyNear&&hqDist<spawnRadius-20&&b.kind!=Capture&&b.kind!=Mount&&tick%120==id%120&&w.canRedeploy(id)){
+    if(armored&&teamHasEngineer&&!captureRole&&!p.vehicle&&!enemyNear&&hqDist<spawnRadius-20&&b.kind!=Capture&&b.kind!=Mount&&tick%120==id%120&&w.canRedeploy(id)){
         for(auto v:{Object::MicrowaveTank,Object::HeavyTank,Object::FlamethrowerTank,Object::MediumTank,Object::LightTank})if(w.canAfford(p.team,Players::deploymentCost(Object::PistolSoldier,v))){order.deploy=Object::PistolSoldier;order.vehicle=v;return order;}
     }
-    if(b.kind==Return&&hqDist<spawnRadius-20&&hqSite>=0){if(empty&&tick%30==id%30){order.actions.push_back({Action::Reload,u.aim});}if(!empty&&low&&hqDist<250&&w.structureStacks(p.team,Object::Hospital)==0&&!p.vehicle&&tick%60==id%60&&w.canRedeploy(id))order.deploy=Object::RifleSoldier;}
+    if(b.kind==Return&&hqDist<spawnRadius-20&&hqSite>=0){
+        if(wantsEngineer&&!captureRole&&p.vehicle&&!enemyNear&&tick%30==id%30)
+            order.actions.push_back({Action::Interact,u.aim});
+        if(empty&&tick%30==id%30)order.actions.push_back({Action::Reload,u.aim});
+        if(!empty&&low&&hqDist<250&&w.structureStacks(p.team,Object::Hospital)==0&&!p.vehicle&&tick%60==id%60&&w.canRedeploy(id)){
+            if(captureRole){if(canBuyEngineer)order.deploy=Object::ShotgunSoldier;}
+            else if(!wantsEngineer)order.deploy=Object::RifleSoldier;
+        }
+    }
     if(tick>=b.nextPath||std::abs(b.pathStop-stop)>32){b.path=route(w,in,u,target,stop);b.nextPath=tick+90+(id%5)*7;b.pathStop=stop;}
     while(!b.path.empty()&&dist(u.pos,b.path.front())<19)b.path.erase(b.path.begin());
     Vec waypoint=b.path.empty()?target:b.path.front();float move=angle(u.pos,waypoint);bool moving=d>stop+5;
@@ -169,4 +195,5 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick){
     return order;
 }
 }
+
 

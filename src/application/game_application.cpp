@@ -116,7 +116,7 @@ int GameApplication::run() {
         const bool inside=layout.contains(mouse);
         if(screen!=Screen::Game||paused||tactical||scoreboard||deploymentActive()) {fieldPointer.reset();lastSimInside=false;}
         bool mapTransition=false;
-        const Rectangle structurePanel{layout.field.x+10,layout.field.y+10,std::min(330.f,layout.field.width-20),158};
+        const Rectangle structurePanel{layout.field.x+10,layout.field.y+10,std::min(330.f,layout.field.width-20),182};
         if(screen!=Screen::Game||deploymentActive())selectedStructure=-1;
         if(screen==Screen::Game&&!paused&&!scoreboard&&!deploymentActive()&&settings.pressed(KeyAction::Map)&&world.radarOnline(world.team())){
             tactical=!tactical;tacticalView.dragging=false;mapTransition=true;fieldPointer.reset();lastSimInside=false;
@@ -296,8 +296,10 @@ int GameApplication::run() {
                 if(skin.button("X",{x+w-34,y+5,28,25}))selectedStructure=-1;
                 if(site->buildRemaining>0){UI::Skin::label(TextFormat("Building: %.1f s",site->buildRemaining),{x+8,y+33,w-16,22},16);skin.bar({x+8,y+67,w-16,14},1-site->buildRemaining/spec.buildSeconds);}
                 else if(isStructurePlatform(site->object)){
-                    UI::Skin::label(site->team==neutralTeam?"Neutral - capture on foot":site->team==world.team()?"Captured - ready to build":"Enemy platform",{x+8,y+32,w-16,22},15);
-                    if(skin.button(("Build: "+Economy::costLabel(spec.cost)).c_str(),{x+8,y+65,w-16,32},site->team==world.team()&&world.canAfford(world.team(),spec.cost))){if(online){lan.request({Network::Request::Build,selectedStructure,0,0});notice="Request sent";}else {const auto* error=world.startConstruction(world.localId(),selectedStructure);notice=error?error:"Construction started";}noticeTime=3.f;}
+                    UI::Skin::label(site->team==neutralTeam?"Neutral - Engineer only":site->team==world.team()?"Captured - ready to build":"Enemy - Engineer only",{x+8,y+32,w-16,22},15);
+                    if(site->team!=world.team())
+                        UI::Skin::label(TextFormat("Capture: %.0f s per engineer",spec.captureSeconds),{x+8,y+55,w-16,22},14);
+                    if(skin.button(("Build: "+Economy::costLabel(spec.cost)).c_str(),{x+8,y+80,w-16,32},site->team==world.team()&&world.canAfford(world.team(),spec.cost))){if(online){lan.request({Network::Request::Build,selectedStructure,0,0});notice="Request sent";}else {const auto* error=world.startConstruction(world.localId(),selectedStructure);notice=error?error:"Construction started";}noticeTime=3.f;}
                 }else{
                     UI::Skin::label(TextFormat("HP: %d / %d",site->structureHealth,spec.health),{x+8,y+33,w-16,22},16);
                     skin.bar({x+8,y+57,w-16,10},float(site->structureHealth)/spec.health);
@@ -316,7 +318,13 @@ int GameApplication::run() {
                         default:break;
                         }
                         UI::Skin::label(effect.c_str(),{x+8,y+101,w-16,22},15,LIME);
-                        if(site->object==Object::MainBuilding&&world.canRedeploy(world.localId())&&skin.button(("Deployment ("+settings.label(KeyAction::Deployment)+")").c_str(),{x+8,y+127,w-16,25})){redeployOpen=true;deployment={};}
+                        if(site->object==Object::MainBuilding){
+                            UI::Skin::label(world.structureStacks(site->team,Object::ElectronicsPlant)>0?
+                                "Electronics Plant active":
+                                TextFormat("EL reserve: 1 / %.0f s (max %d)",1.f/hqEmergencyElectronicsRate,Players::engineerElectronicsCost),
+                                {x+8,y+122,w-16,22},13,LIME);
+                            if(world.canRedeploy(world.localId())&&skin.button(("Deployment ("+settings.label(KeyAction::Deployment)+")").c_str(),{x+8,y+150,w-16,25})){redeployOpen=true;deployment={};}
+                        }
                     }else UI::Skin::label("Enemy structure",{x+8,y+72,w-16,22},15);
                 }
             }
@@ -383,4 +391,5 @@ int GameApplication::execute() {
     return result;
 }
 }
+
 

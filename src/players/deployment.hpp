@@ -15,6 +15,7 @@ inline constexpr Economy::ResourceCost classCost(Battlefield::Object type){
     for(auto option:classes)if(option.type==type)return option.cost;
     return {-1,0,0,0};
 }
+inline constexpr int engineerElectronicsCost=classCost(Battlefield::Object::ShotgunSoldier)[Economy::index(Economy::ResourceType::Electronics)];
 struct VehicleOption { Battlefield::Object type; Economy::ResourceCost cost; };
 inline constexpr std::array<VehicleOption,7> vehicles{{
     {Battlefield::Object::None,{0,0,0,0}},
@@ -38,4 +39,5 @@ inline constexpr Economy::ResourceCost deploymentCost(Battlefield::Object type,B
 inline constexpr float respawnDelay=3.f, deathScreenDelay=2.5f;
 struct MatchStats { unsigned kills=0,deaths=0,damage=0,vehiclesDestroyed=0,vehiclesCaptured=0; };
 }
+
 

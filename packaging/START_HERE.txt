@@ -1,0 +1,30 @@
+ANNIHILATION PROTOCOL - PORTABLE WINDOWS RELEASE
+================================================
+
+Requirements
+- Windows 10 or 11, 64-bit, with a working graphics driver.
+- No Qt Creator, compiler, raylib installation, or additional download for play.
+
+1. Extract the entire ZIP into a folder you can access.
+2. Keep assets/ and maps/ alongside AnnihilationProtocol.exe.
+3. Double-click AnnihilationProtocol.exe (do not launch it from inside the ZIP).
+4. Enter a commander name, choose Host LAN / Singleplayer - Game, and either
+   activate Singleplayer with AI opponents or invite players on your LAN.
+5. For LAN, use the same game version on all computers, and grant Windows
+   Firewall access on your trusted private network if requested.
+
+If Windows displays a SmartScreen warning, the executable is an unsigned
+development build. Only run it if you trust its source.
+
+Settings and personal maps/prefabs are stored in:
+%LOCALAPPDATA%\AnnihilationProtocol
+The game copies missing bundled maps and objects there on startup, preserving
+existing files. To update the game, extract the new release into a new folder;
+your settings and personal content stay in app data.
+
+For a missing asset error, extract the complete ZIP again and keep its folder
+structure. If you have other technical difficulties, contact the developer.
+
+Educational project by Timmy Verrept (Winnetrie).
+Credits and asset license notices are included in assets/ and licenses/.
+

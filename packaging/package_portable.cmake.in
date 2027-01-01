@@ -1,0 +1,150 @@
+# Configured by CMake for the separate Windows x64 Release build.
+# Run through packaging/build_release.cmd; no installer is needed.
+cmake_minimum_required(VERSION 3.20)
+set(root "@CMAKE_CURRENT_SOURCE_DIR@")
+set(build "@CMAKE_CURRENT_BINARY_DIR@")
+set(version "@PROJECT_VERSION@")
+set(objdump "@CMAKE_OBJDUMP@")
+set(raylib_source "@raylib_SOURCE_DIR@")
+set(compiler "@CMAKE_CXX_COMPILER@")
+set(cmake "@CMAKE_COMMAND@")
+
+set(exe "${build}/AnnihilationProtocol.exe")
+set(name "AnnihilationProtocol_v${version}_Windows_x64_Portable")
+set(dist "${root}/dist")
+set(stage "${build}/portable-stage")
+set(package "${stage}/${name}")
+set(zip "${dist}/${name}.zip")
+set(temp_zip "${dist}/${name}.pending.zip")
+
+if(NOT EXISTS "${exe}" OR NOT EXISTS "${objdump}")
+    message(FATAL_ERROR "Release executable or MinGW objdump is missing; build the release first.")
+endif()
+
+# Fail closed: verify both architecture and all direct PE imports before
+# publishing. Static MinGW/raylib builds must need only standard Windows DLLs.
+execute_process(COMMAND "${objdump}" -f "${exe}"
+    RESULT_VARIABLE status OUTPUT_VARIABLE machine ERROR_VARIABLE error)
+if(NOT status STREQUAL "0" OR NOT machine MATCHES "file format pei-x86-64")
+    message(FATAL_ERROR "Expected a Windows x64 executable: ${error}\n${machine}")
+endif()
+execute_process(COMMAND "${objdump}" -p "${exe}"
+    RESULT_VARIABLE status OUTPUT_VARIABLE table ERROR_VARIABLE error)
+if(NOT status STREQUAL "0")
+    message(FATAL_ERROR "Could not check executable imports: ${error}")
+endif()
+string(REGEX MATCHALL "DLL Name:[ \t]+[^\r\n]+" imports "${table}")
+if(NOT imports)
+    message(FATAL_ERROR "No PE DLL imports found; refusing to publish an unverified executable.")
+endif()
+
+# Windows 10/11 inbox system libraries used by MinGW, raylib and Win32.
+# Never copy OS DLLs from the build PC. Any other import fails the release.
+set(system_dlls
+    kernel32.dll kernelbase.dll ntdll.dll msvcrt.dll ucrtbase.dll
+    user32.dll gdi32.dll winmm.dll opengl32.dll ws2_32.dll iphlpapi.dll
+    advapi32.dll shell32.dll shlwapi.dll ole32.dll oleaut32.dll
+    comdlg32.dll comctl32.dll imm32.dll setupapi.dll version.dll
+    dwmapi.dll shcore.dll hid.dll dinput8.dll xinput1_4.dll xinput9_1_0.dll
+    crypt32.dll bcrypt.dll secur32.dll rpcrt4.dll userenv.dll powrprof.dll
+    dxgi.dll d3d9.dll psapi.dll winspool.drv mpr.dll msimg32.dll
+    avrt.dll cfgmgr32.dll winhttp.dll dbghelp.dll)
+set(verified_imports)
+foreach(import IN LISTS imports)
+    string(REGEX REPLACE "^DLL Name:[ \t]+" "" dll "${import}")
+    string(STRIP "${dll}" dll)
+    string(TOLOWER "${dll}" dll)
+    if(NOT dll IN_LIST system_dlls AND
+       NOT dll MATCHES "^(api-ms-win-|ext-ms-win-)[a-z0-9-]+\\.dll$")
+        message(FATAL_ERROR "Unexpected runtime dependency: ${dll}. No portable ZIP will be published. Investigate static linking; do not copy DLLs from System32.")
+    endif()
+    list(APPEND verified_imports "${dll}")
+endforeach()
+list(REMOVE_DUPLICATES verified_imports)
+list(SORT verified_imports)
+string(JOIN "\n" import_report ${verified_imports})
+
+# Package only the game payload. Do not copy a repository, build directory,
+# settings.cfg, the user's app-data folder or cached LAN downloads.
+foreach(dir IN ITEMS
+        "assets/Topdown Tanks Remastered" "assets/Topdown Shooter"
+        "assets/UITheme" "assets/RoofTiles" "assets/Gameplay"
+        "maps/custom" "maps/objects")
+    if(NOT IS_DIRECTORY "${root}/${dir}")
+        message(FATAL_ERROR "Missing required game directory: ${dir}")
+    endif()
+endforeach()
+if(NOT EXISTS "${raylib_source}/LICENSE")
+    message(FATAL_ERROR "The fetched raylib license is missing.")
+endif()
+
+file(REMOVE_RECURSE "${stage}")
+file(MAKE_DIRECTORY "${package}/maps/custom" "${package}/maps/objects"
+                    "${package}/licenses/raylib" "${dist}")
+file(COPY "${exe}" "${root}/assets" DESTINATION "${package}")
+foreach(folder IN ITEMS custom objects)
+    file(GLOB map_files LIST_DIRECTORIES false "${root}/maps/${folder}/*.json")
+    set(count 0)
+    foreach(map_file IN LISTS map_files)
+        get_filename_component(map_name "${map_file}" NAME)
+        # LAN's cacheName() produces lan_<hex hash>.json.
+        if(NOT map_name MATCHES "^lan_[0-9A-Fa-f]+\\.json$")
+            file(COPY "${map_file}" DESTINATION "${package}/maps/${folder}")
+            math(EXPR count "${count}+1")
+        endif()
+    endforeach()
+    if(count EQUAL 0)
+        message(FATAL_ERROR "No distributable JSON files in maps/${folder}.")
+    endif()
+    message(STATUS "Packaged maps/${folder}: ${count} files")
+endforeach()
+
+file(COPY "${root}/packaging/START_HERE.txt" "${root}/CHANGELOG.md"
+    DESTINATION "${package}")
+file(COPY "${root}/packaging/THIRD_PARTY.txt" DESTINATION "${package}/licenses")
+file(COPY "${raylib_source}/LICENSE" DESTINATION "${package}/licenses/raylib")
+# Preserve available notices of embedded libraries in the fetched raylib tree.
+file(GLOB_RECURSE raylib_notices LIST_DIRECTORIES false RELATIVE "${raylib_source}"
+    "${raylib_source}/src/external/LICENSE*" "${raylib_source}/src/external/COPYING*"
+    "${raylib_source}/src/external/NOTICE*")
+foreach(notice IN LISTS raylib_notices)
+    get_filename_component(subdir "${notice}" DIRECTORY)
+    file(MAKE_DIRECTORY "${package}/licenses/raylib/${subdir}")
+    file(COPY "${raylib_source}/${notice}" DESTINATION "${package}/licenses/raylib/${subdir}")
+endforeach()
+# Include installed kit license notices when the toolchain supplies them here.
+get_filename_component(compiler_bin "${compiler}" DIRECTORY)
+get_filename_component(compiler_root "${compiler_bin}" DIRECTORY)
+if(IS_DIRECTORY "${compiler_root}/share/licenses")
+    file(COPY "${compiler_root}/share/licenses/" DESTINATION "${package}/licenses/MinGW")
+endif()
+foreach(notice IN ITEMS COPYING COPYING3 COPYING.RUNTIME COPYING.LIB LICENSE)
+    if(EXISTS "${compiler_root}/${notice}")
+        file(MAKE_DIRECTORY "${package}/licenses/MinGW")
+        file(COPY "${compiler_root}/${notice}" DESTINATION "${package}/licenses/MinGW")
+    endif()
+endforeach()
+
+file(WRITE "${package}/VERSION.txt" "Annihilation Protocol ${version}\nWindows x64 portable Release\nUse the same game version on all LAN PCs.\n")
+file(WRITE "${package}/licenses/PE_IMPORTS.txt" "Verified Windows system DLL imports:\n${import_report}\n")
+file(REMOVE "${temp_zip}")
+execute_process(COMMAND "${cmake}" -E tar cf "${temp_zip}" --format=zip "${name}"
+    WORKING_DIRECTORY "${stage}" RESULT_VARIABLE status ERROR_VARIABLE error)
+if(NOT status STREQUAL "0" OR NOT EXISTS "${temp_zip}")
+    file(REMOVE "${temp_zip}")
+    message(FATAL_ERROR "ZIP creation failed: ${error}")
+endif()
+execute_process(COMMAND "${cmake}" -E tar tf "${temp_zip}"
+    RESULT_VARIABLE status OUTPUT_QUIET ERROR_VARIABLE error)
+if(NOT status STREQUAL "0")
+    file(REMOVE "${temp_zip}")
+    message(FATAL_ERROR "ZIP verification failed: ${error}")
+endif()
+
+# The previous public ZIP is not touched until the new archive has passed checks.
+file(RENAME "${temp_zip}" "${zip}")
+file(SHA256 "${zip}" checksum)
+file(WRITE "${zip}.sha256" "${checksum}  ${name}.zip\n")
+message(STATUS "Portable ZIP: ${zip}")
+message(STATUS "SHA-256: ${checksum}")
+

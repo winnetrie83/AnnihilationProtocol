@@ -75,9 +75,25 @@ void World::stepResources(float dt){
     pickups.erase(std::remove_if(pickups.begin(),pickups.end(),[](const Salvage& s){return s.amount==0;}),pickups.end());
 
     for(std::uint8_t team=0;team<teamResources.size();++team){
-        passiveIncome[team][Economy::index(Economy::ResourceType::Credits)] += structureStacks(team,Object::MainBuilding)*structureSpec(Object::MainBuilding).income*dt;
+        const int headquarters=structureStacks(team,Object::MainBuilding);
+        const int plants=structureStacks(team,Object::ElectronicsPlant);
+        passiveIncome[team][Economy::index(Economy::ResourceType::Credits)] += headquarters*structureSpec(Object::MainBuilding).income*dt;
         passiveIncome[team][Economy::index(Economy::ResourceType::Metal)] += structureStacks(team,Object::MetalProcessingPlant)*structureSpec(Object::MetalProcessingPlant).income*dt;
-        passiveIncome[team][Economy::index(Economy::ResourceType::Electronics)] += structureStacks(team,Object::ElectronicsPlant)*structureSpec(Object::ElectronicsPlant).income*dt;
+
+        // A team with a working HQ can recover enough electronics for an
+        // engineer even when the map has no accessible loot or electronics plant.
+        // The small reserve is capped at the unchanged engineer price, so it
+        // cannot replace a plant or accumulate unlimited emergency stock.
+        auto& electronicsIncome=passiveIncome[team][Economy::index(Economy::ResourceType::Electronics)];
+        if(plants>0){
+            electronicsIncome+=plants*structureSpec(Object::ElectronicsPlant).income*dt;
+        }else{
+            const int missing=Players::engineerElectronicsCost-
+                teamResources[team].amount(Economy::ResourceType::Electronics);
+            if(headquarters>0&&missing>0)
+                electronicsIncome=std::min(float(missing),electronicsIncome+hqEmergencyElectronicsRate*dt);
+            else electronicsIncome=0.f;
+        }
         passiveIncome[team][Economy::index(Economy::ResourceType::Fuel)] += structureStacks(team,Object::OilRefinery)*structureSpec(Object::OilRefinery).income*dt;
         for(std::size_t i=0;i<passiveIncome[team].size();++i){
             const int whole=int(passiveIncome[team][i]);
@@ -102,4 +118,5 @@ void World::stepResources(float dt){
     }
 }
 }
+
 

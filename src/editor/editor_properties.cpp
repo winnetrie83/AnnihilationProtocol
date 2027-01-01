@@ -29,7 +29,8 @@ void Editor::properties(Rectangle panel){
         if(button(first.lootRespawn?TextFormat("Respawn: %d sec",first.lootRespawn):"Respawn: never"))change([&](Cell& c){const int times[]={0,15,30,60,120,300,600};auto it=std::upper_bound(std::begin(times),std::end(times),first.lootRespawn);c.lootRespawn=it==std::end(times)?0:*it;});
         if(button(first.blocks()?"Collision: solid":"Collision: none"))change([&](Cell& c){c.solid=!first.blocks();c.walkMode=c.solid?WalkMode::Block:WalkMode::OnTop;});
         if(button(first.canExplode?"Explodes when shot: yes":"Explodes when shot: no"))change([&](Cell& c){c.canExplode=!first.canExplode;});
-        text("Opening never triggers explosion.",13);
+        text(first.lootMode==LootMode::Open?"Open only: cannot be shot.":
+             first.canExplode?"Shot: contents lost. Opening safe.":"Shot: drops salvage. Opening safe.",13);
     };
     text(creator?"OBJECT LAYERS":"INSPECTOR",22);
     if(creator){
@@ -197,4 +198,5 @@ if(selection.empty()){text("Select an object",16);text("Ctrl: add / remove");tex
     if(button("Delete selection"))eraseSelection();
 }
 }
+
 
