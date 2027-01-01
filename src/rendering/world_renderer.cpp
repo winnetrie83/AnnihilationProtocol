@@ -5,6 +5,7 @@
 #include "weapon_balance.hpp"
 #include <algorithm>
 #include "render_queue.hpp"
+#include "effect_cover.hpp"
 #include "animation.hpp"
 namespace Rendering {
 Color teamTint(unsigned team){
@@ -78,6 +79,26 @@ void drawMap(const Battlefield::MapData& map,const GameAssets& assets,bool grid,
     if(grid)for(int y=firstY;y<lastY;++y)for(int x=firstX;x<lastX;++x)
         DrawRectangleLines(x*tile,y*tile,tile,tile,Fade(BLACK,.3f));
 }
+// The visible edge is the same radius used by World::stepStructures.
+// Only the local engineer sees it. The brighter arc shows team progress.
+static void drawCaptureZone(Battlefield::Vec pos,float zoom,bool within,float progress){
+    constexpr float radius=Battlefield::captureRange;
+    const Vector2 center{pos.x,pos.y};
+    const Color color=within?Color{89,235,191,255}:Color{255,192,87,255};
+    const float pixel=1.f/std::max(.25f,zoom);
+    DrawCircleV(center,radius,Fade(color,within?.075f:.035f));
+    for(int angle=-90;angle<270;angle+=15){
+        const bool marker=angle%90==0;
+        const float width=marker?2.4f:1.2f;
+        DrawRing(center,radius-width*pixel,radius,float(angle),angle+(marker?12.f:9.f),
+                 5,Fade(color,marker?.85f:.58f));
+    }
+    if(progress>0.f){
+        const float end=360.f*std::min(progress,1.f);
+        DrawRing(center,radius-5.f*pixel,radius-2.5f*pixel,-90.f,end-90.f,
+                 std::max(3,int(end/3.f)),Fade(color,.87f));
+    }
+}
 // Vereiste 56: 56. meaningful usage of a GUI
 // Vereiste 58: 58. useful (non trivial) usage of an external library (not Qt)
 RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,Camera2D camera,Rectangle viewport,bool grid,Vehicles::TeamColor teamColor,const DebugOptions& debug,const ParticleSystem* particles,const UI::TacticalIntel* intel,const FogOverlay* fog,int selectedStructure) {
@@ -103,6 +124,18 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
         const auto& cell=world.at(x,y);
         sprite(assets.terrain[int(cell.terrain)],x*tile+tile/2.f,y*tile+tile/2.f,tile,tile,90.f*cell.terrainRotation);
     }
+    const auto& viewer=world.controlled();
+    const bool playing=viewer.alive()&&viewer.present()&&!world.localPlayer().awaitingDeployment;
+    const bool engineer=playing&&!world.inTank()&&isEngineer(viewer.type)&&viewer.ejectionTime<=0.f;
+    auto offerZone=[&](Vec pos,float progress){
+        if(!engineer)return;
+        const float d=std::hypot(viewer.pos.x-pos.x,viewer.pos.y-pos.y);
+        if(d>captureRange+140.f||!seen(pos))return;
+        queue.add(Layer::Capture,0,[=]{
+            drawCaptureZone(pos,camera.zoom,d<=captureRange,progress);
+        });
+    };
+    EffectCover cover(camera,viewport);
     // Fade a complete overhead layer of a placed prefab when a friendly unit
     // enters any of its opaque tiles/props. Other prefab instances stay opaque.
     bool visibleCanopy=false;
@@ -125,6 +158,15 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
         if(c.overhead()&&c.seeThrough){
             if(c.prefabId){if(fadedLayers.count({c.prefabId,c.drawOrder}))tint=Fade(WHITE,.45f);}
             else {auto shape=world.objectCollider(c,x,y);for(const auto& u:world.units())if(u.team==world.team()&&u.alive()&&u.present()&&Physics::overlaps(Physics::circle(u.pos,1),shape)){tint=Fade(WHITE,.45f);break;}}
+        }
+        if(c.overhead()&&(tint.a<255||c.opacity<100)){
+            const bool under=playing&&Physics::overlaps(Physics::circle(viewer.pos,1),world.objectCollider(c,x,y));
+            if(under)cover.enter(c.prefabId,c.drawOrder);
+            else if(isTileObject(c.object))cover.add(c.prefabId,c.drawOrder,pos,h);
+        }
+        if(engineer&&isStructurePlatform(c.object)&&c.buildRemaining<=0.f&&c.team!=world.team()){
+            const auto& site=world.at(x,y);
+            offerZone(pos,site.capturingTeam==world.team()?site.captureProgress:0.f);
         }
         queue.add(layer,c.drawOrder,[&,pos,x,y,tint]{drawObject(cellAt(x,y),assets,pos.x,pos.y,tint);});
         if(isStructure(c.object)&&seen(pos))queue.add(Layer::Interface,0,[&,pos,x,y,h]{
@@ -173,6 +215,8 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
         if(intel && !intel->friendly(unit) && !seen(unit.pos))continue;
         ++stats.visible;
         const bool enemyHidden=unit.alive()&&unit.camouflaged&&unit.team!=world.team()&&(!intel||!intel->detects(unit));
+        if(!enemyHidden&&unit.alive()&&isDefenseTurret(unit.type)&&unit.team==neutralTeam)
+            offerZone(unit.pos,unit.capturingTeam==world.team()?unit.captureProgress:0.f);
         if(!enemyHidden&&unit.alive())queue.add(Layer::Shadows,0,[&unit] {
             DrawEllipse(int(unit.pos.x+3),int(unit.pos.y+4),unit.radius()*.95f,unit.radius()*.65f,Fade(BLACK,.16f));
         });
@@ -206,11 +250,19 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
     if(const auto* near=world.nearbySentry();near&&seen(near->pos))queue.add(Layer::Debug,0,[&world,near] {
         DrawCircleLines(int(near->pos.x),int(near->pos.y),Physics::anchorExtent(world.collider(*near))+5,LIME);
     });
-    for(const auto& shot:world.projectiles())if((visible(shot.pos,24)&&seen(shot.pos))||(Weapons::areaBeam(shot.type)&&visible(shot.beamStart,24)&&seen(shot.beamStart)))queue.add(Layer::Effects,0,[&assets,&shot] {
-        drawProjectile(shot,assets);
-    });
+    cover.prepare();
+    auto effect=[&](int order,Vec from,Vec to,float margin,auto draw){
+        queue.add(Layer::Effects,order,[&cover,from,to,margin,draw]{cover.draw(from,to,margin,draw);});
+    };
+    for(const auto& shot:world.projectiles()){
+        const bool beam=Weapons::areaBeam(shot.type);
+        if(!(visible(shot.pos,24)&&seen(shot.pos))&&!(beam&&visible(shot.beamStart,24)&&seen(shot.beamStart)))continue;
+        // The entire flame fan can widen beyond its centre ray.
+        const float margin=shot.type==Weapons::ProjectileType::Flame?shot.beamRange*.45f+24.f:shot.beamWidth*.5f+16.f;
+        effect(0,beam?shot.beamStart:shot.pos,shot.pos,margin,[&assets,&shot]{drawProjectile(shot,assets);});
+    }
     const SpriteAnimation explosion{assets.explosionFrames.size(),.07f};
-    for(const auto& impact:world.impacts())if(visible(impact.position,32)&&seen(impact.position))queue.add(Layer::Effects,1,[&assets,&impact,explosion] {
+    for(const auto& impact:world.impacts())if(visible(impact.position,32)&&seen(impact.position))effect(1,impact.position,impact.position,36.f,[&assets,&impact,explosion] {
         sprite(assets.explosionFrames[explosion.frame(impact.age)],impact.position.x,impact.position.y,48,48);
     });
     if(particles){
@@ -224,7 +276,7 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
         for(const auto& particle:particles->all())if(visible(particle.pos,particle.radius*3.f)&&seen(particle.pos)){
             const bool decal=particle.kind==ParticleKind::Casing||particle.kind==ParticleKind::BloodStain||particle.kind==ParticleKind::TankFragment;
             const bool groundEffect=particle.kind==ParticleKind::BloodDrop||particle.kind==ParticleKind::GearFragment||particle.kind==ParticleKind::CrateFragment||particle.kind==ParticleKind::BarrelFragment||particle.kind==ParticleKind::CrateLid;
-            queue.add(decal?Layer::Decals:groundEffect?Layer::Weapons:Layer::Effects,2,[&assets,&particle]{
+            auto drawParticle=[&assets,&particle]{
                 const float fraction=particle.age/particle.lifetime,fade=1.f-fraction;
                 Texture2D texture{};Color tint=WHITE;float radius=particle.radius,angle=particle.heading;
                 switch(particle.kind){
@@ -314,10 +366,12 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
                         DrawTexturePro(texture,{0,0,float(texture.width),float(texture.height)},{particle.pos.x,particle.pos.y,w,h},{w*.5f,h*.90f},angle,tint);
                     }else sprite(texture,particle.pos.x,particle.pos.y,w,h,angle,tint);
                 }
-            });
+            };
+            if(decal||groundEffect)queue.add(decal?Layer::Decals:Layer::Weapons,2,drawParticle);
+            else effect(2,particle.pos,particle.pos,particle.radius*3.f+2.f,drawParticle);
         }
     }
-    for(const auto& beam:world.repairBeams())if(seen(beam.from))queue.add(Layer::Effects,3,[&beam]{
+    for(const auto& beam:world.repairBeams())if(seen(beam.from))effect(3,beam.from,beam.to,16.f,[&beam]{
         const Vector2 a{beam.from.x,beam.from.y},b{beam.to.x,beam.to.y};
         const Color color=beam.repairing?LIME:Color{110,200,210,255};
         const float time=float(GetTime());

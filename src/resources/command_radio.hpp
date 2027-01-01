@@ -24,7 +24,8 @@ public:
 private:
     enum Cue { Online, HQAttack, HQLost, Capturing, Contested, Secured, Lost,
                Building, Ready, StructureLost, RadarOnline, RadarOffline,
-               Insufficient, Sentry, Hacked, Respawn, Eliminated, Victory, Defeat, Count };
+               Insufficient, Sentry, Hacked, Respawn, Eliminated, Victory, Defeat,
+               OutOfAmmo, HeatCritical, Overheated, WeaponReady, EnergyDepleted, Count };
     struct Message {
         Sound sound{};
         float delay=0, remaining=0;
@@ -39,6 +40,7 @@ private:
     float feedbackDelay=0, gap=0;
     void request(Cue cue,int priority=1,float cooldown=4.f);
     void feedback(Sound sound,const Settings::GameSettings& settings);
+    void clearWeaponMessages();
     void silence();
 };
 }

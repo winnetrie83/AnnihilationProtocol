@@ -12,9 +12,10 @@ class LoadingScreen {
     Font typeface{};
     static constexpr const char* tips[]={
         "Only engineers on foot can capture platforms.",
-        "Send two engineers to capture a platform faster.",
+        "Stay inside the ring. Extra engineers do not speed up capture.",
         "Build a Radar Station to unlock the tactical map.",
-        "Engineers can repair friendly tanks on foot.",
+        "Repair tanks and buildings with energy. It recharges automatically.",
+        "Fire the microwave beam in bursts. An overheated beam must cool completely.",
         "Exploding crates destroy the supplies inside.",
         "Protect your HQ to keep reinforcements coming."
     };

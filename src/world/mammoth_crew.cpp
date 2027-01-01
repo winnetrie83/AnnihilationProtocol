@@ -10,7 +10,7 @@ bool World::secondarySelected(const Players::PlayerState& player) const {
 const char* World::selectTurret(TurretSlot slot){return selectTurret(local(),slot);}
 const char* World::selectTurret(Players::PlayerState& player,TurretSlot slot){
     if(!player.vehicle&&active(player).alive()&&isEngineer(active(player).type)){
-        player.repairSelected=slot==TurretSlot::Secondary;player.repairCredit=0;
+        player.repairSelected=slot==TurretSlot::Secondary;player.interruptRepair();
         return player.repairSelected?"Repair beam selected":"Pistol selected";
     }
     if(!player.vehicle||active(player).type!=Object::MammothTank||!active(player).alive())return "Mammoth only";
@@ -45,6 +45,7 @@ bool World::fireTankWeapon(CombatUnit& u,TurretSlot slot,float interval,float sp
     auto& ammo=slot==TurretSlot::Main?u.nextMainAmmo():u.secondary.ammo;
     auto& cooldown=slot==TurretSlot::Main?u.cooldown:u.secondary.cooldown;
     const float aim=slot==TurretSlot::Main?u.aim:u.secondary.aim;
+    if(type==TankType::Microwave&&u.microwave.overheated)return false;
     if(!u.alive()||cooldown>0||!ammo.canFire())return false;
     const bool twin=slot==TurretSlot::Main&&type==TankType::Mammoth;
     const int barrel=twin?u.nextBarrel:0;

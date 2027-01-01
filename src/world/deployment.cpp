@@ -53,8 +53,13 @@ const char* World::deployPlayer(PlayerId id,Object type,Object vehicle){
     teamResources[p.team].spend(cost);
     p.vehicle=mounted;p.passenger=false;p.awaitingDeployment=false;p.respawnRemaining=0;p.deathRemaining=0;
     // A free voluntary class change must not create another salvageable sentry.
-    if(newLife)p.sentry=true;
-    p.mines=3;p.repairSelected=false;p.repairCredit=0;p.repairTarget=0;
+    if(newLife){
+        p.sentry=true;
+        p.repairEnergy=Players::repairEnergyMax;
+        p.repairRechargeDelay=0;
+        p.repairDepleted=false;
+    }
+    p.mines=3;p.repairSelected=false;p.interruptRepair();
     for(int i=0;i<5;++i)p.ammo[i]=Weapons::Ammunition(unitSpec(Object(int(Object::PistolSoldier)+i)).projectile);
     notify(Engine::EventType::PlayerDeployed,replacement.pos,p.team,id,unsigned(mounted?vehicle:type));
     return nullptr;

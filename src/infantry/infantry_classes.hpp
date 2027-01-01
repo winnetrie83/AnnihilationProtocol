@@ -31,7 +31,7 @@ inline constexpr const char* roleName(Object type) {
 inline constexpr const char* roleAbilitySummary(Object type) {
     switch (type) {
     case Object::PistolSoldier: return "Drives friendly vehicles. Fast handling, six-shell shotgun.";
-    case Object::ShotgunSoldier: return "Captures sites on foot, hacks vehicles, repairs allies, lays mines and dismantles friendly sentries.";
+    case Object::ShotgunSoldier: return "Captures on foot, repairs vehicles and buildings, hacks, lays mines and dismantles sentries.";
     case Object::RifleSoldier: return "General-purpose rifleman. Can deploy a sentry.";
     case Object::BazookaSoldier: return "Destroys armor. Slow reload, high burst damage.";
     case Object::PhantomSoldier: return "Silenced operative. Camouflages after 3 seconds still.";

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(AnnihilationProtocol VERSION 0.4.0 LANGUAGES C CXX)
+project(AnnihilationProtocol VERSION 0.4.2 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -63,6 +63,7 @@ add_executable(AnnihilationProtocol
     src/ui/loading_screen.hpp
     src/resources/weapon_audio.hpp
     src/rendering/render_queue.hpp
+    src/rendering/effect_cover.hpp
     src/rendering/animation.hpp
     src/rendering/particles.hpp
     src/rendering/debug_draw.hpp
@@ -129,6 +130,7 @@ add_executable(AnnihilationProtocol
     src/weapons/weapon_balance.hpp
     src/weapons/projectile.hpp
     src/weapons/ammunition.hpp
+    src/weapons/microwave_heat.hpp
     src/tanks/light_tank.cpp
     src/tanks/light_tank.hpp
     src/tanks/flamethrower_tank.cpp

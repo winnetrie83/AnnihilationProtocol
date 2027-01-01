@@ -15,7 +15,8 @@ enum class EventType {
     MatchEnded, TeamEliminated,
     // Personal feedback. Only play for the recipient identified by player.
     MinePlaced, MineArmed, SalvageCollected, PlayerDeployed, RespawnReady,
-    StealthOn, StealthOff, InsufficientResources, HQResupplied
+    StealthOn, StealthOff, InsufficientResources, HQResupplied,
+    OutOfAmmo, HeatCritical, Overheated, WeaponReady, EnergyDepleted
 };
 // ProjectileImpact.variant describes the surface hit. SalvageCollected.variant
 // is the resource type. Neither requires looking up a now destroyed object.

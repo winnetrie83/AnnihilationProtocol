@@ -102,6 +102,7 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick){
     }
     const auto& u=w.entity(p.controlled());if(!u.alive())return order;
     const bool captureRole=isEngineer(w.entity(p.infantry).type);
+    const bool canRepair=engineer&&!p.vehicle&&isEngineer(u.type)&&p.repairReady();
     if(b.controlled!=u.id){b={};b.controlled=u.id;b.lastPos=u.pos;}
     const float reach=range(u);const bool low=u.health<unitSpec(u.type).health*.28f;
     const bool empty=u.nextMainAmmo().empty();
@@ -115,7 +116,7 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick){
     if(wantsEngineer&&!captureRole&&!p.vehicle&&w.canRedeploy(id)&&!enemyNear&&tick%30==id%30){
         b={};order.deploy=Object::ShotgunSoldier;return order;
     }
-    if(tick>=b.nextPlan||(b.kind==Capture&&!captureRole)){
+    if(tick>=b.nextPlan||(b.kind==Capture&&!captureRole)||(b.kind==Repair&&!canRepair)){
         b.nextPlan=tick+24;float best=-1e9f;Vec goal=u.pos;int kind=Explore,site=-1;EntityId enemy=0;
         auto offer=[&](float score,Vec pos,int k,int s=-1,EntityId e=0){score-=dist(u.pos,pos)*.055f;if(tick<b.avoidUntil&&dist(pos,b.avoided)<100&&k!=Return)score-=150;if(b.kind==k&&b.objective==s&&b.target==e&&dist(b.goal,pos)<80)score+=12;
             if(k==Capture)for(unsigned j=1;j<bots.size();++j)if(j!=id&&w.hasPlayer(j)&&w.playerState(j).team==p.team&&bots[j].kind==Capture&&bots[j].objective==s&&bots[j].target==e)score-=24;
@@ -135,6 +136,8 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick){
             else offer(85-(tick-c.seen)*.10f,c.pos,Investigate,-1,c.id);
         }
         for(int i:in.knownStructures){const auto& s=in.sites[i];const auto& c=s.cell;const auto pos=center(c,i,in.width,in.height);
+            if(canRepair&&c.team==p.team&&isFunctionalStructure(c.object)&&c.structureHealth>0&&c.structureHealth<structureSpec(c.object).health)
+                offer(c.object==Object::MainBuilding?155.f:142.f,pos,Repair,i);
             if(captureRole&&isStructurePlatform(c.object)&&c.buildRemaining<=0&&c.team!=p.team){if(!p.vehicle||!enemyNear){float score=(economic?170:105)+(baseStructure(c.object)==Object::MetalProcessingPlant?30:0);
                 if(dist(u.pos,pos)<190&&!enemyNear)score+=65;
                 if(p.vehicle)score-=45;
@@ -143,7 +146,7 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick){
             if(isFunctionalStructure(c.object)&&c.team!=p.team&&c.team!=neutralTeam)offer(s.current?(aggressive?145:108):65,pos,s.current?Attack:Investigate,i);
         }
         if(!p.vehicle&&canDriveVehicles(u.type)&&!enemyNear)for(auto& ally:w.units())if(ally.team==p.team&&ally.alive()&&ally.present()&&isTank(ally.type)&&ally.unmanned&&ally.health>unitSpec(ally.type).health*.3f&&!ally.nextMainAmmo().empty())offer(armored?145:105,ally.pos,Mount,-1,ally.id);
-        if(engineer&&isEngineer(u.type)&&w.resources(p.team,Economy::ResourceType::Metal)>0)for(auto& ally:w.units())if(ally.team==p.team&&ally.alive()&&ally.present()&&(isTank(ally.type)||isDefenseTurret(ally.type))&&ally.health<unitSpec(ally.type).health*.8f)offer(145,ally.pos,Repair,-1,ally.id);
+        if(canRepair)for(auto& ally:w.units())if(ally.team==p.team&&ally.alive()&&ally.present()&&!isPlayableClass(ally.type)&&ally.health<unitSpec(ally.type).health*.8f)offer(145,ally.pos,Repair,-1,ally.id);
         for(auto& drop:w.salvage())if(in.sees(drop.pos))offer(economic?115:70,drop.pos,CollectSalvage);
         if(hqSite>=0){if(wantsEngineer&&!captureRole)offer(500.f,hq,Return,hqSite);if(empty||needsRecovery)offer(empty?420:190,hq,Return,hqSite);if(defensive&&hqDist>480)offer(105,hq,Defend,hqSite);}
         // Explore old/unknown sectors, spread bots using a stable sector preference.
@@ -158,8 +161,17 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick){
     Vec target=b.goal,velocity{};bool attack=false,repair=false;
     if(b.kind==Attack&&b.target){for(auto& c:in.contacts)if(c.id==b.target&&c.current&&!c.neutral){target=c.pos;velocity=c.velocity;attack=true;break;}}
     if(b.kind==Attack&&b.objective>=0){auto& s=in.sites[b.objective];attack=s.current&&isFunctionalStructure(s.cell.object)&&s.cell.team!=p.team&&s.cell.team!=neutralTeam;}
-    if(b.kind==Repair&&b.target){for(auto& ally:w.units())if(ally.id==b.target&&ally.team==p.team&&ally.alive()&&ally.present()){target=ally.pos;repair=true;break;}}
-    const float d=dist(u.pos,target);bool clear=(attack||repair)&&d<=sightRange(u)&&w.clearShot(u.pos,target,attack?b.objective:-1);
+    if(canRepair&&b.kind==Repair&&b.target){for(auto& ally:w.units())if(ally.id==b.target&&ally.team==p.team&&ally.alive()&&ally.present()&&ally.health<unitSpec(ally.type).health){target=ally.pos;repair=true;break;}}
+    if(canRepair&&b.kind==Repair&&b.objective>=0){
+        const auto* c=w.structureCell(b.objective);
+        repair=c&&c->team==p.team&&isFunctionalStructure(c->object)&&c->structureHealth>0&&c->structureHealth<structureSpec(c->object).health;
+        if(repair){
+            // The beam reaches the facade even when a large HQ's centre is out of range.
+            const float edge=Physics::raycast(u.pos,target,w.objectCollider(*c,b.objective%in.width,b.objective/in.width));
+            if(edge<1.f)target={u.pos.x+(target.x-u.pos.x)*edge,u.pos.y+(target.y-u.pos.y)*edge};
+        }
+    }
+    const float d=dist(u.pos,target);bool clear=(attack||repair)&&d<=sightRange(u)&&w.clearShot(u.pos,target,b.objective);
     float stop=b.kind==Capture?(p.vehicle?145.f:105.f):b.kind==Mount?55.f:b.kind==Return?240.f:repair?110.f:attack&&clear?reach*.68f:attack?std::max(70.f,reach*.25f):30.f;
     if(b.kind==Defend)stop=b.objective>=0?180.f:150.f;
     if(b.kind==Capture&&p.vehicle&&!enemyNear&&d<=stop+6&&tick%30==id%30)order.actions.push_back({Action::Interact,u.aim});
@@ -190,7 +202,10 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick){
     else if(moving){float delta=std::remainder(move-aim,360.f)*AnnihilationProtocol::pi/180.f;order.input.throttle=std::cos(delta);order.input.turn=std::sin(delta);}
     order.input.aim=std::remainder(aim,360.f);order.input.aimChanged=true;
     if(attack&&clear&&d<reach*.94f&&!empty){order.input.fire=!p.vehicle||std::abs(std::remainder(aim-u.aim,360.f))<7.f;if(!p.vehicle&&p.sentry&&isAssault(u.type)&&d<220&&tick%60==id%60)order.actions.push_back({Action::Sentry,aim});}
-    if(engineer&&!p.vehicle&&isEngineer(u.type)){if(p.repairSelected!=repair)order.actions.push_back({repair?Action::SecondaryTurret:Action::MainTurret,aim});if(repair&&clear&&d<155)order.input.fire=true;}
+    if(engineer&&!p.vehicle&&isEngineer(u.type)){
+        if(p.repairSelected!=repair)order.actions.push_back({repair?Action::SecondaryTurret:Action::MainTurret,aim});
+        if(repair&&clear&&d<Players::repairRange){order.input.fire=true;b.stuck=0;}
+    }
     if(!attack&&u.nextMainAmmo().loaded()<u.nextMainAmmo().capacity()/2&&u.nextMainAmmo().remaining()&&tick%60==id%60)order.actions.push_back({Action::Reload,0});
     return order;
 }

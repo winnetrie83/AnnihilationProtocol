@@ -91,6 +91,7 @@ const char* World::interact(Players::PlayerState& player) {
         if(capture){++player.stats.vehiclesCaptured;emit(Engine::EventType::UnitCaptured,u.pos,u.id,player.id);}
     }
     if(s.camouflaged)notify(Engine::EventType::StealthOff,s.pos,player.team,player.id);
+    player.interruptRepair();
     player.vehicle=u.id;s.aboard=u.id;s.camouflaged=false;s.stillness=0;
     emit(Engine::EventType::VehicleEntered,u.pos,u.id,player.id);
     return player.passenger?"Passenger entered":captured?"Vehicle hacked and entered":"Vehicle entered";
@@ -115,7 +116,9 @@ const char* World::reloadWeapon(){return reloadWeapon(local());}
 const char* World::reloadWeapon(Players::PlayerState& player) {
     if(!active(player).alive())return "Destroyed - reset training";
     auto& u=active(player);
-    if(!player.vehicle&&isEngineer(u.type)&&player.repairSelected)return "Repair beam needs no ammunition";
+    if(u.type==Object::MicrowaveTank)
+        return u.microwave.overheated?"Overheated - wait for full cooldown":"Unlimited beam - release fire to cool";
+    if(!player.vehicle&&isEngineer(u.type)&&player.repairSelected)return "Repair energy recharges automatically";
     const bool atHQ=structuresInRange(player.team,Object::MainBuilding,u.pos,spawnRadius)>0;
     if(atHQ&&u.nextMainAmmo().empty()&&(!player.vehicle||!player.passenger)){
         const Economy::ResourceCost cost=player.vehicle?Economy::ResourceCost{20,2,0,0}:Economy::ResourceCost{10,0,0,0};
@@ -180,7 +183,7 @@ void World::ejectDestroyedCrews(){
         // Authoring errors can make even the vacated hull impassable.
         // Fall back to an operational HQ if there is genuinely no local landing.
         if(!found){CombatUnit probe=s;if(findSpawn(player.team,probe)){launch=probe.pos;found=true;}}
-        player.vehicle=0;player.passenger=false;player.repairSelected=false;player.repairCredit=0;player.repairTarget=0;
+        player.vehicle=0;player.passenger=false;player.repairSelected=false;player.interruptRepair();
         s.aboard=0;s.pos=launch;s.aim=s.heading=angle;s.surfaceVelocity={};s.camouflaged=false;s.stillness=0;
         // A living crew member keeps one quarter of their current infantry HP.
         s.health=std::max(1,s.health/4);
@@ -236,7 +239,7 @@ void World::stepInfantry(Players::PlayerState& player,Input input,float dt){
         notify(s.camouflaged?Engine::EventType::StealthOn:Engine::EventType::StealthOff,s.pos,player.team,player.id);
     s.moving=distance(old,s.pos)>.01f;
     s.cooldown=std::max(0.f,s.cooldown-dt);s.ammo.update(dt);if(input.fire){if(isEngineer(s.type)&&player.repairSelected)repair(player,dt);else fireInfantry(s);}
-    else player.repairCredit=0;
+    else player.interruptRepair();
 }
 const char* World::deploySentry(float aim){return deploySentry(local(),aim);}
 const char* World::deploySentry(Players::PlayerState& player,float aim){

@@ -317,7 +317,7 @@ int GameApplication::run() {
                 else if(isStructurePlatform(site->object)){
                     UI::Skin::label(site->team==neutralTeam?"Neutral - Engineer only":site->team==world.team()?"Captured - ready to build":"Enemy - Engineer only",{x+8,y+32,w-16,22},15);
                     if(site->team!=world.team())
-                        UI::Skin::label(TextFormat("Capture: %.0f s per engineer",spec.captureSeconds),{x+8,y+55,w-16,22},14);
+                        UI::Skin::label(TextFormat("Capture: %.0f s | Radius: %.0f",spec.captureSeconds,captureRange),{x+8,y+55,w-16,22},14);
                     const Rectangle buildButton{x+8,y+80,w-16,32};
                     const bool own=site->team==world.team(),affordable=world.canAfford(world.team(),spec.cost);
                     if(own&&!affordable&&!paused&&CheckCollisionPointRec(GetMousePosition(),buildButton)&&IsMouseButtonPressed(MOUSE_BUTTON_LEFT)){
@@ -426,7 +426,7 @@ int GameApplication::run() {
 // Een fout bij het laden van assets wordt gelogd; daarna sluiten audio en venster.
 int GameApplication::execute() {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE|FLAG_VSYNC_HINT);
-    InitWindow(1280,800,"Annihilation Protocol v0.4.0");
+    InitWindow(1280,800,"Annihilation Protocol v0.4.2");
     SetWindowMinSize(800,600);
     SetExitKey(KEY_NULL);
     SetTargetFPS(60);

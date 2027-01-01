@@ -1,3 +1,20 @@
+## 0.4.2 - Microwave Tank and ARGUS weapon alerts
+
+- Replace the Microwave Tank magazine and reserve with an unlimited energy feed. Retain beam range, damage and pulse timing. Track heat per tank for drivers and autonomous units.
+- Show a heat bar and reticle arc. Warn at 75%. After six seconds of continuous fire from cold, lock the beam for four seconds until heat reaches zero. Parked tanks cool at the same rate. Reloading and crew changes preserve heat.
+- Add five personal ARGUS cues for empty weapons, critical heat, overheating, full cooldown and depleted Engineer energy. Filter by shooter, limit repeated announcements and cancel stale queued messages.
+- Check empty-trigger behavior, heat cycles, parked vehicles and synchronization over LAN. Apply to source version 0.4.1. Use protocol 64 on all peers. Map format 20 is unchanged.
+
+## 0.4.1 - Combat & Engineer Balance
+
+- Draw projectiles, beams and impact effects below roofs. Hide the covered portion of a beam from an outside viewer even when an ally fades the roof.
+- Give each Engineer 100 repair energy. Restore up to 10 HP every 0.2 s for one energy, without spending team resources. Repair friendly buildings as well as vehicles and support units. Show energy on the HUD and crosshair.
+- Start recharging at one energy per second after three seconds without repairs. Restart an empty tool at five energy. Apply the same rules to AI Engineers.
+- Double health for all five infantry roles. Keep weapon damage, vehicle health and deployment costs unchanged.
+- Mark the 125 px capture radius and team progress for nearby Engineers on foot. Double capture times to 36, 42 or 60 seconds. Additional Engineers do not accelerate the timer.
+- Render a flowing flame jet with a hot core, moving edges, sparks and smoke. Use existing flame textures and obstacle checks. Keep damage and range unchanged.
+- Apply over 0.4.0. Use LAN protocol 63 on every machine. Keep map format 20 and existing assets.
+
 ## 0.4.0 - Original Soundtrack
 
 - Add five original instrumental tracks in stereo Ogg Vorbis at 48 kHz, totaling 9 minutes and 39 seconds before transitions.

@@ -3,7 +3,7 @@
 #include <functional>
 #include <vector>
 namespace Rendering {
-enum class Layer { Terrain, Decals, Shadows, Obstacles, Units, Weapons, Canopy, Entrances, Effects, Debug, Interface };
+enum class Layer { Terrain, Decals, Capture, Shadows, Obstacles, Units, Weapons, Effects, Canopy, Entrances, Debug, Interface };
 // The sublayer is local to the render group (e.g. a tank's two turrets).
 class RenderQueue {
 public:

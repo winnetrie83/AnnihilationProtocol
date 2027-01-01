@@ -539,12 +539,17 @@ void World::stepPlayers(const std::vector<PlayerInput>& inputs,float dt,Passenge
     for(PlayerId id=1;id<=Players::Roster::capacity;++id){
         if(!players.contains(id))continue;
         auto& player=players.at(id);auto& u=active(player);
-        if(!u.alive()||player.passenger||player.awaitingDeployment)continue;
+        if(!u.alive()||player.awaitingDeployment)continue;
+        // Passive recharge also runs with the pistol selected or inside a vehicle.
+        player.rechargeRepair(dt);
+        if(player.passenger)continue;
         auto old=u.pos;const float oldHeading=u.heading;auto input=read(id);
+        checkEmptyTrigger(player,input.fire);
         if(player.vehicle){
             PassengerInput passenger{};
             if(u.crew.passenger()&&players.contains(u.crew.passenger())){
                 auto p=read(u.crew.passenger());passenger={p.aim,p.aimChanged,p.fire};
+                checkEmptyTrigger(players.at(u.crew.passenger()),p.fire);
             }else if(id==1&&u.crew.passenger())passenger=testPassenger;
             stepMounted(player,input,passenger,dt);
         }else stepInfantry(player,input,dt);
@@ -552,7 +557,7 @@ void World::stepPlayers(const std::vector<PlayerInput>& inputs,float dt,Passenge
         advanceTracks(u,old,oldHeading);
         grid.move(u.id,old,u.pos);
     }
-    stepUnits(dt);stepMines(dt);stepShots(dt);ejectDestroyedCrews();stepStructures(dt);stepLoot(dt);stepResources(dt);checkMatchResult();
+    stepUnits(dt);stepMicrowaveHeat(dt);stepMines(dt);stepShots(dt);ejectDestroyedCrews();stepStructures(dt);stepLoot(dt);stepResources(dt);checkMatchResult();
     for(auto& impact:activeImpacts)impact.age+=dt;
     activeImpacts.erase(std::remove_if(activeImpacts.begin(),activeImpacts.end(),[](const Impact& i) {
         return i.age>=.35f;

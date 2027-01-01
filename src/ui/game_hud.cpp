@@ -24,15 +24,34 @@ const char* weaponName(const Battlefield::World& world) {
 std::string contextHint(const Battlefield::World& world,const Settings::GameSettings& keys){
     using A=Settings::Action;
     if(world.playerHealth()<=0)return "Destroyed - respawn";
-        if(world.inTank())return keys.label(A::Interact)+": leave vehicle";
+    if(world.inTank())return keys.label(A::Interact)+": leave vehicle";
     if(world.infantry().ejectionTime>0.f)return "Emergency ejection - recovering";
     if(world.nearbyLoot())return keys.label(A::Interact)+": open loot crate";
     if(world.nearbySentry())return keys.label(A::Interact)+": dismantle friendly sentry (+12 ME, +5 EL)";
+    if(world.repairSelected()){
+        if(!world.localPlayer().repairReady())return "Energy depleted";
+        return "Friendly tanks and buildings";
+    }
     if(world.nearbyTank())return keys.label(A::Interact)+": enter highlighted vehicle";
     if(world.playerAmmo().empty()&&world.hasHQ(world.team()))return keys.label(A::Reload)+": resupply near friendly HQ";
     if(world.canRedeploy(world.localId()))return keys.label(A::Deployment)+": change loadout at HQ";
     if(Battlefield::canDriveVehicles(world.infantry().type))return "Find an empty vehicle";
     return "On-foot combat";
+}
+void drawHeatGauge(const Skin& skin,Texture2D icon,const Weapons::MicrowaveHeat& beam,Rectangle area){
+    const auto color=heatColor(beam);
+    const float x=area.x,y=area.y,w=area.width;
+    Skin::icon(icon,{x,y,15,15},color);
+    Skin::label("BEAM HEAT",{x+20,y,w-20,15},13,color);
+    // Keep 100% reserved for a real lock and avoid showing 0% until firing is possible.
+    const int percent=beam.overheated?int(std::ceil(100.f*beam.heat)):int(100.f*beam.heat);
+    Skin::label(TextFormat("%d%%",percent),{x,y+16,w,25},22,color);
+    skin.bar({x,y+45,w-2,13},0.f);
+    const float width=w-6;
+    if(beam.heat>0.f)DrawRectangleRec({x+2,y+47,width*beam.heat,9},color);
+    const float marker=x+2+width*Weapons::MicrowaveHeat::warningThreshold;
+    DrawRectangleRec({marker-1,y+45,2,13},Theme::row);
+    DrawRectangleRec({marker-2,y+43,4,3},Theme::warning);
 }
 void portrait(const Battlefield::World& world,const Rendering::GameAssets& assets,Rectangle area){
     const auto& unit=world.controlled();
@@ -51,7 +70,6 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
     auto key=[&](A a){return keys.label(a);};
     HudActions actions;
     const auto top=layout.top, side=layout.side, bottom=layout.bottom;
-    const auto& ammo=world.playerAmmo();
     const bool alive=world.playerHealth()>0;
     skin.panel(top);skin.panel(side);skin.panel(bottom);
     DrawRectangleLinesEx(layout.field,1,Theme::edge);
@@ -129,6 +147,7 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
         else if(canLayMine(type)){
             row(TextFormat("%s: mines (%d left)",key(A::Mine).c_str(),world.mineCount()));
             row((key(A::MainTurret)+" Pistol | "+key(A::SecondaryTurret)+" Repair").c_str(),13,muted);
+            if(!world.repairSelected())row(TextFormat("Repair energy: %d%%",int(world.localPlayer().repairEnergy*100/Players::repairEnergyMax)),13,accent);
         }else if(isStealth(type)){
             row(world.infantry().camouflaged?"Camouflage active":"Stand still for 3 seconds",14,world.infantry().camouflaged?accent:muted);
             row("Silenced weapon",14,muted);
@@ -141,7 +160,7 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
     if(skin.button("-",{sx,zy+22,bw,30},!paused&&zoom>.451f))actions.zoomStep=-1;
     if(skin.button("85%",{sx+bw+6,zy+22,bw,30},!paused))actions.resetZoom=true;
     if(skin.button("+",{sx+2*(bw+6),zy+22,bw,30},!paused&&zoom<1.799f))actions.zoomStep=1;
-    // Bottom bar: a single health pool, current magazine and interaction messages.
+    // Bottom bar: a single health pool, weapon gauge and interaction messages.
     const float bx=bottom.x+12, by=bottom.y+7, cw=(bottom.width-40)/3;
     const Rectangle healthArea{bx,by,cw-10,15};
     Skin::icon(assets.healthIcon,{bx,by,15,15});
@@ -150,29 +169,62 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
     const float hp=float(world.playerHealth())/std::max(1,world.maxPlayerHealth());
     skin.bar({bx,by+45,cw-12,13},hp,hp<=.35f);
     const float ax=bx+cw+8;
-    const Rectangle ammoArea{ax,by,cw-10,15};
-    Skin::icon(world.repairSelected()?assets.abilityIcon:assets.projectileTextures[std::size_t(projectile)],{ax,by,15,15});
-    const bool twinMain=world.inMammoth()&&!world.secondarySelected();
-    Skin::label(world.repairSelected()?"REPAIR TOOL":twinMain?"NEXT BARREL / RESERVE":"AMMUNITION  /  RESERVE",{ax+20,by,cw-30,15},13,accent);
-    Skin::label(world.repairSelected()?"30 HP/s":TextFormat("%d / %d",ammo.loaded(),ammo.remaining()),{ax,by+16,cw-10,25},22,world.repairSelected()?(world.resources(world.team(),Economy::ResourceType::Metal)>0?LIME:RED):ammo.empty()?RED:RAYWHITE);
-    if(world.repairSelected())Skin::label("1 metal / 5 HP",{ax,by+45,cw-12,15},13,muted);
-    else if(twinMain){
-        const auto& tank=world.controlled();
-        const float width=(cw-18)*.5f;
-        auto barrelBar=[&](const Weapons::Ammunition& a,float x){
-            skin.bar({x,by+45,width,13},a.reloading()?a.reloadProgress():float(a.loaded()),a.empty(),a.reloading());
-        };
-        barrelBar(tank.ammo,ax);barrelBar(tank.rightBarrel,ax+width+6);
-    }else skin.bar({ax,by+45,cw-12,13},ammo.reloading()?ammo.reloadProgress():float(ammo.loaded())/std::max(1,ammo.capacity()),ammo.empty(),ammo.reloading());
+    const Rectangle ammoArea{ax,by,cw-10,58};
     const float ix=ax+cw+8;
     const Rectangle statusArea{ix,by,cw-6,15};
-    const bool ready=alive&&(world.repairSelected()?world.resources(world.team(),Economy::ResourceType::Metal)>0:!ammo.reloading()&&!ammo.empty());
-    Skin::icon(ready?assets.readyIcon:assets.warningIcon,{ix,by,15,15},ready?LIME:GOLD);
-    Skin::label(!alive?"DISABLED":world.repairSelected()?"REPAIR MODE":ammo.reloading()?"RELOADING":ammo.empty()?"OUT OF AMMO":"STATUS",{ix+20,by,cw-26,15},13,accent);
-    Skin::label(contextHint(world,keys).c_str(),{ix,by+17,cw-6,20},16,alive?RAYWHITE:RED);
-    Skin::label(*message?message:world.repairSelected()?"Hold fire to repair":(key(A::Reload)+": reload").c_str(),{ix,by+39,cw-6,20},14,*message?GOLD:muted);
+    const auto& unit=world.controlled();
+    const bool microwave=unit.type==Battlefield::Object::MicrowaveTank;
+    if(microwave){
+        const auto& beam=unit.microwave;
+        const bool hot=beam.heat>=Weapons::MicrowaveHeat::warningThreshold;
+        const Color color=heatColor(beam);
+        drawHeatGauge(skin,weaponTexture,beam,ammoArea);
+        const bool warning=!alive||beam.overheated||hot;
+        Skin::icon(warning?assets.warningIcon:assets.readyIcon,{ix,by,15,15},warning?color:LIME);
+        const char* status=!alive?"DISABLED":beam.overheated?"OVERHEATED":hot?"HIGH HEAT":"BEAM ONLINE";
+        Skin::label(status,{ix+20,by,cw-26,15},13,color);
+        if(alive&&beam.overheated){
+            const float wait=std::ceil(beam.secondsToReady()*10.f)*.1f;
+            Skin::label(TextFormat("Cooling down  %.1f s",wait),{ix,by+17,cw-6,20},16);
+        }else Skin::label(contextHint(world,keys).c_str(),{ix,by+17,cw-6,20},16,alive?RAYWHITE:RED);
+        const char* hint=beam.overheated?"Locked until 0% heat":hot?"Release fire to cool":"Fire in short bursts";
+        Skin::label(*message?message:hint,{ix,by+39,cw-6,20},14,*message?GOLD:muted);
+    }else{
+        const auto& ammo=world.playerAmmo();
+        const auto& player=world.localPlayer();
+        const bool repair=world.repairSelected();
+        const bool charging=player.repairEnergy<Players::repairEnergyMax&&player.repairRechargeDelay<=0.f;
+        const bool twinMain=world.inMammoth()&&!world.secondarySelected();
+        Skin::icon(repair?assets.abilityIcon:assets.projectileTextures[std::size_t(projectile)],{ax,by,15,15});
+        Skin::label(repair?"REPAIR ENERGY":twinMain?"NEXT BARREL / RESERVE":"AMMUNITION  /  RESERVE",{ax+20,by,cw-30,15},13,accent);
+        if(repair){
+            Skin::label(TextFormat("%d / %d",int(player.repairEnergy),int(Players::repairEnergyMax)),
+                        {ax,by+16,cw-10,25},22,player.repairReady()?RAYWHITE:GOLD);
+            skin.bar({ax,by+45,cw-12,13},player.repairEnergy/Players::repairEnergyMax,!player.repairReady(),charging);
+        }else{
+            Skin::label(TextFormat("%d / %d",ammo.loaded(),ammo.remaining()),{ax,by+16,cw-10,25},22,ammo.empty()?RED:RAYWHITE);
+        }
+        if(!repair&&twinMain){
+            const auto& tank=world.controlled();
+            const float width=(cw-18)*.5f;
+            auto barrelBar=[&](const Weapons::Ammunition& a,float x){
+                skin.bar({x,by+45,width,13},a.reloading()?a.reloadProgress():float(a.loaded()),a.empty(),a.reloading());
+            };
+            barrelBar(tank.ammo,ax);barrelBar(tank.rightBarrel,ax+width+6);
+        }else if(!repair)skin.bar({ax,by+45,cw-12,13},ammo.reloading()?ammo.reloadProgress():float(ammo.loaded())/std::max(1,ammo.capacity()),ammo.empty(),ammo.reloading());
+        const bool ready=alive&&(repair?player.repairReady():!ammo.reloading()&&!ammo.empty());
+        Skin::icon(ready?assets.readyIcon:assets.warningIcon,{ix,by,15,15},ready?LIME:GOLD);
+        const char* repairStatus=charging?"RECHARGING":player.repairReady()?"REPAIR MODE":"COOLING DOWN";
+        Skin::label(!alive?"DISABLED":repair?repairStatus:ammo.reloading()?"RELOADING":ammo.empty()?"OUT OF AMMO":"STATUS",{ix+20,by,cw-26,15},13,accent);
+        Skin::label(contextHint(world,keys).c_str(),{ix,by+17,cw-6,20},16,alive?RAYWHITE:RED);
+        const char* instruction=player.repairReady()?"Hold fire to repair":
+            TextFormat("Ready in %.0f s",std::ceil(player.repairRechargeDelay+
+                (Players::repairRestartEnergy-player.repairEnergy)/Players::repairRechargeRate));
+        Skin::label(*message?message:repair?instruction:(key(A::Reload)+": reload").c_str(),{ix,by+39,cw-6,20},14,*message?GOLD:muted);
+    }
     skin.divider({bx,by+65,bottom.width-24,2});
-    const std::string movement=world.localPlayer().passenger?"Mouse Aim/Fire | "+key(A::Interact)+" Leave | "+key(A::Reload)+" Reload":key(A::Forward)+"/"+key(A::Backward)+(world.inTank()?" Drive":" Forward/back")+" | "+key(A::Left)+"/"+key(A::Right)+(world.inTank()?" Turn":" Strafe")+" | Mouse Aim/Fire | "+key(A::Interact)+" Interact | "+key(A::Reload)+" Reload";
+    std::string movement=world.localPlayer().passenger?"Mouse Aim/Fire | "+key(A::Interact)+" Leave":key(A::Forward)+"/"+key(A::Backward)+(world.inTank()?" Drive":" Forward/back")+" | "+key(A::Left)+"/"+key(A::Right)+(world.inTank()?" Turn":" Strafe")+" | Mouse Aim/Fire | "+key(A::Interact)+" Interact";
+    if(!microwave)movement+=" | "+key(A::Reload)+" Reload";
     Skin::label(movement.c_str(),{bx,by+68,bottom.width-24,16},14);
     const std::string basic=key(A::Map)+" Map | "+key(A::Deployment)+" Deploy | ESC Menu";
     std::string extra;
@@ -185,8 +237,17 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
         Skin::tooltip(world.inTank()?weaponName(world):Battlefield::roleAbilitySummary(world.infantry().type),unitInfo);
         Skin::tooltip(weaponName(world),weaponArea);
         Skin::tooltip("Current unit hit points",healthArea);
-        Skin::tooltip(world.repairSelected()?"Hold fire to repair allies; consumes team metal":twinMain?"Next barrel ammunition; left and right reload bars":"Loaded rounds and reserve ammunition",ammoArea);
-        Skin::tooltip(ready?"Operational":world.repairSelected()?"Need metal":ammo.reloading()?"Reloading":"Unavailable",statusArea);
+        if(microwave){
+            Skin::tooltip("The microwave beam heats up while firing and cools between bursts.",ammoArea);
+            Skin::tooltip("At 100% heat, the beam locks until the gauge reaches zero.",statusArea);
+        }else if(world.repairSelected()){
+            Skin::tooltip(TextFormat("%d HP per %.1f s for %.0f energy. Recharges after %.0f s.",Players::repairHPPerTick,Players::repairTickSeconds,Players::repairCost,Players::repairRechargeWait),ammoArea);
+            Skin::tooltip(alive&&world.localPlayer().repairReady()?"Operational":"Waiting for repair energy",statusArea);
+        }else{
+            const auto& ammo=world.playerAmmo();
+            Skin::tooltip(world.inMammoth()&&!world.secondarySelected()?"Next barrel ammunition; left and right reload bars":"Loaded rounds and reserve ammunition",ammoArea);
+            Skin::tooltip(ammo.reloading()?"Reloading":!alive||ammo.empty()?"Unavailable":"Operational",statusArea);
+        }
         for(std::size_t i=0;i<Economy::resourceCount;++i)
             Skin::tooltip(TextFormat("%s: %d (team stockpile)",Economy::names[i],world.resources(world.team(),Economy::ResourceType(i))),resourceAreas[i]);
     }

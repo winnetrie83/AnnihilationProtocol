@@ -167,7 +167,8 @@ struct BattlefieldLoops::Mixer {
         const bool wasFiring=drive.beamHold>0;
         // The pulses overlap. Keep the emitter alive across short gaps without
         // making the travelling tip hold the firing sound open after release.
-        drive.beamHold=unit.cooldown>0?.06f:std::max(0.f,drive.beamHold-dt);
+        if(!fire&&unit.microwave.overheated)drive.beamHold=0;
+        else drive.beamHold=unit.cooldown>0?.06f:std::max(0.f,drive.beamHold-dt);
         if(drive.beamHold>0){
             if(!wasFiring)play(fire?Ignition:Charge,unit.id,unit.pos,weaponRange,.55f*settings.weapons);
             play(fire?Flame:Microwave,unit.id,unit.pos,weaponRange,.48f*settings.weapons);

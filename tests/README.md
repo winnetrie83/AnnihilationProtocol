@@ -1,4 +1,4 @@
-# Headless regression tests – Annihilation Protocol 0.4.0
+# Headless regression tests – Annihilation Protocol 0.4.2
 
 Run from the root of the full project (including its original maps).
 
@@ -12,9 +12,15 @@ the game first. Firewall or sandbox restrictions can prevent socket tests.
 
 ## Verified in the development environment
 
+- Real infantry and tank magazines reach zero. The first attempted shot on an empty weapon produces one personal warning. Reloads and the final successful shot do not.
+- The Microwave Tank fires for 360 ticks from cold and locks for 240 ticks. Test idle cooling, continuous trigger, exiting and entering a locked tank, HQ reload attempts and more than 160 pulses without resupply.
+- A depleted repair tool produces its own energy warning.
 - Team and personal events for capture, construction, rejected purchases, match results, and safe versus explosive crate handling. The headless tests inspect events before audio playback.
 - Explosive crate destruction produces no salvage or resources; safe opening pays out, and respawn restores the configuration.
-- Engineers only capture on foot: exact one-third rate at six seconds, completion after eighteen seconds, mounted engineers and non-engineers cannot capture, friendly non-engineers add no speed, enemy infantry still contests.
+- Engineers on foot take 36, 42 or 60 seconds to capture a site. Two Engineers at the same platform take the same time as one. Mounted Engineers and other classes cannot capture. Enemy infantry still contests.
+- All five infantry classes deploy with twice their previous starting and maximum health.
+- Each 0.2 s of useful repair spends one unit of personal energy. Test an HQ with zero Metal, depletion, automatic recharge, switching tools, redeployment, a partially damaged tank and a blocking barrier.
+- The capture zone draws below infantry. Projectiles and beams draw below the canopy and entrance markers.
 - HQ emergency Electronics starts from zero, caps at the full engineer cost, replenishes after spending, does not stack per HQ, and does not change ordinary production of an Electronics Plant.
 - AI chooses a missing engineer and buys one after the emergency reserve recovers; LAN synchronization includes the new HQ income.
 - All ten existing .json map and prefab files load.
@@ -34,15 +40,29 @@ the game first. Firewall or sandbox restrictions can prevent socket tests.
 - Unlimited installed turret reserve with normal reload, exactly 600 sentry rounds, friendly engineer recovery and no repeated reward.
 - Tank destruction, driver and registered passenger ejection, 75% HP loss, no death screen, collision-safe landing, knockback, scaled blast and expiring burning fragments.
 - 45 roof asset aliases, category assignment, interactive layer and independent collision, loot modes, random amounts, respawn, cover and salvage.
-- Local UDP discovery, genuine TCP client/host, map transfer and 340+ synchronized
-  simulation ticks.
+- Local UDP discovery, genuine TCP client/host, map transfer, 810+ synchronized
+  simulation ticks and matching HQ health, repair energy, microwave heat and lock state.
 - The developer and portable map-path selection was separately checked with C++17 and mocked raylib path/settings functions. The full headless suite passed again for 0.3.4.
 - All C++ translation units pass a C++17 syntax check with the upstream raylib 5.5 header; two pre-existing misleading-indentation warnings remain in unmodified editor code. The native graphical build remains unverified.
 
 Native graphics/audio, Windows build and discovery between physical machines
 are not verified by these tests. The CMD script is provided for target-PC testing.
 
-Extract the 0.4.0 source update over the full 0.3.6 project. Keep the original assets and maps. All clients should run the same game version on protocol 62.
+Extract the 0.4.2 source update over the full 0.4.1 project. Keep the original assets and maps. All clients should run the same game version on protocol 64.
+
+## Microwave and voice checks on the target PC
+
+1. Deploy a Microwave Tank. Check that the heat bar and reticle change at 75%. From cold, fire continuously for six seconds. Verify the red lock, countdown and complete four-second cooldown. Holding fire should restart the beam only at zero.
+2. Repeat in bursts. Release the trigger at the amber warning, then resume after cooling. Try reloading at HQ and changing drivers during a lock.
+3. With ARGUS enabled, listen for Heat critical, Overheated and Weapon ready. Spend the last repair energy to hear Energy depleted. Confirm mute, voice toggle and voice volume.
+4. Empty a finite weapon. Hold the trigger and check for one Out of ammo announcement. Try both seats of a Mammoth with two LAN players. Only the shooter should hear the warning. Check that normal reloads are silent on ARGUS.
+
+## Combat checks on the target PC
+
+1. Fire a shell, a microwave beam and a repair beam through a doorway. Check both sides at different zoom levels. Repeat while an ally fades the roof. From outside, only the exterior parts should be visible. Move inside to see the covered part.
+2. Hold the flamethrower steady and sweep across an open doorway. Verify that flame tongues stop at the wall and pass through the opening.
+3. Deploy an Engineer and approach a neutral platform. Check that the amber ring turns mint at the boundary, that progress pauses when contested, and that a second Engineer does not speed it up.
+4. Repair a damaged friendly HQ with zero Metal. Check that a full charge restores 1,000 HP over 20 seconds. At zero energy the beam should restart after eight seconds. Verify the crosshair, energy bar and team resources on both peers.
 
 ## Audio and startup acceptance test
 

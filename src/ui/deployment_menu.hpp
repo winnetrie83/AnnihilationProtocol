@@ -71,6 +71,8 @@ struct DeploymentMenu {
                 world.structureStacks(player.team,Object::ElectronicsPlant)==0)
             Skin::label(TextFormat("HQ restores 1 EL / %.0f s up to %d EL",1.f/hqEmergencyElectronicsRate,Players::engineerElectronicsCost),
                 {x+16,y+h-88,w-32,25},15,GOLD,true);
+        else if(v.type==Object::MicrowaveTank)
+            Skin::label("Unlimited beam. At full heat, let it cool to zero.",{x+16,y+h-88,w-32,25},15,Theme::info,true);
         const Rectangle submit{x+w-245,y+h-48,229,34};
         if(valid&&!pending&&!affordable&&player.deathRemaining<=0&&player.respawnRemaining<=0&&
            CheckCollisionPointRec(GetMousePosition(),submit)&&IsMouseButtonPressed(MOUSE_BUTTON_LEFT))

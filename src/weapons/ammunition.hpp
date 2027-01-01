@@ -17,7 +17,7 @@ inline constexpr AmmoSpec ammoSpec(ProjectileType type) {
     case ProjectileType::BazookaRocket: return {1,8,2.4f};
     case ProjectileType::Mag:            return {50,200,2.5f};
     case ProjectileType::Flame:         return {50,150,2.4f};
-    case ProjectileType::Microwave:     return {40,120,2.8f};
+    case ProjectileType::Microwave:     return {0,0,0.f,true}; // powered directly, no magazine
     default:                            return {1,0,1.f};
     }
 }
@@ -34,17 +34,20 @@ public:
     int remaining() const { return reserve; }
     int capacity() const { return spec.capacity; }
     bool reloading() const { return reloadLeft>0; }
-    bool canFire(int count=1) const { return count>0 && rounds>=count && !reloading(); }
+    // An unlimited turret still has a magazine. Only a direct energy feed has no rounds.
+    bool directFeed() const { return spec.unlimited&&spec.capacity==0; }
+    bool canFire(int count=1) const { return count>0 && (directFeed()||rounds>=count) && !reloading(); }
     bool unlimited() const { return spec.unlimited; }
     bool empty() const { return rounds==0 && reserve==0 && !unlimited(); }
     float reloadProgress() const { return reloading()?1.f-reloadLeft/spec.reloadSeconds:0.f; }
     bool startReload() {
-        if (reloading() || rounds==spec.capacity || (reserve==0&&!unlimited())) return false;
+        if (directFeed() || reloading() || rounds==spec.capacity || (reserve==0&&!unlimited())) return false;
         reloadLeft=spec.reloadSeconds;
         return true;
     }
     bool consume(int count=1) {
         if (!canFire(count)) return false;
+        if(directFeed())return true;
         rounds-=count;
         if (rounds==0) startReload();
         return true;

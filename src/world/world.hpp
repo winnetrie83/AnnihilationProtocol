@@ -226,6 +226,8 @@ private:
     void fireAreaBeam(Shot shot,Vec origin,float range,float width);
     void launchShot(Shot shot,Vec origin);
     void stepShots(float dt); void stepMines(float dt); void stepUnits(float dt);
+    void checkEmptyTrigger(Players::PlayerState& player,bool fire);
+    void stepMicrowaveHeat(float dt);
     void stepInfantry(Players::PlayerState& player,Input input,float dt);
     void stepMounted(Players::PlayerState& player,Input input,PassengerInput passenger,float dt);
     bool fireTankWeapon(CombatUnit& unit,Vehicles::TurretSlot slot,float interval,float speed,float range,int damage);

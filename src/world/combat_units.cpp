@@ -25,6 +25,35 @@ void World::spawnUnits(){
         map.setCell(x,y,c);
         }
 }
+// Check before consuming a round. A normal reload and the last successful
+// shot are both silent. The Mammoth's passenger controls a separate weapon.
+void World::checkEmptyTrigger(Players::PlayerState& player,bool fire){
+    const auto& u=active(player);
+    const bool repair=!player.vehicle&&isEngineer(u.type)&&player.repairSelected;
+    const auto& ammo=secondarySelected(player)?u.secondary.ammo:u.nextMainAmmo();
+    const bool empty=fire&&!repair&&u.ejectionTime<=0.f&&ammo.empty();
+    if(empty&&!player.emptyTrigger)
+        notify(Engine::EventType::OutOfAmmo,u.pos,player.team,player.id);
+    player.emptyTrigger=empty;
+}
+void World::stepMicrowaveHeat(float dt){
+    // Both autonomous tanks and drivers fire through fireTankWeapon. Its
+    // short firing interval covers the pulse, even if the driver lets go.
+    for(auto& u:registry.all()){
+        if(u.type!=Object::MicrowaveTank||!u.alive())continue;
+        auto& beam=u.microwave;
+        const bool locked=beam.overheated;
+        const bool warning=beam.heat>=Weapons::MicrowaveHeat::warningThreshold;
+        beam.update(u.cooldown>0.f,dt);
+        if(!u.controller)continue;
+        if(locked!=beam.overheated){
+            notify(beam.overheated?Engine::EventType::Overheated:Engine::EventType::WeaponReady,
+                   u.pos,u.team,u.controller);
+        }else if(!warning&&beam.heat>=Weapons::MicrowaveHeat::warningThreshold){
+            notify(Engine::EventType::HeatCritical,u.pos,u.team,u.controller);
+        }
+    }
+}
 bool World::fireInfantry(CombatUnit& u){
     const auto& spec=unitSpec(u.type);if(u.cooldown>0||!u.ammo.canFire())return false;
     auto dir=AnnihilationProtocol::forward(u.aim);

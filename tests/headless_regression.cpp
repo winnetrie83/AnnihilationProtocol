@@ -3,6 +3,7 @@
 #include "asset_categories.hpp"
 #include "map_file.hpp"
 #include "world.hpp"
+#include "render_queue.hpp"
 #include "lan.hpp"
 #include "particles.hpp"
 #include "tactical_intel.hpp"
@@ -193,6 +194,14 @@ void checkBarrierLayer(const std::filesystem::path& root){
     std::cout<<"PASS grid barriers, exact union, large rectangle save/load, movement and doorway raycast\n";
 }
 void checkLayerFade(){
+    using Rendering::Layer;
+    Rendering::RenderQueue queue;
+    std::vector<Layer> drawnLayers;
+    for(auto layer:{Layer::Entrances,Layer::Effects,Layer::Canopy,Layer::Units,Layer::Weapons,Layer::Capture})
+        queue.add(layer,0,[&drawnLayers,layer]{drawnLayers.push_back(layer);});
+    queue.flush();
+    require(drawnLayers==std::vector<Layer>{Layer::Capture,Layer::Units,Layer::Weapons,Layer::Effects,Layer::Canopy,Layer::Entrances},
+            "capture zone under infantry, weapon effects under roofs and entrance markers");
     World w;MapData map=MapData::teamScenario();w.loadMap(map);auto spawn=w.playerPosition();
     MapData roof(8,8);roof.prepareCreator();roof.paintCreatorTile(0,0,Terrain::Grass2,2);roof.paintCreatorTile(1,0,Terrain::Grass2,2);
     int x=int(spawn.x/tile),y=int(spawn.y/tile);
@@ -351,7 +360,136 @@ void checkExplosiveLoot(){
     require(w.at(x,y).object==Object::None&&w.salvage().empty(),"legacy explosive crate also loses contents");
     std::cout<<"PASS explosive loot lost, safe opening payout and configured respawn\n";
 }
+void checkWeaponFeedback(){
+    World w;
+    const auto map=MapData::teamScenario();
+    // Fire real magazines to exhaustion. Reloading and firing the very last
+    // round must not trigger the personal warning for an empty weapon.
+    for(const auto vehicle:{Object::None,Object::LightTank}){
+        w.loadMap(map);w.setInitialResources(Economy::sandboxStock);
+        require(!w.deployPlayer(1,Object::PistolSoldier,vehicle),"deploy finite weapon");
+        for(int i=0;i<2400&&!w.playerAmmo().empty();++i)w.step({0,0,0,true},1.f/60.f);
+        require(w.playerAmmo().empty()&&eventCount(w,EventType::WeaponReloaded)>0,"magazines reloaded and exhausted");
+        require(!eventCount(w,EventType::OutOfAmmo),"no empty warning during reload or on last shot");
+        const auto shots=w.shotCount();
+        for(int i=0;i<60;++i)w.step({},1.f/60.f);
+        require(!eventCount(w,EventType::OutOfAmmo),"empty weapon stays silent until trigger pressed");
+        for(int i=0;i<120;++i)w.step({0,0,0,true},1.f/60.f);
+        require(w.shotCount()==shots&&eventCount(w,EventType::OutOfAmmo)==1&&
+                eventCount(w,EventType::OutOfAmmo,-1,1)==1,"one warning for the shooter while holding an empty weapon");
+        w.command(1,Action::Reload);
+        w.step({0,0,0,true},1.f/60.f);
+        require(w.shotCount()==shots+1&&eventCount(w,EventType::HQResupplied)==1,"finite weapon resupply still works");
+    }
+    std::cout<<"PASS personal out-of-ammo warning for infantry and vehicle, no warnings on reload\n";
+}
+void checkMicrowave(){
+    World w;w.loadMap(MapData::teamScenario());w.setInitialResources(Economy::sandboxStock);
+    require(!w.deployPlayer(1,Object::PistolSoldier,Object::MicrowaveTank),"deploy microwave tank");
+    const auto tank=w.controlled().id;
+    const auto& beam=w.controlled().microwave;
+    require(w.mainTankAmmo().unlimited()&&w.mainTankAmmo().capacity()==0&&beam.heat==0&&!beam.overheated,"unlimited microwave starts cold without a magazine");
+    auto fire=[&](int ticks){for(int i=0;i<ticks;++i)w.step({0,0,0,true},1.f/60.f);};
+    fire(120);
+    const float warm=beam.heat;
+    for(int i=0;i<60;++i)w.step({},1.f/60.f);
+    require(beam.heat<warm&&!beam.overheated,"releasing the trigger prevents heat buildup");
+    for(int i=0;i<240;++i)w.step({},1.f/60.f);
+    require(beam.heat==0&&!eventCount(w,EventType::WeaponReady),"normal idle cooling ends silently");
+    fire(180);
+    require(!beam.overheated&&beam.heat>.4f&&beam.heat<.6f,"about half heat after three seconds");
+    fire(179);
+    require(!beam.overheated&&eventCount(w,EventType::HeatCritical,-1,1)==1,"one warning before reaching full heat");
+    fire(1);
+    require(beam.overheated&&beam.heat==1.f&&beam.secondsToReady()==4.f&&
+            eventCount(w,EventType::Overheated,-1,1)==1,"personal overheat alert after six seconds");
+    const auto shots=w.shotCount();
+    const int credits=w.resources(0);
+    w.command(1,Action::Reload);
+    require(w.resources(0)==credits&&beam.heat==1.f&&beam.overheated,"HQ reload cannot reset heat or charge credits");
+    fire(239);
+    require(eventCount(w,EventType::Overheated)==1,"no repeated overheat warning while holding fire");
+    require(beam.overheated&&beam.heat>0&&beam.heat<.01f&&w.shotCount()==shots,"lock holds through the last cooling tick");
+    fire(1);
+    require(!beam.overheated&&beam.heat==0&&eventCount(w,EventType::WeaponReady,-1,1)==1,"fully cool and ready after four seconds");
+    fire(1);
+    require(w.shotCount()==shots+1,"beam resumes only after full cooling");
+    fire(359);
+    require(beam.overheated,"beam can overheat again");
+    const auto beforeExit=w.shotCount();
+    w.interact();
+    require(!w.inTank(),"leave overheated tank");
+    for(int i=0;i<60;++i)w.step({},1.f/60.f);
+    w.interact();
+    require(w.inTank()&&w.controlled().id==tank&&beam.overheated&&beam.heat>.6f&&beam.heat<.9f,"tank cools while parked, re-entry does not reset lock");
+    fire(60);
+    require(beam.overheated&&w.shotCount()==beforeExit,"re-entered tank still locked");
+    // Run past the former limit of 40 charges plus 120 in reserve.
+    fire(2400);
+    require(w.shotCount()>160&&!w.mainTankAmmo().empty()&&!w.mainTankAmmo().reloading()&&
+            !eventCount(w,EventType::WeaponReloaded)&&!eventCount(w,EventType::OutOfAmmo)&&
+            !eventCount(w,EventType::HQResupplied),"microwave cycles without ammo, reload or HQ resupply");
+    std::cout<<"PASS microwave heat, full cooldown, parked tank, driver alerts and unlimited firing\n";
+}
+void checkEngineerRepair(){
+    MapData field(32,32);Cell h;h.object=Object::MainBuilding;h.team=0;field.setCell(12,12,h);
+    World w;
+    auto deploy=[&](){
+        w.loadMap(field);w.setInitialResources({500,0,100,0});
+        require(!w.deployPlayer(1,Object::ShotgunSoldier),"deploy engineer");
+        w.command(1,Action::SecondaryTurret);require(w.repairSelected(),"select repair tool");
+    };
+    deploy();
+    const auto spawn=w.playerPosition();
+    const auto& p=w.playerState(1);
+    // Seed existing damage without other weapons or passive repair changing the expected tick count.
+    auto& hq=const_cast<Cell&>(w.at(12,12));
+    hq.structureHealth=2500;
+    const auto aim=std::atan2(12*tile+h.offsetX-spawn.x,spawn.y-(12*tile+h.offsetY))*180.f/AnnihilationProtocol::pi;
+    auto fire=[&](float a,int n){for(int i=0;i<n;++i)w.step({0,0,a,true},1.f/60.f);};
+    fire(aim,11);require(hq.structureHealth==2500&&p.repairEnergy==100,"repair requires one full tick");
+    fire(aim,1);require(hq.structureHealth==2510&&p.repairEnergy==99,"one HQ repair tick with no metal");
+    fire(aim,1188);
+    require(hq.structureHealth==3500&&!p.repairReady()&&p.repairEnergy==0,"one charge repairs 1000 HP in 20s");
+    require(eventCount(w,EventType::EnergyDepleted,-1,1)==1,"personal repair energy warning at zero");
+    fire(aim,180);require(w.repairBeams().empty()&&p.repairEnergy<.01f,"depleted tool waits before recharge");
+    require(eventCount(w,EventType::EnergyDepleted)==1&&!eventCount(w,EventType::OutOfAmmo),"holding empty tool does not repeat warnings or report ammo");
+    fire(aim,297);require(!p.repairReady()&&p.repairEnergy>4.9f&&hq.structureHealth==3500,"depleted tool waits for buffer");
+    fire(aim,5);require(p.repairReady(),"automatic recharge even while holding fire");
+    const auto energy=p.repairEnergy;
+    w.command(1,Action::MainTurret);w.command(1,Action::SecondaryTurret);
+    require(!w.deployPlayer(1,Object::ShotgunSoldier)&&p.repairEnergy==energy,"no free refill via selection or redeployment");
+
+    Cell tank;tank.object=Object::LightTank;tank.team=0;
+    const int tx=int(spawn.x+100),ty=int(spawn.y);
+    tank.offsetX=tx%tile;tank.offsetY=ty%tile;field.setCell(tx/tile,ty/tile,tank);
+    auto vehicle=[&]()->CombatUnit&{
+        for(auto& u:w.units())if(u.type==Object::LightTank)return const_cast<CombatUnit&>(u);
+        throw std::runtime_error("missing test tank");
+    };
+    deploy();auto& ally=vehicle();const int maximum=unitSpec(ally.type).health;ally.health=maximum-4;
+    fire(90,30);require(ally.health==maximum&&w.playerState(1).repairEnergy==99,"tank repair clamps to max, full health is free");
+    field.addBarrier({tx-65,ty-32,2,64});deploy();auto& blocked=vehicle();blocked.health=maximum-40;
+    fire(90,30);require(blocked.health==maximum-40&&w.playerState(1).repairEnergy==100,"thin barrier blocks repair without cost");
+    std::cout<<"PASS energy, 100 ticks of HQ repair, recharge, tank health limit and wall obstruction\n";
+}
+
+void checkInfantryHealth(){
+    MapData field(32,32);Cell h;h.object=Object::MainBuilding;h.team=0;field.setCell(12,12,h);
+    World w;
+    const std::pair<Object,int> roles[]={{Object::PistolSoldier,200},{Object::ShotgunSoldier,230},
+        {Object::RifleSoldier,240},{Object::BazookaSoldier,210},{Object::PhantomSoldier,180}};
+    for(auto role:roles){
+        w.loadMap(field);w.setInitialResources(Economy::sandboxStock);
+        require(!w.deployPlayer(1,role.first),"infantry deployed");
+        require(w.playerHealth()==role.second&&w.maxPlayerHealth()==role.second,"doubled health for deployed infantry");
+    }
+    std::cout<<"PASS five infantry roles with doubled starting and maximum health\n";
+}
 void checkEngineerCapture(){
+    require(structureSpec(Object::ElectronicsPlatform).captureSeconds==36.f&&
+            structureSpec(Object::EnergyPlantPlatform).captureSeconds==42.f&&
+            structureSpec(Object::MainBuildingPlatform).captureSeconds==60.f,"platform capture times");
     MapData field(32,32);Cell h;h.object=Object::MainBuilding;h.team=0;field.setCell(12,12,h);
     World w;w.loadMap(field);
     const auto spawn=w.playerPosition();
@@ -375,14 +513,27 @@ void checkEngineerCapture(){
             std::hypot(w.playerPosition().x-dx,w.playerPosition().y-dy)<captureRange,"engineer in range");
     for(int i=0;i<120;++i)w.step({},.05f); // 6 seconds, former full capture time
     require(w.at(x,y).team==neutralTeam&&w.entity(sentry).team==neutralTeam,"six seconds no longer sufficient");
-    require(std::abs(w.at(x,y).captureProgress-1.f/3.f)<.01f&&std::abs(w.entity(sentry).captureProgress-1.f/3.f)<.01f,"exactly one-third capture rate");
-    for(int i=0;i<238;++i)w.step({},.05f);
-    require(w.at(x,y).team==neutralTeam&&w.entity(sentry).team==neutralTeam,"not captured before 18 seconds");
-    for(int i=0;i<5;++i)w.step({},.05f);
-    require(w.at(x,y).team==0&&w.entity(sentry).team==0,"engineer captures both after 18 seconds");
+    require(std::abs(w.at(x,y).captureProgress-1.f/6.f)<.001f&&std::abs(w.entity(sentry).captureProgress-1.f/6.f)<.001f,"exactly one-sixth captured after six seconds");
+    for(int i=0;i<599;++i)w.step({},.05f);
+    require(w.at(x,y).team==neutralTeam&&w.entity(sentry).team==neutralTeam,"not captured before 36 seconds");
+    w.step({},.05f);
+    require(w.at(x,y).team==0&&w.entity(sentry).team==0,"engineer captures both after 36 seconds");
     require(eventCount(w,EventType::CaptureStarted,0)==2&&eventCount(w,EventType::CaptureCompleted,0)==2,"one start and finish per capture");
     require(!w.startConstruction(1,y*field.width()+x),"captured platform is buildable");
     require(eventCount(w,EventType::ConstructionStarted,0,1)==1,"construction order identifies team and builder");
+
+    // Check both longer timers at the actual 60 Hz simulation rate.
+    for(const auto type:{Object::EnergyPlantPlatform,Object::MainBuildingPlatform}){
+        auto longer=field;Cell testSite=site;testSite.object=type;
+        longer.setCell(x,y,testSite);
+        w.loadMap(longer);w.setInitialResources(Economy::sandboxStock);
+        require(!w.deployPlayer(1,Object::ShotgunSoldier),"long capture deployment");
+        const int steps=type==Object::EnergyPlantPlatform?42*60:60*60;
+        for(int i=1;i<steps;++i)w.step({},1.f/60.f);
+        require(w.at(x,y).team==neutralTeam,"long capture not complete one tick early");
+        w.step({},1.f/60.f);
+        require(w.at(x,y).team==0,"long capture complete exactly on time");
+    }
 
     // A mounted engineer cannot capture: it must leave the vehicle.
     w.loadMap(field);w.beginDeployment(1);w.setInitialResources(Economy::sandboxStock);
@@ -392,9 +543,9 @@ void checkEngineerCapture(){
 
     // A friendly rifleman does not add capture speed to an engineer.
     MapData allies(32,32);h.team=0;allies.setCell(10,12,h);h.team=1;allies.setCell(27,27,h);
-    auto deployAllies=[&](const MapData& map){
+    auto deployAllies=[&](const MapData& map,Object second=Object::RifleSoldier){
         w.startLanMatch(map,{0,0,1},1);w.setInitialResources(Economy::sandboxStock);
-        require(!w.deployPlayer(1,Object::ShotgunSoldier)&&!w.deployPlayer(2,Object::RifleSoldier),"mixed friendly capture group deployed");
+        require(!w.deployPlayer(1,Object::ShotgunSoldier)&&!w.deployPlayer(2,second),"friendly capture group deployed");
     };
     deployAllies(allies);
     const auto a1=w.entity(w.playerState(1).infantry).pos,a2=w.entity(w.playerState(2).infantry).pos;
@@ -404,7 +555,17 @@ void checkEngineerCapture(){
     const auto a3=w.entity(w.playerState(1).infantry).pos,a4=w.entity(w.playerState(2).infantry).pos;
     require(std::hypot(a3.x-ax,a3.y-ay)<captureRange&&std::hypot(a4.x-ax,a4.y-ay)<captureRange,"mixed friendly group in range");
     for(int i=0;i<120;++i)w.stepPlayers({},.05f);
-    require(std::abs(w.at(ax/tile,ay/tile).captureProgress-1.f/3.f)<.01f,"friendly non-engineer adds no capture speed");
+    require(std::abs(w.at(ax/tile,ay/tile).captureProgress-1.f/6.f)<.001f,"friendly non-engineer adds no capture speed");
+
+    deployAllies(allies,Object::ShotgunSoldier);
+    for(PlayerId id:{1,2}){
+        const auto pos=w.entity(w.playerState(id).infantry).pos;
+        require(std::hypot(pos.x-ax,pos.y-ay)<captureRange,"both engineers in range");
+    }
+    for(int i=0;i<360;++i)w.stepPlayers({},.05f);
+    require(std::abs(w.at(ax/tile,ay/tile).captureProgress-.5f)<.001f,"two engineers are only halfway after 18 s");
+    for(int i=0;i<360;++i)w.stepPlayers({},.05f);
+    require(w.at(ax/tile,ay/tile).team==0,"two engineers also finish at 36 s");
 
     // Enemies of any infantry role still contest a capture.
     MapData contest(32,32);h.team=0;contest.setCell(10,12,h);h.team=1;contest.setCell(13,12,h);
@@ -422,7 +583,7 @@ void checkEngineerCapture(){
     for(int i=0;i<140;++i)w.stepPlayers({},.05f);
     require(w.at(cx/tile,cy/tile).team==neutralTeam&&w.at(cx/tile,cy/tile).captureProgress==0,"enemy non-engineer contests without capturing");
     require(eventCount(w,EventType::CaptureContested,0)==1&&eventCount(w,EventType::CaptureContested,1)==0,"single warning for the capturing team only");
-    std::cout<<"PASS engineer-only on-foot capture, 3x slower timing, mounted allowance denied and enemy contest\n";
+    std::cout<<"PASS engineer-only on-foot capture, 36/42/60 s, no stacking, mounted allowance denied and enemy contest\n";
 }
 void checkHQElectronics(){
     MapData field(24,24);Cell h;h.object=Object::MainBuilding;h.team=0;field.setCell(12,12,h);field.setCell(4,4,h);
@@ -628,10 +789,11 @@ void checkLan(const std::filesystem::path& root){
     World probe;probe.startLanMatch(map,{0,1},1);require(!probe.deployPlayer(1,Object::PistolSoldier),"probe deploy");
     auto spawn=probe.playerPosition();int lx=int(spawn.x)/tile,ly=int(spawn.y)/tile;
     Cell near=loot;near.walkMode=WalkMode::OnTop;near.solid=false;near.offsetX=int(spawn.x)%tile;near.offsetY=int(spawn.y)%tile;near.lootRespawn=1;near.lootType=2;
+    near.lootMin=40; // Enough Electronics for the engineer and the subsequent microwave tank.
     int lr=map.placeObject(lx,ly,near);require(lr>=0,"LAN crate placed");
 
     require(host.host(map,28749)&&!host.singleplayer(),"host TCP");
-    auto settings=host.settings();settings.randomSpawn=false;settings.stock[Economy::index(Economy::ResourceType::Electronics)]=0;host.setSettings(settings);
+    auto settings=host.settings();settings.randomSpawn=false;settings.stock={300,100,0,20};host.setSettings(settings);
     host.setName("Host");client.setName("Peer");client.setMapDirectory(root/"client");
     auto pump=[&]{host.poll(a,.01f);client.poll(b,.01f);std::this_thread::sleep_for(std::chrono::milliseconds(2));};
     for(int i=0;i<100&&client.hosts().empty();++i){client.browse();pump();}
@@ -659,14 +821,42 @@ void checkLan(const std::filesystem::path& root){
     require(client.inMatch()&&a.metrics().ticks==b.metrics().ticks&&a.metrics().ticks>=340,"340+ synchronized ticks/checksums");
     require(a.at(lx,lr).lootCycle==1&&b.at(lx,lr).lootCycle==1&&a.resources(a.team(),Economy::ResourceType::Electronics)==b.resources(a.team(),Economy::ResourceType::Electronics),"LAN loot collected and respawned identically");
     require(a.resources(b.team(),Economy::ResourceType::Electronics)==1&&b.resources(b.team(),Economy::ResourceType::Electronics)==1,"HQ reserve synchronized across LAN");
-    std::cout<<"PASS UDP discovery, TCP lobby, protocol 62 map download and synchronized match\n";
+    // The host can buy an engineer with the collected Electronics. Seed the
+    // same HQ damage on both peers. Run the beam across a network checksum.
+    host.request({Request::Deploy,int(Object::ShotgunSoldier),int(Object::None),0});
+    host.request({Request::Action,int(Action::SecondaryTurret),0,0});
+    for(int i=0;i<5;++i){host.advance(a,1.f/60.f);pump();client.advance(b,0.f);}
+    require(a.repairSelected(),"host engineer selected");
+    const auto& hq=a.at(7,16);
+    const auto pos=a.playerPosition();
+    const float aim=std::atan2(7*tile+hq.offsetX-pos.x,pos.y-(16*tile+hq.offsetY))*180.f/AnnihilationProtocol::pi;
+    for(auto peer:{&a,&b})const_cast<Cell&>(peer->at(7,16)).structureHealth=3000;
+    host.updateInput({0,0,aim,true});
+    for(int i=0;i<72;++i){host.advance(a,1.f/60.f);pump();client.advance(b,0.f);}
+    for(int i=0;i<50&&a.metrics().ticks!=b.metrics().ticks;++i){pump();client.advance(b,0.f);}
+    require(client.inMatch()&&a.metrics().ticks==b.metrics().ticks,"repair checksums match");
+    require(a.at(7,16).structureHealth==3060&&a.at(7,16).structureHealth==b.at(7,16).structureHealth&&
+            a.playerState(1).repairEnergy==94&&a.playerState(1).repairEnergy==b.playerState(1).repairEnergy,
+            "LAN building repairs and engineer energy synchronized");
+    // Keep firing across the next checksums and compare the host's locked
+    // tank with the same entity simulated by the remote client.
+    host.request({Request::Deploy,int(Object::PistolSoldier),int(Object::MicrowaveTank),0});
+    host.updateInput({0,0,0,true});
+    for(int i=0;i<390;++i){host.advance(a,1.f/60.f);pump();client.advance(b,0.f);}
+    for(int i=0;i<50&&a.metrics().ticks!=b.metrics().ticks;++i){pump();client.advance(b,0.f);}
+    require(client.inMatch()&&a.metrics().ticks==b.metrics().ticks&&a.inTank(),"LAN heat checksums match");
+    require(b.playerState(1).vehicle==a.controlled().id,"same microwave tank on both peers");
+    const auto& remote=b.entity(b.playerState(1).vehicle);
+    require(a.controlled().microwave.overheated&&remote.microwave.overheated&&
+            remote.microwave.heat==a.controlled().microwave.heat,"microwave lock and heat synchronized");
+    std::cout<<"PASS UDP discovery, TCP lobby, protocol "<<Network::lanProtocol<<" map download and synchronized match\n";
 }
 }
 int main(){
     const auto root=std::filesystem::temp_directory_path()/("ap_regression_"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     try{
         std::filesystem::create_directories(root);
-        checkBundledMapSeed(root);checkMaps(root);checkLayeredCreator(root);checkBarrierLayer(root);checkLayerFade();checkExistingMaps();checkWorld();checkLoot(root);checkExplosiveLoot();checkEngineerCapture();checkHQElectronics();checkPolish(root);checkDestruction();checkLan(root);
+        checkBundledMapSeed(root);checkMaps(root);checkLayeredCreator(root);checkBarrierLayer(root);checkLayerFade();checkExistingMaps();checkWorld();checkLoot(root);checkExplosiveLoot();checkInfantryHealth();checkWeaponFeedback();checkMicrowave();checkEngineerRepair();checkEngineerCapture();checkHQElectronics();checkPolish(root);checkDestruction();checkLan(root);
         std::filesystem::remove_all(root);std::cout<<"ALL HEADLESS REGRESSIONS PASSED\n";return 0;
     }catch(const std::exception& e){std::cerr<<"FAIL: "<<e.what()<<"\n";std::filesystem::remove_all(root);return 1;}
 }

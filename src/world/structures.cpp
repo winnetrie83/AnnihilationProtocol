@@ -96,8 +96,8 @@ void World::stepStructures(float dt){
     decltype(contestedSites) nowContested;
     auto capture=[&](Vec position,float seconds,std::uint8_t& owner,
                      float& progress,std::uint8_t& capturingTeam,std::int64_t key,Object type){
-        int team=-1,engineers=0;
-        bool contested=false;
+        int team=-1;
+        bool contested=false,hasEngineer=false;
         std::array<bool,neutralTeam> engineerTeams{};
         for(PlayerId id=1;id<=Players::Roster::capacity;++id){
             if(!players.contains(id))continue;
@@ -108,7 +108,7 @@ void World::stepStructures(float dt){
             if(team>=0&&team!=player.team)contested=true;
             team=player.team;
             if(isEngineer(unit.type)&&unit.ejectionTime<=0.f){
-                ++engineers;
+                hasEngineer=true;
                 engineerTeams[player.team]=true;
             }
         }
@@ -121,7 +121,7 @@ void World::stepStructures(float dt){
             }
             return; // pause progress
         }
-        if(team<0||team==owner||engineers==0){
+        if(team<0||team==owner||!hasEngineer){
             progress=std::max(0.f,progress-dt/seconds);
             if(progress==0.f)capturingTeam=neutralTeam;
             return;
@@ -130,8 +130,9 @@ void World::stepStructures(float dt){
             progress=0.f;capturingTeam=static_cast<std::uint8_t>(team);
             notify(Engine::EventType::CaptureStarted,position,capturingTeam,0,unsigned(type));
         }
-        progress+=dt*engineers/seconds;
-        if(progress>=1.f){
+        // One timer per site. More engineers keep it running if one leaves.
+        progress+=dt/seconds;
+        if(progress>=1.f-.00005f){ // allow for rounding over thousands of simulation ticks
             if(owner!=neutralTeam)notify(Engine::EventType::CaptureLost,position,owner,0,unsigned(type));
             owner=static_cast<std::uint8_t>(team);
             notify(Engine::EventType::CaptureCompleted,position,owner,0,unsigned(type));

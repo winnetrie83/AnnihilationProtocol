@@ -3,6 +3,7 @@
 #include "projectile.hpp"
 #include "weapon_balance.hpp"
 #include "ammunition.hpp"
+#include "microwave_heat.hpp"
 #include "turret_layout.hpp"
 #include <array>
 #include <algorithm>
@@ -24,11 +25,11 @@ inline constexpr std::array<UnitSpec,17> unitSpecs{{
     {"tankBody_darkLarge_outline","specialBarrel3_outline", 200,480,.85f,520,23,33, 460,85,1, 52.f/76.f,.50f,.80f, Weapons::ProjectileType::CannonShell,.5f,{200,150,.85f,480.f,"Medium tank"}},
     {"heavy_{color}_outline","specialBarrel6_outline", 135,540,1.1f,460,32,36, 700,125,1, 52.f/76.f,.56f,.80f, Weapons::ProjectileType::CannonShell,.5f,{135,95,1.1f,540.f,"Heavy tank"}},
     {"tankBody_huge_outline","specialBarrel4_outline", 95,580,.45f,440,36,39, 1000,180,1, .62f,.70f,.80f, Weapons::ProjectileType::CannonShell,.5f,{95,75,.45f,580.f,"Mammoth tank"}},
-    {"soldier1_shotgun","", 104,145,.65f,500,11,16, 100,12,5, .5f,0,0, Weapons::ProjectileType::ShotgunPellet},
-    {"soldier1_gun","", 92,220,.36f,580,11,15, 115,18,1, .5f,0,0, Weapons::ProjectileType::Pistol},
-    {"soldier1_machine","", 96,300,.20f,650,11,16, 120,15,1, .5f,0,0, Weapons::ProjectileType::Rifle},
-    {"soldier1_rpg","", 78,410,1.8f,380,12,17, 105,115,1, .5f,0,0, Weapons::ProjectileType::BazookaRocket},
-    {"soldier1_silencer","", 100,260,.30f,620,11,15, 90,16,1, .5f,0,0, Weapons::ProjectileType::Pistol},
+    {"soldier1_shotgun","", 104,145,.65f,500,11,16, 200,12,5, .5f,0,0, Weapons::ProjectileType::ShotgunPellet},
+    {"soldier1_gun","", 92,220,.36f,580,11,15, 230,18,1, .5f,0,0, Weapons::ProjectileType::Pistol},
+    {"soldier1_machine","", 96,300,.20f,650,11,16, 240,15,1, .5f,0,0, Weapons::ProjectileType::Rifle},
+    {"soldier1_rpg","", 78,410,1.8f,380,12,17, 210,115,1, .5f,0,0, Weapons::ProjectileType::BazookaRocket},
+    {"soldier1_silencer","", 100,260,.30f,620,11,15, 180,16,1, .5f,0,0, Weapons::ProjectileType::Pistol},
     {"robot2_machine","", 65,330,.22f,580,14,18, 230,17,1, .65f,0,0, Weapons::ProjectileType::Gatling},
     {"towerDefense_tile181","towerDefense_tile250", 0,340,.18f,650,26,38, 300,12,1, .5f,.5f,84.f/128.f, Weapons::ProjectileType::Gatling},
     {"towerDefense_tile180","towerDefense_tile249", 0,480,1.1f,500,26,39, 480,95,1, .5f,.5f,88.f/128.f, Weapons::ProjectileType::CannonShell},
@@ -77,6 +78,7 @@ struct CombatUnit {
     bool solid=true;
     bool unmanned=false;
     Weapons::Ammunition ammo=unitAmmo(type);
+    Weapons::MicrowaveHeat microwave{};
     Vehicles::SecondaryTurret secondary{aim};
     float stillness=0;
     bool camouflaged=false;

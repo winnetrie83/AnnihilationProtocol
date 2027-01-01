@@ -6,7 +6,8 @@ CommandRadio::CommandRadio(const std::filesystem::path& assets){
     if(!IsAudioDeviceReady())return;
     const char* names[]={"online","hq_attack","hq_lost","capturing","contested","secured","lost",
         "building","ready","structure_lost","radar_online","radar_offline","insufficient",
-        "sentry","hacked","respawn","eliminated","victory","defeat"};
+        "sentry","hacked","respawn","eliminated","victory","defeat",
+        "out_of_ammo","heat_critical","overheated","weapon_ready","energy_depleted"};
     static_assert(sizeof(names)/sizeof(*names)==Count);
     const auto voice=assets/"Annihilation Protocol Sounds"/"Argus";
     for(int i=0;i<Count;++i)lines[i].sound=cache.load((voice/(std::string(names[i])+".wav")).string());
@@ -19,6 +20,13 @@ void CommandRadio::silence(){
     if(speaking!=Count)StopSound(lines[speaking].sound);
     speaking=Count;
     for(auto& line:lines)line.remaining=0;
+}
+// Do not announce a queued weapon state after changing seat or respawning.
+void CommandRadio::clearWeaponMessages(){
+    for(auto cue:{OutOfAmmo,HeatCritical,Overheated,WeaponReady,EnergyDepleted}){
+        lines[cue].remaining=0;
+        if(speaking==cue){StopSound(lines[cue].sound);speaking=Count;}
+    }
 }
 void CommandRadio::reset(){
     if(previewing)StopSound(lines[Online].sound);
@@ -92,12 +100,31 @@ void CommandRadio::event(const Engine::Event& e,unsigned team,Entities::PlayerId
     }
     if(!player||e.player!=player)return;
     switch(e.type){
+    case E::OutOfAmmo:request(OutOfAmmo,2,3.f);break;
+    case E::HeatCritical:
+        // There is only 1.5 s between the warning and a fully hot emitter.
+        request(HeatCritical,2,9.f);
+        lines[HeatCritical].remaining=std::min(lines[HeatCritical].remaining,.22f);
+        break;
+    case E::Overheated:
+        lines[HeatCritical].remaining=lines[WeaponReady].remaining=0;
+        request(Overheated,3,4.f);
+        lines[Overheated].remaining=std::min(lines[Overheated].remaining,1.8f);
+        break;
+    case E::WeaponReady:
+        lines[HeatCritical].remaining=lines[Overheated].remaining=0;
+        request(WeaponReady,2,4.f);break;
+    case E::EnergyDepleted:request(EnergyDepleted,2,8.f);break;
+    case E::WeaponFired:lines[OutOfAmmo].remaining=0;break;
+    case E::VehicleEntered:case E::VehicleExited:case E::VehicleEjected:
+    case E::PlayerDied:clearWeaponMessages();break;
     case E::InsufficientResources:insufficient(settings);break;
     case E::UnitCaptured:request(Hacked,2);break;
     case E::SentryDeployed:request(Sentry);break;
     case E::RespawnReady:feedback(accepted,settings);request(Respawn,2);break;
-    case E::PlayerDeployed:lines[Respawn].remaining=0;feedback(activate,settings);break;
-    case E::HQResupplied:case E::SentryDismantled:feedback(accepted,settings);break;
+    case E::PlayerDeployed:clearWeaponMessages();lines[Respawn].remaining=0;feedback(activate,settings);break;
+    case E::HQResupplied:lines[OutOfAmmo].remaining=0;feedback(accepted,settings);break;
+    case E::SentryDismantled:feedback(accepted,settings);break;
     case E::SalvageCollected:feedback(pickup,settings);break;
     case E::StealthOn:feedback(activate,settings);break;
     case E::StealthOff:feedback(deactivate,settings);break;
