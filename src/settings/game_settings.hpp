@@ -22,7 +22,8 @@ public:
     Layout layout=Layout::Auto;
     float master=.55f,weapons=1.f,effects=.8f,engines=.55f;
     float movement=.55f,ambience=.35f,interfaceVolume=.65f,commanderVolume=.90f;
-    bool muted=false,argusEnabled=true;
+    float music=.38f;
+    bool muted=false,argusEnabled=true,musicEnabled=true;
     std::string commander="Player";
     int key(Action a) const;
     std::string label(Action a) const;

@@ -50,7 +50,7 @@ std::filesystem::path GameSettings::configPath(){
 }
 bool GameSettings::load(const std::filesystem::path& path){
     std::ifstream in(path);int version=0,l=0,m=0;float a,b,c;
-    if(!(in>>version>>l>>a>>b>>c>>m)||(version<1||version>8)||l<0||l>2||!std::isfinite(a)||!std::isfinite(b)||!std::isfinite(c))return false;
+    if(!(in>>version>>l>>a>>b>>c>>m)||(version<1||version>9)||l<0||l>2||!std::isfinite(a)||!std::isfinite(b)||!std::isfinite(c))return false;
     GameSettings candidate;candidate.layout=Layout(l);candidate.master=std::clamp(a,0.f,1.f);candidate.weapons=std::clamp(b,0.f,1.f);candidate.effects=std::clamp(c,0.f,1.f);candidate.muted=m!=0;
     if(version>=2){float e;if(!(in>>e)||!std::isfinite(e))return false;candidate.engines=std::clamp(e,0.f,1.f);}
     constexpr std::size_t previousCount=count-1;
@@ -83,15 +83,20 @@ bool GameSettings::load(const std::filesystem::path& path){
         }
         if(!(in>>candidate.argusEnabled))return false;
     }
+    if(version>=9){
+        if(!(in>>candidate.music>>candidate.musicEnabled)||!std::isfinite(candidate.music))return false;
+        candidate.music=std::clamp(candidate.music,0.f,1.f);
+    }
     *this=candidate;return true;
 }
 bool GameSettings::save(const std::filesystem::path& path) const {
     std::error_code ec;if(!path.parent_path().empty())std::filesystem::create_directories(path.parent_path(),ec);
     std::ofstream out(path);if(!out)return false;
-    out<<8<<' '<<int(layout)<<' '<<master<<' '<<weapons<<' '<<effects<<' '<<muted<<' '<<engines<<'\n';
+    out<<9<<' '<<int(layout)<<' '<<master<<' '<<weapons<<' '<<effects<<' '<<muted<<' '<<engines<<'\n';
     for(int k:overrides)out<<k<<' ';
     out<<'\n'<<std::quoted(commander.find_first_not_of(' ')==std::string::npos?std::string("Player"):commander)<<'\n';
     out<<movement<<' '<<ambience<<' '<<interfaceVolume<<' '<<commanderVolume<<' '<<argusEnabled<<'\n';
+    out<<music<<' '<<musicEnabled<<'\n';
     out.flush();return bool(out);
 }
 }

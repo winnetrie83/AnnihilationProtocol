@@ -11,6 +11,7 @@
 #include "spatial_audio.hpp"
 #include "battlefield_loops.hpp"
 #include "command_radio.hpp"
+#include "soundtrack.hpp"
 #include "loading_screen.hpp"
 #include "game_settings.hpp"
 #include "deployment_menu.hpp"
@@ -93,6 +94,7 @@ int GameApplication::run() {
     Resources::BattlefieldLoops loops(assets.root());
     loading(.99f,"Connecting ARGUS");
     Resources::CommandRadio radio(assets.root());
+    Resources::Soundtrack soundtrack(assets.root());
     bool cursorHidden=false;
     int selectedStructure=-1;
     Network::Lan lan;
@@ -377,6 +379,7 @@ int GameApplication::run() {
             }
             break;
         case Screen::Settings:
+            settingsPage.trackTitle=soundtrack.title();
             if(UI::settingsMenu(skin,sw,sh,settings,settingsPage)){
                 if(!settings.save(configPath))TraceLog(LOG_WARNING,"Could not save settings");
                 screen=settingsReturn;
@@ -404,6 +407,14 @@ int GameApplication::run() {
         radio.update(world.team(),world.radarOnline(world.team()),game||gameSettings,
                      gameSettings||(paused&&!world.matchFinished()),settings,dt);
         radio.preview(settings,screen==Screen::Settings&&settingsPage.tab==1,settingsPage.previewVoice);
+
+        // Stay in the same playlist through deployment, map, scoreboard and settings.
+        using Resources::MusicScene;
+        const auto scene=(game||gameSettings)?MusicScene::Match:
+                         screen==Screen::Editor?MusicScene::Editor:MusicScene::Menu;
+        const bool quieter=game&&(paused||tactical||scoreboard||deploymentActive()||world.matchFinished());
+        const bool nextTrack=screen==Screen::Settings&&settingsPage.tab==1&&settingsPage.nextTrack;
+        soundtrack.update(scene,settings,radio.talking(),quieter,nextTrack,dt);
     }
     if(cursorHidden)ShowCursor();
     if(!settings.save(configPath))TraceLog(LOG_WARNING,"Could not save settings");
@@ -415,7 +426,7 @@ int GameApplication::run() {
 // Een fout bij het laden van assets wordt gelogd; daarna sluiten audio en venster.
 int GameApplication::execute() {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE|FLAG_VSYNC_HINT);
-    InitWindow(1280,800,"Annihilation Protocol v0.3.6");
+    InitWindow(1280,800,"Annihilation Protocol v0.4.0");
     SetWindowMinSize(800,600);
     SetExitKey(KEY_NULL);
     SetTargetFPS(60);

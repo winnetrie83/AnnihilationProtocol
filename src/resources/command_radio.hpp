@@ -18,6 +18,8 @@ public:
                 const Settings::GameSettings& settings, float dt);
     void preview(const Settings::GameSettings& settings,bool onAudioPage,bool requested);
     void result(int winner,unsigned team);
+    // Also lower the music during the user-initiated test in Audio settings.
+    bool talking() const {return speaking!=Count||previewing;}
     void reset();
 private:
     enum Cue { Online, HQAttack, HQLost, Capturing, Contested, Secured, Lost,

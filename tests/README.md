@@ -1,4 +1,4 @@
-# Headless regression tests – Annihilation Protocol 0.3.6
+# Headless regression tests – Annihilation Protocol 0.4.0
 
 Run from the root of the full project (including its original maps).
 
@@ -42,7 +42,7 @@ the game first. Firewall or sandbox restrictions can prevent socket tests.
 Native graphics/audio, Windows build and discovery between physical machines
 are not verified by these tests. The CMD script is provided for target-PC testing.
 
-Extract the 0.3.6 source update over the full 0.3.5 project. Keep the original assets and maps. All clients should run the same game version on protocol 62.
+Extract the 0.4.0 source update over the full 0.3.6 project. Keep the original assets and maps. All clients should run the same game version on protocol 62.
 
 ## Audio and startup acceptance test
 
@@ -52,6 +52,15 @@ Extract the 0.3.6 source update over the full 0.3.5 project. Keep the original a
 4. Test the six engines, vehicle damage, throttle and braking. Hold and release both specialist weapons. Check for contact sounds on a target and silence after leaving the match.
 5. Open an explosive crate safely, then shoot another. Only the safe payout should produce the pickup cue. Test mines, building capture, a contested site and a prolonged HQ attack.
 6. In LAN, check that only your own team receives its HQ alerts. Finish a match with Settings open on one client. Return to the results screen and check for a single announcement. Draws are silent.
+
+## Soundtrack checks on the target PC
+
+1. Start with a 0.3.6 profile. Verify the commander, key bindings and earlier audio levels. The new Music slider starts at 38%.
+2. From the main menu, open Settings → Audio. Click Next track five times with a short pause after each click. Check all five titles and the return to Iron Dawn. Test voice should lower the music during the announcement.
+3. Disable music, save and restart. Effects and ARGUS should remain audible. Enable music again. Check master mute, the independent volume slider and resuming during a transition.
+4. Switch from the lobby into a match. Verify that Redline Convoy transitions to Cold Front, Breach Vector, Relay Zero and back. Check that the scoreboard, tactical map and deployment lower the volume without restarting the song.
+5. The editor alternates Cold Front and Relay Zero. A playtest uses the battle playlist. Return to the main menu and listen for Iron Dawn. Repeat with headphones and check for abrupt volume changes.
+6. Confirm all five OGG files are included in the offline portable folder. In a disposable copy remove one file and check that another song plays and the game remains usable.
 
 ## Windows x64 portable release acceptance test (target PC)
 

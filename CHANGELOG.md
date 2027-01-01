@@ -1,3 +1,11 @@
+## 0.4.0 - Original Soundtrack
+
+- Add five original instrumental tracks in stereo Ogg Vorbis at 48 kHz, totaling 9 minutes and 39 seconds before transitions.
+- Play Iron Dawn in the menu and lobby. Alternate Cold Front and Relay Zero in the editor. Cycle Redline Convoy, Cold Front, Breach Vector and Relay Zero during matches.
+- Crossfade tracks locally with at most two music streams. Lower the level during ARGUS messages, deployment, pause, tactical map, scoreboard and results. Skip unreadable tracks.
+- Add a dedicated volume slider, music toggle, current track title and Next track button in Settings → Audio. Keep existing controls, commander names and levels when saving older profiles in format 9.
+- Apply the source update over 0.3.6. Bundle all five tracks with the existing portable build. Keep LAN protocol 62, map format 20 and gameplay unchanged.
+
 ## 0.3.6 - Battlefield Audio & ARGUS
 
 - Add 19 English ARGUS messages with team and player filtering, priority, repeat limits, cancellation and victory or defeat announcements. Let players audition and disable the voice separately.

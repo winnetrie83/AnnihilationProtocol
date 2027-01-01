@@ -26,7 +26,7 @@ MenuAction mainMenu(const Skin& skin,int sw,int sh,std::string& commander) {
 // Volume en pauzestatus worden via referentie rechtstreeks in de applicatie aangepast.
 bool settingsMenu(const Skin& skin,int sw,int sh,Settings::GameSettings& settings,SettingsPage& state) {
     using namespace Settings;
-    state.previewVoice=false;
+    state.previewVoice=state.nextTrack=false;
     skin.drawMainMenuBackground(sw,sh);
     const float w=std::min(640.f,float(sw-32)),h=std::min(775.f,float(sh-40));
     const float x=std::floor((sw-w)/2),y=std::floor((sh-h)/2);
@@ -46,7 +46,7 @@ bool settingsMenu(const Skin& skin,int sw,int sh,Settings::GameSettings& setting
     // Header, tabs and footer stay fixed. Only the settings content scrolls.
     const Rectangle body{x+16,y+90,w-50,h-146};
     const Rectangle track{x+w-28,body.y,12,body.height};
-    const float content=state.tab==0?128.f+float(count)*28.f:state.tab==1?625.f:130.f;
+    const float content=state.tab==0?128.f+float(count)*28.f:state.tab==1?600.f:130.f;
     auto& scroll=state.scroll[state.tab];
     const auto mouse=GetMousePosition();
     scroll.update(body,track,content,mouse,GetMouseWheelMove(),IsMouseButtonPressed(MOUSE_BUTTON_LEFT),IsMouseButtonDown(MOUSE_BUTTON_LEFT),state.capture<0);
@@ -75,27 +75,40 @@ bool settingsMenu(const Skin& skin,int sw,int sh,Settings::GameSettings& setting
             if(button(state.capture==int(i)?"Press key...":key.c_str(),{left+width-148,yy,148,25},state.capture<0))state.capture=int(i);
         }
     }else if(state.tab==1){
-        auto volume=[&](const char* title,float& value,float yy){
-            label(TextFormat("%s: %d%%",title,int(value*100+.5f)),{left,yy,width,24},20);
-            const Rectangle bar{left+64,yy+29,width-128,16};
+        const float half=(width-10.f)/2;
+        float yy=base+4;
+        auto volume=[&](const char* title,float& value){
+            label(TextFormat("%s: %d%%",title,int(value*100+.5f)),{left,yy,width,20},18);
+            const Rectangle bar{left+64,yy+26,width-128,16};
             if(inBody(bar.y,bar.height))skin.bar(bar,value);
             if(!scroll.dragging&&CheckCollisionPointRec(mouse,body)&&CheckCollisionPointRec(mouse,bar)&&IsMouseButtonDown(MOUSE_BUTTON_LEFT))value=std::clamp((mouse.x-bar.x)/bar.width,0.f,1.f);
-            if(button("-",{left,yy+23,54,30}))value=std::max(0.f,value-.05f);
-            if(button("+",{left+width-54,yy+23,54,30}))value=std::min(1.f,value+.05f);
+            if(button("-",{left,yy+21,54,26}))value=std::max(0.f,value-.05f);
+            if(button("+",{left+width-54,yy+21,54,26}))value=std::min(1.f,value+.05f);
+            yy+=54;
         };
-        volume("Master volume",settings.master,base+4);
-        volume("Weapons",settings.weapons,base+70);
-        volume("Impacts and explosions",settings.effects,base+136);
-        volume("Vehicle engines",settings.engines,base+202);
-        volume("Movement",settings.movement,base+268);
-        volume("Ambience",settings.ambience,base+334);
-        volume("Interface",settings.interfaceVolume,base+400);
-        volume("ARGUS voice",settings.commanderVolume,base+466);
-        const float half=(width-10.f)/2;
-        if(button(settings.argusEnabled?"ARGUS voice: on":"ARGUS voice: off",{left,base+531,half,34}))settings.argusEnabled=!settings.argusEnabled;
-        const bool audible=IsAudioDeviceReady()&&settings.argusEnabled&&!settings.muted&&settings.master>0&&settings.commanderVolume>0;
-        state.previewVoice=button("Test voice",{left+half+10,base+531,half,34},audible);
-        if(button(settings.muted?"Unmute audio":"Mute audio",{left,base+575,width,34}))settings.muted=!settings.muted;
+        volume("Master volume",settings.master);
+        volume("Music",settings.music);
+        const bool device=IsAudioDeviceReady();
+        const bool audible=device&&!settings.muted&&settings.master>0;
+        const bool hasTrack=state.trackTitle&&*state.trackTitle;
+        const bool playing=audible&&settings.musicEnabled&&settings.music>0&&hasTrack;
+        const char* status=!device?"No audio device":!settings.musicEnabled?"Music off":
+            !audible||settings.music<=0?"Music muted":!hasTrack?"No track available":"Now playing";
+        label(status,{left,yy,190,20},15,Theme::muted);
+        if(device&&hasTrack)label(state.trackTitle,{left+200,yy,width-200,20},17,playing?Theme::glow:Theme::muted);
+        yy+=26;
+        if(button(settings.musicEnabled?"Music: on":"Music: off",{left,yy,half,32}))settings.musicEnabled=!settings.musicEnabled;
+        state.nextTrack=button("Next track",{left+half+10,yy,half,32},playing);
+        yy+=42;
+        volume("Weapons",settings.weapons);
+        volume("Impacts and explosions",settings.effects);
+        volume("Vehicle engines",settings.engines);
+        volume("Movement",settings.movement);
+        volume("Ambience",settings.ambience);
+        volume("Interface",settings.interfaceVolume);
+        volume("ARGUS voice",settings.commanderVolume);
+        if(button(settings.argusEnabled?"ARGUS voice: on":"ARGUS voice: off",{left,yy,half,32}))settings.argusEnabled=!settings.argusEnabled;
+        state.previewVoice=button("Test voice",{left+half+10,yy,half,32},audible&&settings.argusEnabled&&settings.commanderVolume>0);
     }else{
         label("Display",{left,base+4,width,26},23);
         if(button("Toggle fullscreen (F11)",{left,base+38,width,38}))ToggleFullscreen();
@@ -109,6 +122,7 @@ bool settingsMenu(const Skin& skin,int sw,int sh,Settings::GameSettings& setting
     }
     skin.divider({x+16,y+h-49,w-32,2});
     if(state.tab==0&&skin.button("Reset keybinds",{x+16,y+h-40,142,30},state.capture<0))settings.resetKeys();
+    if(state.tab==1&&skin.button(settings.muted?"Unmute audio":"Mute audio",{x+16,y+h-40,180,30}))settings.muted=!settings.muted;
     if(state.capture>=0)Skin::label("Press a key / Esc cancels",{x+166,y+h-40,w-360,30},14,GOLD,true);
     return skin.button("Save & back",{x+w-176,y+h-40,160,30},state.capture<0);
 }

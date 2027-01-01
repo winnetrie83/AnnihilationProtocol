@@ -10,7 +10,8 @@ MenuAction mainMenu(const Skin& skin,int width,int height,std::string& commander
 struct SettingsPage {
     int tab=0,capture=-1;
     std::array<ScrollRegion,3> scroll{};
-    bool previewVoice=false;
+    const char* trackTitle=nullptr;
+    bool previewVoice=false,nextTrack=false;
 };
 bool settingsMenu(const Skin& skin,int width,int height,Settings::GameSettings& settings,SettingsPage& state);
 enum class PauseAction { None, Resume, Settings, Leave };

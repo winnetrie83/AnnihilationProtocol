@@ -5,7 +5,7 @@
 Annihilation Protocol is een in ontwikkeling zijnde tank- en infanteriegame voor het vak C++ binnen de opleiding Elektronica-ICT aan Hogeschool PXL. Je bestuurt zelf een soldaat of voertuig, werkt samen met je team, verovert bouwplaatsen, beheert grondstoffen en probeert het vijandelijke team uit te schakelen. De ingebouwde map editor maakt het mogelijk om eigen speelvelden en herbruikbare objecten te ontwerpen.
 
 - **Auteur:** Timmy Verrept (Winnetrie)
-- **Huidige codeversie:** 0.3.6 (Battlefield Audio & ARGUS), boven op 0.3.5
+- **Huidige codeversie:** 0.4.0 (Original Soundtrack), boven op 0.3.6
 - **Mapformaat:** 20 | **LAN-protocol:** 62
 - **Repository:** [winnetrie83/AnnihilationProtocol](https://github.com/winnetrie83/AnnihilationProtocol)
 - **Ontwikkelstatus:** speelbaar prototype; verdere balans, tests en afwerking gepland.
@@ -77,6 +77,7 @@ Open **Settings → Audio** en gebruik **Test voice** om het stemvolume van ARGU
 | Regelaar | Wat je hoort |
 |---|---|
 | Master volume | Het gezamenlijke volume van alle kanalen |
+| Music | Achtergrondmuziek van het menu, de editor en de wedstrijd |
 | Weapons | Schoten, naderende raketten, vlammenwerper en microgolfstraal |
 | Impacts and explosions | Inslagen, schade, explosies, interacties, koepels en reparaties |
 | Vehicle engines | Motorgeluid per tanktype, inclusief starten, stoppen en motorschade |
@@ -87,13 +88,29 @@ Open **Settings → Audio** en gebruik **Test voice** om het stemvolume van ARGU
 
 ARGUS meldt onder meer betwiste posities, de bouw van gebouwen, radarwijzigingen en aanvallen op het eigen HQ. Dringende berichten krijgen voorrang. Een waarschuwing voor hetzelfde aanhoudende gevaar wordt tijdelijk onderdrukt. Je hoort het afhaalsignaal voor grondstoffen alleen bij een werkelijke toename van de voorraad.
 
+### Soundtrack
+
+Open in het hoofdmenu **Settings → Audio** en klik op **Next track** om de vijf instrumentale nummers te beluisteren. **Now playing** toont de titel. Het standaardvolume voor **Music** is 38%. Met **Music: on/off** schakel je uitsluitend de muziek aan of uit. Het volume en die keuze worden opgeslagen met **Save & back**. Instellingen uit versies 1 tot en met 8 van het profiel blijven leesbaar. Het nieuwe profiel heeft versie 9.
+
+| Nummer | Duur | Waar je het hoort |
+|---|---:|---|
+| Iron Dawn | 1 min 36 s | Hoofdmenu en lobby |
+| Redline Convoy | 1 min 59 s | Eerste nummer van de wedstrijd |
+| Cold Front | 2 min 06 s | Wedstrijd en editor |
+| Breach Vector | 1 min 58 s | Wedstrijd |
+| Relay Zero | 1 min 59 s | Wedstrijd en editor |
+
+Tijdens een wedstrijd wisselen de vier nummers elkaar in deze volgorde af. De afspeellijst loopt door bij het openen van de tactische kaart, het klassement en de instellingen. Tijdens het kiezen van een klasse, in het pauzemenu, op de kaart, op het klassement en bij de uitslag gaat de muziek zachter. Zodra ARGUS spreekt, zakt het volume tijdelijk verder. Met **Test voice** kun je dit ook in het audiomenu horen.
+
+De nummers staan lokaal in `assets/Annihilation Protocol Sounds/Music/` als stereo Ogg Vorbis op 48 kHz. De speler leest maximaal twee bestanden tegelijk voor een vloeiende overgang. De keuze van de muziek is lokaal en heeft geen invloed op de LAN-simulatie. Als een bestand ontbreekt of niet leesbaar is, zoekt de speler eerst een alternatief in dezelfde afspeellijst.
+
 ## Installeren en compileren
 
 ### Vereiste 20: 20. working build manual as readme on GitHub (project must be possible to build from scratch on a clean PC)
 
 ### Portable Windows-release (voor testers)
 
-Testers hebben **geen Qt Creator, compiler, CMake, raylib of internetverbinding** nodig voor singleplayer. Download de complete `AnnihilationProtocol_v0.3.6_Windows_x64_Portable.zip`, pak de volledige map uit en start `AnnihilationProtocol.exe`. De portable release is bedoeld voor 64-bit Windows 10/11. Voor LAN moet de speler zo nodig de Windows Firewall-toegang voor het vertrouwde privénetwerk toestaan; alle spelers gebruiken protocol 62. De executable is niet digitaal ondertekend.
+Testers hebben **geen Qt Creator, compiler, CMake, raylib of internetverbinding** nodig voor singleplayer. Download de complete `AnnihilationProtocol_v0.4.0_Windows_x64_Portable.zip`, pak de volledige map uit en start `AnnihilationProtocol.exe`. De portable release is bedoeld voor 64-bit Windows 10/11. Voor LAN moet de speler zo nodig de Windows Firewall-toegang voor het vertrouwde privénetwerk toestaan; alle spelers gebruiken protocol 62. De executable is niet digitaal ondertekend.
 
 **Release maken (op de ontwikkel-pc, vanuit Windows CMD in de projecthoofdmap):**
 
@@ -152,7 +169,7 @@ Als de repository privé is, moet Git eerst toegang tot de repository hebben. Bi
 
 CMake kopieert `assets/` na het bouwen naar de uitvoermap. De ontwikkelbuild kent daarnaast de paden van de bronmap en kaarten. Kaarten worden in een ontwikkelomgeving opgeslagen in `maps/custom/`, herbruikbare objecten in `maps/objects/`; voor verpakte builds wordt zo nodig een schrijfbare app-data-map gebruikt.
 
-Pak de **bronupdate 0.3.6** uit in de hoofdmap van een volledig 0.3.5-project, naast `CMakeLists.txt`. Bevestig het overschrijven van de meegeleverde bestanden en bouw de game opnieuw. Behoud de bestaande assets, kaarten en lokale instellingen. CMake kopieert de nieuwe audio en de achtergrond mee. De bronupdate bevat geen uitvoerbaar bestand. Voor testers gebruik je de portable ZIP uit `dist/`. Gebruik op alle pc’s dezelfde spelversie. Het LAN-protocol blijft 62 en het kaartformaat blijft 20.
+Pak de **bronupdate 0.4.0** uit in de hoofdmap van een volledig 0.3.6-project, naast `CMakeLists.txt`. Bevestig het overschrijven van de meegeleverde bestanden en bouw de game opnieuw. Behoud de bestaande assets, kaarten en lokale instellingen. CMake kopieert de vijf nieuwe muziekbestanden mee. De portable release bevat ook de volledige soundtrack. De bronupdate bevat geen uitvoerbaar bestand. Voor testers gebruik je de portable ZIP uit `dist/`. Gebruik op alle pc’s dezelfde spelversie. Het LAN-protocol blijft 62 en het kaartformaat blijft 20.
 
 **Problemen oplossen:** controleer bij ontbrekende textures of de volledige assetmap aanwezig is; bouw daarna opnieuw. Als FetchContent faalt, controleer internettoegang/GitHub of installeer raylib 5.5 lokaal. Bij linkerfouten controleer de compilerkit en de CMake-cache. Bij Windows LAN-problemen controleer de firewall en hetzelfde protocolnummer op alle computers.
 
@@ -429,7 +446,7 @@ Status: **Aanwezig** = implementatie zichtbaar; **Deels** = verdere verificatie,
 
 Deze release breidt de reproduceerbare C++17-tests uit in [tests/headless_regression.cpp](tests/headless_regression.cpp). Start de tests vanuit de repository met `bash tests/run_headless.sh` (Linux) of `tests\run_headless.cmd` (Windows CMD met MinGW). Raylib is niet vereist voor deze tests; het project behoudt één eigen CMake-target.
 
-De headless tests voor 0.3.6 zijn geslaagd onder Linux, inclusief de tien bestaande kaarten en prefabs, de nieuwe spelmeldingen, aankoop en verovering, loot, AI en lokale TCP/UDP-synchronisatie. Alle C++17-bronbestanden zijn afzonderlijk gecompileerd met de raylib 5.5-header. De editor geeft twee bestaande waarschuwingen voor inspringing. Aanvullende ontwikkeltests met gesimuleerde raylib-functies controleerden de stemprioriteit, positionering, ondergronden, levensduur van geluiden en het laadscherm. Deze tijdelijke controles vallen buiten het headless script. Geluidsbalans, native rendering, de Windows-release en LAN tussen fysieke machines vragen een test op de doelhardware.
+De headless tests voor 0.4.0 zijn geslaagd onder Linux, inclusief de tien bestaande kaarten en prefabs, de nieuwe spelmeldingen, aankoop en verovering, loot, AI en lokale TCP/UDP-synchronisatie. Alle C++17-bronbestanden zijn afzonderlijk gecompileerd met de raylib 5.5-header. De editor geeft twee bestaande waarschuwingen voor inspringing. Aanvullende ontwikkeltests met gesimuleerde raylib-functies controleerden de stemprioriteit, positionering, ondergronden, levensduur van geluiden en het laadscherm. Deze tijdelijke controles vallen buiten het headless script. Voor de muziek is ook de echte raylib 5.5-audiocode getest met een virtuele audio-uitgang. Daarbij zijn alle vijf nummers gedecodeerd en zijn overgangen, dempen en het vrijgeven van de streams gecontroleerd. De geluidsbalans op luidsprekers, native rendering, de Windows-release en LAN tussen fysieke machines vragen een test op de doelhardware.
 
 ### Praktische acceptatietest (nog uit te voeren op de doel-pc)
 
@@ -437,6 +454,7 @@ De headless tests voor 0.3.6 zijn geslaagd onder Linux, inclusief de tien bestaa
 |---|---|
 | Verse clone en clean build | Configuratie, compilatie, startup zonder ontbrekende verplichte assets |
 | Hoofdmenu en settings | Scherm, audio en herbindbare toetsen werken; instellingen blijven bewaard |
+| Muziek | Next track doorloopt de vijf nummers vanuit het hoofdmenu. Controleer de overgangen naar editor en wedstrijd en de volumeverlaging tijdens Test voice. |
 | ARGUS | Test voice werkt, de stem is afzonderlijk regelbaar en een aanval op het HQ veroorzaakt geen stroom meldingen |
 | Beweging en wapens | Stilstaan stopt voetstappen, de beloopbare laag bepaalt de klank en speciale wapens vallen stil bij loslaten |
 | Singleplayer met AI | Lobby start, juiste teams, deployment, gevecht en matchresultaat |
@@ -454,7 +472,7 @@ Bekende beperkingen: AI-navigatie en balans zijn voorlopig; native raylib-render
 
 ### Planning
 
-- 0.3.x: native editor- en multiplayeracceptatietests, resterende UX en gameplay-stabiliteit. UML en beoordelingsvereisten bijwerken op basis van de werkende versie.
+- Voor 0.4.x staan editor- en multiplayertests op de doelhardware en verdere verbeteringen van de bediening en stabiliteit op de planning. UML en beoordelingsvereisten bijwerken op basis van de werkende versie.
 - Basisvereisten demonstreren en OOP-review afronden; aanvullende criteria één voor één auditen.
 - Native clean build en multiplayeracceptatietests uitvoeren; eventuele echte bugtickets oplossen.
 - AI, gevechtsbalans, performance, geluid en gebruikersinterface verder verfijnen.
@@ -463,6 +481,8 @@ Bekende beperkingen: AI-navigatie en balans zijn voorlopig; native raylib-render
 Deze planning beschrijft doelen, geen reeds gerealiseerde klassen of beloofde functies.
 
 ### Credits en disclaimer
+
+De vijf instrumentale nummers voor 0.4.0 zijn met generatieve hulpmiddelen voor Annihilation Protocol gecomponeerd en vervolgens gemonteerd en op elkaar afgestemd.
 
 Voor 0.3.6 zijn de illustratie, de synthetische stem van ARGUS en specifieke geluidsopnamen met generatieve hulpmiddelen gemaakt en voor het spel bewerkt. De aanvullende Foley-geluiden komen uit het meegeleverde Kenney-pakket. De oorspronkelijke licentie staat in `assets/Foley Sounds/License.txt`. De stappen op zand en metaal en de klank bij het vallen combineren bewerkte opnamen met Kenney-geluiden.
 
