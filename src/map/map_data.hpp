@@ -158,6 +158,7 @@ public:
     void ensureLayers(int count);
     int freeObjectRow(int x,int y) const;
     int placeObject(int x,int y,Cell cell);
+    std::uint64_t sightRevision() const{return geometryVersion;}
     const std::vector<BarrierBlock>& barriers() const {return barrierBlocks;}
     void addBarrier(BarrierBlock b);
     void eraseBarrier(BarrierBlock b,int prefabFilter=-1);
@@ -211,6 +212,7 @@ public:
 private:
     int freePrefabId() const;
     std::size_t index(int x, int y) const;
+    std::uint64_t geometryVersion=1;
     int columns, rows;
     std::vector<Cell> cells;
     std::vector<BarrierBlock> barrierBlocks;

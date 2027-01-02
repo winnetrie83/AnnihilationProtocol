@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(AnnihilationProtocol VERSION 0.4.4 LANGUAGES C CXX)
+project(AnnihilationProtocol VERSION 0.4.5 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -118,6 +118,7 @@ add_executable(AnnihilationProtocol
     src/settings/keyboard_layout.cpp
     src/settings/game_settings.hpp
     src/settings/game_settings.cpp
+    src/ui/fog_shadows.hpp
     src/ui/tactical_intel.hpp
     src/rendering/fog_overlay.hpp
     src/ui/scroll_region.hpp
@@ -143,6 +144,8 @@ add_executable(AnnihilationProtocol
     src/world/commander_ai.cpp
     src/world/commander_ai.hpp
     src/world/vision.hpp
+    src/world/sight_map.cpp
+    src/world/sight_map.hpp
     src/world/combat_units.cpp
     src/world/area_beams.cpp
     src/world/player_interaction.cpp

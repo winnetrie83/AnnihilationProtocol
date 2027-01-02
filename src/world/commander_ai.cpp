@@ -11,32 +11,76 @@ float range(const CombatUnit& u){return isTank(u.type)?unitSpec(u.type).driver.r
 constexpr int spacing=32;
 enum Goal {Explore,Capture,Attack,Investigate,Defend,Return,Repair,CollectSalvage,Mount};
 }
-bool CommanderAI::Intel::sees(Vec p,float limit)const{for(auto s:sensors)if(dist(s.first,p)<=std::min(s.second,limit))return true;return false;}
 void CommanderAI::observe(const World& w,Intel& in,std::uint8_t team,unsigned tick){
-    const auto& m=w.mapData();if(in.width==m.width()&&in.height==m.height()&&tick<in.tick+12&&in.tick)return;
-    if(in.width!=m.width()||in.height!=m.height()){in={};in.width=m.width();in.height=m.height();in.sites.resize(m.width()*m.objectRows());in.explored.resize(in.sites.size());}
-    in.tick=tick+1;in.sensors.clear();in.knownStructures.clear();
-    for(auto& u:w.units())if(u.team==team&&u.alive()&&u.present())in.sensors.emplace_back(u.pos,sightRange(u));
-    for(int y=0;y<m.objectRows();++y)for(int x=0;x<m.width();++x){const auto& c=m.at(x,y);if(isStructure(c.object)&&c.team==team)in.sensors.emplace_back(center(c,y*m.width()+x,m.width(),m.height()),structureSight);}
-    // Never refresh hidden cells with their live contents. Own structures are radio reports.
-    for(int i=0;i<int(in.sites.size());++i){auto& saved=in.sites[i];const auto& live=m.at(i%m.width(),i/m.width());Vec p=center(live,i,m.width(),m.height());
-        if(in.sees({float(i%m.width()*tile+32),float((i/m.width()%m.height())*tile+32)}))in.explored[i]=tick+1;
-        saved.current=in.sees(p)||(isStructure(live.object)&&live.team==team);
-        if(saved.current){saved={live,tick,true,true};in.explored[i]=tick+1;}
-        else if(saved.known&&isStructure(saved.cell.object)&&saved.cell.team==team){ // ownership lost: no new enemy intel
-            saved.cell.object=platformFor(saved.cell.object);saved.cell.team=neutralTeam;saved.cell.structureHealth=0;saved.cell.buildRemaining=0;
+    const auto& m=w.mapData();
+    const int slots=m.width()*m.objectRows();
+    if(in.width!=m.width()||in.height!=m.height()||int(in.sites.size())!=slots){
+        in={};
+        in.width=m.width();
+        in.height=m.height();
+        in.sites.resize(slots);
+        in.explored.resize(m.width()*m.height());
+    }
+    // Bots on the same team share one observation per simulation tick.
+    // A unit leaving a doorway must stop being a live target immediately.
+    if(in.observed==tick+1)return;
+    in.observed=tick+1;
+    in.sensors=w.sightObservers(team);
+    const auto& sight=w.sight();
+    if(tick>=in.nextSurvey){
+        // Stationary scenery can be surveyed less often than moving contacts.
+        // Each physical tile needs one exploration record, independent of layers.
+        in.nextSurvey=tick+13;
+        in.knownStructures.clear();
+        for(const auto& sensor:in.sensors){
+            const int x0=std::max(0,int((sensor.pos.x-sensor.range)/tile));
+            const int y0=std::max(0,int((sensor.pos.y-sensor.range)/tile));
+            const int x1=std::min(in.width-1,int((sensor.pos.x+sensor.range)/tile));
+            const int y1=std::min(in.height-1,int((sensor.pos.y+sensor.range)/tile));
+            for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x){
+                auto& explored=in.explored[y*in.width+x];
+                const Vec pos{x*tile+tile*.5f,y*tile+tile*.5f};
+                if(explored!=tick+1&&dist(sensor.pos,pos)<=sensor.range&&sight.clear(sensor.pos,pos,sensor.site))
+                    explored=tick+1;
+            }
         }
-        if(saved.known&&isStructure(saved.cell.object))in.knownStructures.push_back(i);
+        for(int i=0;i<slots;++i){
+            auto& saved=in.sites[i];
+            const auto& live=m.at(i%in.width,i/in.width);
+            if(live.object==Object::None&&!saved.known)continue;
+            // A site may block the view beyond its own front, but not of itself.
+            const bool owned=isStructure(live.object)&&live.team==team;
+            const auto seen=[&](const Cell& cell){
+                return sight.sees(in.sensors,center(cell,i,in.width,in.height),10000.f,i);
+            };
+            if(owned||(live.object!=Object::None&&seen(live))){
+                saved={live,tick,true,true};
+                in.explored[i%in.explored.size()]=tick+1;
+            }else if(saved.known){
+                saved.current=false;
+                // Erasure resets the live offset. Check the last observed position
+                // instead of revealing destruction through an adjacent wall.
+                if(seen(saved.cell))saved={};
+                else if(isStructure(saved.cell.object)&&saved.cell.team==team){
+                    saved.cell.object=platformFor(saved.cell.object);
+                    saved.cell.team=neutralTeam;
+                    saved.cell.structureHealth=0;
+                    saved.cell.buildRemaining=0;
+                }
+            }
+            if(saved.known&&isStructure(saved.cell.object))in.knownStructures.push_back(i);
+        }
     }
     for(auto& c:in.contacts)c.current=false;
     for(auto& u:w.units()){
-        if(u.team==team||w.concealed(u.pos)||!u.alive()||!u.present()||!in.sees(u.pos,u.camouflaged?stealthRevealRange:10000.f))continue;
+        if(u.team==team||!u.alive()||!u.present())continue;
+        if(!sight.sees(in.sensors,u.pos,u.camouflaged?stealthRevealRange:10000.f))continue;
         if(u.team==neutralTeam&&!isDefenseTurret(u.type)&&!(isTank(u.type)&&u.unmanned))continue;
         auto it=std::find_if(in.contacts.begin(),in.contacts.end(),[&](auto& c){return c.id==u.id;});
         Contact seen{u.id,u.pos,{},u.type,u.health,tick,true,u.team==neutralTeam,u.unmanned};
         if(it==in.contacts.end())in.contacts.push_back(seen);else{if(tick>it->seen&&tick-it->seen<60){float seconds=(tick-it->seen)/60.f;seen.velocity={(u.pos.x-it->pos.x)/seconds,(u.pos.y-it->pos.y)/seconds};if(dist({},seen.velocity)>360)seen.velocity={};}*it=seen;}
     }
-    in.contacts.erase(std::remove_if(in.contacts.begin(),in.contacts.end(),[&](auto& c){return !c.current&&(tick-c.seen>600||in.sees(c.pos,stealthRevealRange));}),in.contacts.end());
+    in.contacts.erase(std::remove_if(in.contacts.begin(),in.contacts.end(),[&](auto& c){return !c.current&&(tick-c.seen>600||sight.sees(in.sensors,c.pos,stealthRevealRange));}),in.contacts.end());
 }
 std::vector<Vec> CommanderAI::route(const World& w,const Intel& in,const CombatUnit& u,Vec target,float stop)const{
     const int cols=in.width*tile/spacing,rows=in.height*tile/spacing,n=cols*rows;
@@ -48,15 +92,30 @@ std::vector<Vec> CommanderAI::route(const World& w,const Intel& in,const CombatU
         for(int y=std::max(0,int((p.y-reach)/spacing));y<=std::min(rows-1,int((p.y+reach)/spacing));++y)
         for(int x=std::max(0,int((p.x-reach)/spacing));x<=std::min(cols-1,int((p.x+reach)/spacing));++x){int i=y*cols+x;if(!blocked[i]&&Physics::overlaps(Physics::circle(point(i),r),shape))blocked[i]=1;}
     };
-    for(const auto& b:w.mapData().barriers()){
-        auto shape=w.barrierCollider(b);
-        // Long barrier runs can extend beyond vision: mark only observed grid points.
-        int x0=std::max(0,int((b.x-r)/spacing)),x1=std::min(cols-1,int((b.x+b.w+r)/spacing));
-        int y0=std::max(0,int((b.y-r)/spacing)),y1=std::min(rows-1,int((b.y+b.h+r)/spacing));
+    const auto& sight=w.sight();
+    for(const auto& sensor:in.sensors)for(int id:sight.nearby(sensor.pos,sensor.range)){
+        const auto& b=sight.block(id);
+        if(b.site>=0)continue; // Object layers are recorded in the team's site memory below.
+        // A barrier may span the whole map. Restrict checks to nearby grid
+        // points and only mark the part of its front face that can be seen.
+        const Vec s=sensor.pos;
+        const float reach=sensor.range+2*r+spacing;
+        const int x0=std::max(0,int(std::max(b.left-r,s.x-reach)/spacing));
+        const int y0=std::max(0,int(std::max(b.top-r,s.y-reach)/spacing));
+        const int x1=std::min(cols-1,int(std::min(b.right+r,s.x+reach)/spacing));
+        const int y1=std::min(rows-1,int(std::min(b.bottom+r,s.y+reach)/spacing));
+        const Vec front{std::clamp(s.x,b.left,b.right),std::clamp(s.y,b.top,b.bottom)};
         for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x){
-            int i=y*cols+x;Vec p=point(i);
-            Vec nearest{std::clamp(p.x,float(b.x),float(b.x+b.w)),std::clamp(p.y,float(b.y),float(b.y+b.h))};
-            if(!blocked[i]&&in.sees(nearest)&&Physics::overlaps(Physics::circle(p,r),shape))blocked[i]=1;
+            const int i=y*cols+x;
+            if(blocked[i])continue;
+            const Vec p=point(i);
+            const Vec nearest{std::clamp(p.x,b.left,b.right),std::clamp(p.y,b.top,b.bottom)};
+            if(dist(p,nearest)>=r)continue;
+            auto visible=[&](Vec face){
+                return dist(nearest,face)<=r+spacing&&dist(s,face)<=sensor.range&&sight.clear(s,face,sensor.site);
+            };
+            if((s.x!=front.x&&visible({front.x,nearest.y}))||
+               (s.y!=front.y&&visible({nearest.x,front.y})))blocked[i]=1;
         }
     }
     for(int i=0;i<int(in.sites.size());++i)if(in.sites[i].known&&in.sites[i].cell.blocks())mark(w.objectCollider(in.sites[i].cell,i%in.width,i/in.width));
@@ -126,7 +185,7 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick){
                 // On arrival, look for and fight the threat rather than walking into the HQ wall.
                 if(dist(u.pos,s.pos)>220.f)offer((s.headquarters?230.f:defensive?170.f:112.f)-(tick-s.tick)*.06f,s.pos,Defend);
             }
-            else if(!s.distress&&s.team!=p.team){bool audible=false;for(auto sensor:in.sensors)if(dist(sensor.first,s.pos)<s.radius){audible=true;break;}if(audible)offer(142.f-(tick-s.tick)*.09f,s.pos,Investigate);}}
+            else if(!s.distress&&s.team!=p.team){bool audible=false;for(const auto& sensor:in.sensors)if(dist(sensor.pos,s.pos)<s.radius){audible=true;break;}if(audible)offer(142.f-(tick-s.tick)*.09f,s.pos,Investigate);}}
         for(auto& c:in.contacts){
             if(c.current&&c.unmanned&&isTank(c.type)&&!p.vehicle&&canDriveVehicles(u.type)&&(c.neutral||canHackVehicles(u.type))){offer(armored?150:115,c.pos,Mount,-1,c.id);continue;}
             if(c.neutral){if(captureRole&&c.current&&isDefenseTurret(c.type)&&(!p.vehicle||!enemyNear))offer(economic?155:105,c.pos,Capture,-1,c.id);continue;}
@@ -147,7 +206,7 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick){
         }
         if(!p.vehicle&&canDriveVehicles(u.type)&&!enemyNear)for(auto& ally:w.units())if(ally.team==p.team&&ally.alive()&&ally.present()&&isTank(ally.type)&&ally.unmanned&&ally.health>unitSpec(ally.type).health*.3f&&!ally.nextMainAmmo().empty())offer(armored?145:105,ally.pos,Mount,-1,ally.id);
         if(canRepair)for(auto& ally:w.units())if(ally.team==p.team&&ally.alive()&&ally.present()&&!isPlayableClass(ally.type)&&ally.health<unitSpec(ally.type).health*.8f)offer(145,ally.pos,Repair,-1,ally.id);
-        for(auto& drop:w.salvage())if(in.sees(drop.pos))offer(economic?115:70,drop.pos,CollectSalvage);
+        for(auto& drop:w.salvage())if(w.sight().sees(in.sensors,drop.pos))offer(economic?115:70,drop.pos,CollectSalvage);
         if(hqSite>=0){if(wantsEngineer&&!captureRole)offer(500.f,hq,Return,hqSite);if(empty||needsRecovery)offer(empty?420:190,hq,Return,hqSite);if(defensive&&hqDist>480)offer(105,hq,Defend,hqSite);}
         // Explore old/unknown sectors, spread bots using a stable sector preference.
         for(int y=1;y<in.height;y+=4)for(int x=1;x<in.width;x+=4){int i=y*in.width+x;Vec pos{float(x*tile+32),float(y*tile+32)};if(dist(u.pos,pos)<110)continue;float age=in.explored[i]?std::min(70.f,float(tick+1-in.explored[i])*.015f):95.f;offer(age+(float((i*37+id*71)%31))-(defensive&&hqSite>=0?dist(hq,pos)*.08f:0),pos,Explore,i);}
@@ -160,7 +219,10 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick){
     if(tick>=b.nextStuck){if(dist(b.lastPos,u.pos)<5&&dist(b.goal,u.pos)>100)++b.stuck;else b.stuck=0;b.lastPos=u.pos;b.nextStuck=tick+60;if(b.stuck)b.nextPath=0;if(b.stuck>=3&&b.kind!=Return){b.avoided=b.goal;b.avoidUntil=tick+480;b.nextPlan=0;b.stuck=0;}}
     Vec target=b.goal,velocity{};bool attack=false,repair=false;
     if(b.kind==Attack&&b.target){for(auto& c:in.contacts)if(c.id==b.target&&c.current&&!c.neutral){target=c.pos;velocity=c.velocity;attack=true;break;}}
-    if(b.kind==Attack&&b.objective>=0){auto& s=in.sites[b.objective];attack=s.current&&isFunctionalStructure(s.cell.object)&&s.cell.team!=p.team&&s.cell.team!=neutralTeam;}
+    if(b.kind==Attack&&b.objective>=0&&w.sight().sees(in.sensors,target,10000.f,b.objective)){
+        const auto* site=w.structureCell(b.objective);
+        attack=site&&isFunctionalStructure(site->object)&&site->team!=p.team&&site->team!=neutralTeam;
+    }
     if(canRepair&&b.kind==Repair&&b.target){for(auto& ally:w.units())if(ally.id==b.target&&ally.team==p.team&&ally.alive()&&ally.present()&&ally.health<unitSpec(ally.type).health){target=ally.pos;repair=true;break;}}
     if(canRepair&&b.kind==Repair&&b.objective>=0){
         const auto* c=w.structureCell(b.objective);
@@ -171,7 +233,13 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick){
             if(edge<1.f)target={u.pos.x+(target.x-u.pos.x)*edge,u.pos.y+(target.y-u.pos.y)*edge};
         }
     }
-    const float d=dist(u.pos,target);bool clear=(attack||repair)&&d<=sightRange(u)&&w.clearShot(u.pos,target,b.objective);
+    // A teammate can spot an enemy behind a wall. Even then, the firing
+    // unit needs its own view and an unobstructed physical shot.
+    const float d=dist(u.pos,target);
+    const auto clearFromHere=[&](Vec pos){
+        return w.sight().clear(u.pos,pos,-1,b.objective)&&w.clearShot(u.pos,pos,b.objective);
+    };
+    const bool clear=(attack||repair)&&d<=sightRange(u)&&clearFromHere(target);
     float stop=b.kind==Capture?(p.vehicle?145.f:105.f):b.kind==Mount?55.f:b.kind==Return?240.f:repair?110.f:attack&&clear?reach*.68f:attack?std::max(70.f,reach*.25f):30.f;
     if(b.kind==Defend)stop=b.objective>=0?180.f:150.f;
     if(b.kind==Capture&&p.vehicle&&!enemyNear&&d<=stop+6&&tick%30==id%30)order.actions.push_back({Action::Interact,u.aim});
@@ -194,7 +262,12 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick){
     // Local collision sensing and alternate headings, not remote enemy knowledge.
     if(moving){for(float offset:{0.f,35.f,-35.f,70.f,-70.f,110.f,-110.f,180.f}){auto dir=AnnihilationProtocol::forward(move+offset);Vec next{u.pos.x+dir.x*20,u.pos.y+dir.y*20};if(!w.blockedUnit(u,next,move+offset)){move+=offset;break;}}}
     // Predict from observed motion, not from a hidden unit's current state.
-    Vec aimTarget=target;if(attack&&clear){float travel=std::min(.8f,d/std::max(1.f,unitSpec(u.type).shotSpeed));aimTarget.x+=velocity.x*travel;aimTarget.y+=velocity.y*travel;}
+    Vec aimTarget=target;
+    if(attack&&clear&&(velocity.x!=0.f||velocity.y!=0.f)){
+        const float travel=std::min(.8f,d/std::max(1.f,unitSpec(u.type).shotSpeed));
+        const Vec predicted{target.x+velocity.x*travel,target.y+velocity.y*travel};
+        if(clearFromHere(predicted))aimTarget=predicted;
+    }
     float aim=move;
     if(attack||repair)aim=p.vehicle?angle(u.pos,aimTarget):infantryAim(u,aimTarget);
     if(attack&&clear&&d<reach*.48f&&!aggressive&&!moving){move=angle(target,u.pos);moving=true;}

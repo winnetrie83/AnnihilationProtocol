@@ -69,7 +69,7 @@ void drawTacticalMap(const Battlefield::World& world,const TacticalIntel& intel,
     if(right>left&&bottom>top)DrawRectangleLinesEx({left,top,right-left,bottom-top},1,Fade(WHITE,.7f));
     const float radius=large?4.f:2.5f;
     for(const auto& u:world.units()){
-        if(u.id==world.controlled().id||(u.team!=world.team()&&world.concealed(u.pos))||!intel.detects(u))continue;
+        if(u.id==world.controlled().id||!intel.detects(u))continue;
         const auto pos=p.point(u.pos);
         if(u.unmanned&&isTank(u.type)){
             DrawRectangleLinesEx({pos.x-radius-1,pos.y-radius-1,2*radius+2,2*radius+2},1.5f,parked);

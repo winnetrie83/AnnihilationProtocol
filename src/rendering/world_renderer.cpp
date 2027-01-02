@@ -117,14 +117,20 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
         });
     };
     EffectCover cover(camera,viewport);
-    // Fade a complete overhead layer of a placed prefab when a friendly unit
-    // enters any of its opaque tiles/props. Other prefab instances stay opaque.
+    // A look through a doorway cuts away the entire matching roof layer.
+    // The pixel mask still keeps unseen rooms and corners covered.
+    std::set<std::pair<int,int>> openRoofs;
     bool visibleCanopy=false;
-    for(int l=0;l<world.mapData().layers()&&!visibleCanopy;++l)
-        for(int py=y0;py<y1&&!visibleCanopy;++py)for(int x=x0;x<x1;++x){
-            const auto& c=cellAt(x,py+l*world.mapData().height());
-            if(c.prefabId&&c.overhead()&&c.seeThrough){visibleCanopy=true;break;}
-        }
+    for(int l=0;l<world.mapData().layers();++l)for(int py=y0;py<y1;++py)for(int x=x0;x<x1;++x){
+        const int y=py+l*world.mapData().height();
+        const auto& c=cellAt(x,y);
+        if(!c.prefabId||!c.overhead()||!c.seeThrough)continue;
+        visibleCanopy=true;
+        const auto key=std::make_pair(c.prefabId,c.drawOrder);
+        if(intel&&isTileObject(c.object)&&!openRoofs.count(key)&&
+           intel->visibleArea(world.mapData().position(x,y,c),c.objectHalfExtents()))
+            openRoofs.insert(key);
+    }
     const auto fadedLayers=visibleCanopy?world.fadedPrefabLayers(world.team()):std::set<std::pair<int,int>>{};
     for(int l=0;l<world.mapData().layers();++l)for(int py=y0;py<y1;++py)for(int x=x0;x<x1;++x) {
         int y=py+l*world.mapData().height();const auto& c=cellAt(x,y);
@@ -136,8 +142,23 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
         bool tree=c.object==Object::Tree||c.object==Object::GreenTreeSmall||c.object==Object::BrownTreeLarge||c.object==Object::BrownTreeSmall;
         Layer layer=isEntranceMarker(c.object)?Layer::Entrances:(c.overhead()||(tree&&c.walkMode==WalkMode::Legacy))?Layer::Canopy:c.blocks()?Layer::Obstacles:Layer::Decals;
         Color tint=WHITE;
+        // The arrow stays above the roof but fades as a visible unit crosses
+        // the threshold. A hidden contact must never trigger the fade.
+        if(intel&&isEntranceMarker(c.object)){
+            float opacity=1.f;
+            for(const auto& u:world.units()){
+                const float gap=std::max(std::abs(pos.x-u.pos.x)-h.x,std::abs(pos.y-u.pos.y)-h.y);
+                if(gap<u.radius()&&intel->detects(u))
+                    opacity=std::min(opacity,std::clamp(gap/std::max(1.f,u.radius()),.12f,1.f));
+            }
+            tint=Fade(WHITE,opacity);
+        }
         if(c.overhead()&&c.seeThrough){
-            if(c.prefabId){if(fadedLayers.count({c.prefabId,c.drawOrder}))tint=Fade(WHITE,.45f);}
+            // The final fog overlay clips this cutaway to the visible floor.
+            // EffectCover still clips shots for an observer outside the roof.
+            if(intel&&isTileObject(c.object)&&(c.prefabId?openRoofs.count({c.prefabId,c.drawOrder})!=0:intel->visibleArea(pos,h)))
+                tint=Fade(WHITE,.18f);
+            else if(c.prefabId){if(fadedLayers.count({c.prefabId,c.drawOrder}))tint=Fade(WHITE,.45f);}
             else {auto shape=world.objectCollider(c,x,y);for(const auto& u:world.units())if(u.team==world.team()&&u.alive()&&u.present()&&Physics::overlaps(Physics::circle(u.pos,1),shape)){tint=Fade(WHITE,.45f);break;}}
         }
         if(c.overhead()&&(tint.a<255||c.opacity<100)){
@@ -149,7 +170,7 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
             offerZone(pos);
         }
         queue.add(layer,c.drawOrder,[&,pos,x,y,tint]{drawObject(cellAt(x,y),assets,pos.x,pos.y,tint);});
-        if(isStructure(c.object)&&seen(pos))queue.add(Layer::Interface,0,[&,pos,x,y,h]{
+        if(isStructure(c.object)&&(!intel||intel->seesSite(pos,y*world.mapData().width()+x)))queue.add(Layer::Interface,0,[&,pos,x,y,h]{
             const auto& cell=world.at(x,y);if(!isStructure(cell.object))return;
             const auto& spec=structureSpec(cell.object);
             float fraction=0;Color color=GRAY;const char* label=nullptr;
@@ -191,7 +212,7 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
         if(!unit.present()||unit.wreckOpacity()<=0.f)continue;
         if(!unit.alive()&&intel&&!intel->fullReveal())continue;
         ++stats.total;if(!visible(unit.pos,160.f*unit.size))continue;
-        if(unit.team!=world.team()&&world.concealed(unit.pos))continue;
+        if(!intel&&unit.team!=world.team()&&world.concealed(unit.pos))continue;
         if(intel && !intel->friendly(unit) && !seen(unit.pos))continue;
         ++stats.visible;
         const bool enemyHidden=unit.alive()&&unit.camouflaged&&unit.team!=world.team()&&(!intel||!intel->detects(unit));
@@ -371,7 +392,7 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
     if(intel&&fog)fog->draw({0,0,float(world.mapData().width()*tile),float(world.mapData().height()*tile)});
     if(const auto* selected=world.structureCell(selectedStructure);selected&&selected->object==Object::MainBuilding){
         const Vec p{float(selectedStructure%world.mapData().width()*tile+selected->offsetX),float(world.mapData().physicalY(selectedStructure/world.mapData().width())*tile+selected->offsetY)};
-        if(seen(p)||selected->team==world.team())DrawCircleLines(int(p.x),int(p.y),spawnRadius,teamTint(selected->team));
+        if(!intel||intel->seesSite(p,selectedStructure)||selected->team==world.team())DrawCircleLines(int(p.x),int(p.y),spawnRadius,teamTint(selected->team));
     }
     EndMode2D();
     EndScissorMode();

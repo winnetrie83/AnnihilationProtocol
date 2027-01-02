@@ -9,6 +9,7 @@
 #include "tactical_intel.hpp"
 #include <algorithm>
 #include <iostream>
+#include <memory>
 #include <filesystem>
 #include <fstream>
 #include <chrono>
@@ -214,6 +215,131 @@ void checkLayerFade(){
     for(auto entry:faded)require(entry.first!=other,"other prefab does not fade");
     require(w.concealed(w.playerPosition()),"existing walk-under concealment reused");
     std::cout<<"PASS whole-layer friendly-unit fade and independent prefab instances\n";
+}
+void checkSightMask(){
+    MapData map(24,24);Cell hq;hq.object=Object::MainBuilding;hq.team=0;map.setCell(16,16,hq);
+    Cell wall;wall.object=tileObject(Terrain::Grass2);wall.walkMode=WalkMode::Block;
+    wall.offsetX=51;wall.offsetY=19;wall.sizePercent=150;
+    // A one-texel wall with a doorway left of centre, rotated with the sprite.
+    std::vector<unsigned char> alpha(8*8);
+    for(int x=0;x<8;++x)if(x<2||x>=4)alpha[2*8+x]=255;
+    auto mask=std::make_shared<Physics::SpriteMask>();mask->build(8,8,alpha);
+    Physics::MaskCatalog masks;masks.objects.at(int(wall.object))=mask;
+    World w(masks);
+    for(int turn=0;turn<4;++turn){
+        wall.rotation=turn;map.setCell(5,5,wall);w.loadMap(map);
+        const auto centre=map.position(5,5,wall);
+        auto point=[&](Vec p){
+            for(int i=0;i<turn;++i)p={-p.y,p.x};
+            return Vec{centre.x+p.x,centre.y+p.y};
+        };
+        for(float x:{-12.f,38.f}){
+            const auto from=point({x,-64}),to=point({x,64});
+            require(w.sight().clear(from,to)==(x<0)&&w.clearShot(from,to)==(x<0),
+                    "scaled, offset and rotated doorway mask matches physical fire");
+        }
+    }
+}
+void checkIndoorSight(){
+    World w;MapData map(24,24);
+    Cell hq;hq.object=Object::MainBuilding;hq.team=0;map.setCell(12,12,hq);
+    auto deploy=[&](){
+        w.loadMap(map);w.setInitialResources(Economy::sandboxStock);
+        require(!w.deployPlayer(1,Object::ShotgunSoldier),"deploy sight observer");
+    };
+    auto place=[&](Cell c,int px,int py){
+        c.offsetX=px%tile;c.offsetY=py%tile;
+        const int row=map.placeObject(px/tile,py/tile,c);
+        require(row>=0,"place sight fixture");return row;
+    };
+    deploy();
+    const auto spawn=w.playerPosition();
+    const int x=int(spawn.x),y=int(spawn.y);
+    const Vec open{float(x),float(y-128)},hidden{float(x+128),float(y-128)};
+    // A 40 px door in a 2 px wall, with a walkable floor and a fading roof.
+    map.addBarrier({0,y-64,x-20,2});
+    map.addBarrier({x+20,y-64,map.width()*tile-x-20,2});
+    Cell floor;floor.object=tileObject(Terrain::Grass2);floor.walkMode=WalkMode::OnTop;floor.solid=false;
+    place(floor,x,y-64);
+    Cell roof;roof.object=Object(roofObjectStart);roof.walkMode=WalkMode::Under;roof.solid=false;roof.seeThrough=true;
+    place(roof,x,y-128);place(roof,x+128,y-128);
+    Cell soldier;soldier.object=Object::RifleSoldier;soldier.team=1;place(soldier,x,y-128);
+    soldier.team=neutralTeam;place(soldier,x+192,y-128);
+    Cell crate;crate.object=Object::WoodCrate;crate.walkMode=WalkMode::OnTop;crate.solid=false;
+    // This tile's centre is visible through the door, but the offset crate is not.
+    const int cx=(x+84)/tile,cy=place(crate,x+84,y-204);
+    deploy();
+    require(w.concealed(open)&&w.concealed(hidden)&&w.clearShot(spawn,open)&&!w.clearShot(spawn,hidden),
+            "roof covers both positions, only the door admits shots");
+    require(w.sight().clear(spawn,open)&&!w.sight().clear(spawn,hidden),"thin wall casts a shadow beside the door");
+    UI::TacticalIntel intel;intel.update(w);
+    auto opacity=[&](Vec p){
+        constexpr int step=UI::TacticalIntel::fogSpacing;
+        return intel.fogAlpha().at(int(p.y/step)*intel.fogWidth()+int(p.x/step));
+    };
+    // Change only the observations between snapshots. No simulation steps until reload.
+    auto soldierFor=[&](unsigned team)->CombatUnit&{
+        for(auto& u:w.units())if(u.team==team&&u.type==Object::RifleSoldier)return const_cast<CombatUnit&>(u);
+        throw std::runtime_error("missing sight test soldier");
+    };
+    auto& foe=soldierFor(1);auto& scout=soldierFor(neutralTeam);
+    require(intel.detects(foe)&&opacity(open)==0&&!intel.sees(hidden)&&opacity(hidden)==255,"doorway fog matches detection");
+    foe.camouflaged=true;require(!intel.detects(foe),"door does not cancel camouflage");foe.camouflaged=false;
+    CommanderAI bot;
+    require(bot.decide(w,1,5,1).input.fire,"bot fires through an open doorway");
+    foe.pos=hidden;intel.update(w);
+    require(!intel.detects(foe)&&!bot.decide(w,1,5,2).input.fire,"loss of sight stops fire before the next plan");
+    intel.cycleFog();
+    require(opacity(hidden)<255&&!intel.detects(foe),"explored map mode keeps enemies hidden");
+    intel.cycleFog();intel.update(w);
+    require(intel.detects(foe)&&!intel.actuallySees(hidden),"debug reveal bypasses display only");
+    intel.setFogEnabled(true);
+    require(opacity(hidden)==255&&intel.sees(map.position(cx,cy,Cell{}))&&intel.remembered(cx,cy).object==Object::None,
+            "debug reveal and a partly visible tile do not expose hidden objects");
+    scout.team=0;foe.camouflaged=true;intel.update(w);
+    require(intel.detects(foe)&&opacity(hidden)==0&&intel.remembered(cx,cy).object==Object::WoodCrate,
+            "nearby ally shares detection and object memory");
+    scout.team=neutralTeam;foe.health=0;
+    const_cast<Cell&>(w.at(cx,cy)).clearObject();intel.update(w);
+    require(!intel.sees(hidden)&&opacity(hidden)>0&&opacity(hidden)<255&&!intel.rememberedWrecks().count(foe.id)&&
+            intel.remembered(cx,cy).object==Object::WoodCrate,"old intelligence hides unseen wrecks and object changes");
+    scout.team=0;intel.update(w);
+    require(intel.rememberedWrecks().count(foe.id)&&intel.remembered(cx,cy).object==Object::None,
+            "renewed sight updates wrecks and object memory");
+
+    // Same tile as the floor above, now a destructible solid wall.
+    map=MapData(24,24);map.setCell(12,12,hq);
+    Cell wall=floor;wall.walkMode=WalkMode::Block;wall.solid=true;
+    const int wx=x/tile,wy=place(wall,x,y-96);
+    Cell station;station.object=Object::RadarStation;station.team=1;
+    const int sy=place(station,x,y-320),site=sy*map.width()+wx;
+    const Vec behind{float(x),float(y-180)},radar{float(x),float(y-320)};
+    deploy();intel.reset();intel.update(w);
+    require(!intel.sees(behind)&&opacity(behind)==255&&!intel.seesSite(radar,site),
+            "solid tile hides the ground and building behind it");
+    const auto before=intel.fogRevision();intel.update(w);
+    require(intel.fogRevision()==before,"unchanged sight reuses fog");
+    for(int i=0;i<95;++i)w.step({0,0,0,true},1.f/60.f);
+    intel.update(w);
+    require(w.at(wx,wy).object==Object::None&&intel.sees(behind)&&opacity(behind)==0&&intel.fogRevision()>before,
+            "destroying cover reveals the room without observer movement");
+    require(intel.seesSite(radar,site)&&!intel.sees(radar)&&intel.remembered(wx,sy).object==Object::RadarStation,
+            "a building is visible without revealing units inside its footprint");
+    // Two distant observers, then remove one without touching the map.
+    // Upload the abandoned region once and leave only dim terrain behind.
+    MapData field(32,32);
+    std::vector<CombatUnit> scouts{{Object::RifleSoldier,{200,200},0},{Object::RifleSoldier,{1800,1800},0}};
+    for(auto& u:scouts)u.health=100;
+    intel.update(field,scouts,0,0);
+    const auto old=scouts.back().pos;
+    require(opacity(old)==0,"distant scout reveals its surroundings");
+    scouts.pop_back();
+    intel.update(field,scouts,0,0);
+    require(intel.fogChanges().size()==2&&opacity(old)==160&&!intel.sees(old)&&opacity({200,200})==0,
+            "separate fog updates clear lost sight, keep exploration and preserve the other scout");
+    intel.update(MapData(8,8),{},1,0);
+    require(opacity({200,200})==255&&!intel.sees({200,200}),"resizing and switching teams resets fog memory");
+    std::cout<<"PASS rotated masks, doorway sight, thin walls, team scouting, camouflage, fog memory, AI and destroyed cover\n";
 }
 void checkExistingMaps(){
     unsigned count=0;
@@ -1068,7 +1194,7 @@ int main(){
     const auto root=std::filesystem::temp_directory_path()/("ap_regression_"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     try{
         std::filesystem::create_directories(root);
-        checkBundledMapSeed(root);checkMaps(root);checkLayeredCreator(root);checkBarrierLayer(root);checkLayerFade();checkExistingMaps();checkWorld();checkLoot(root);checkExplosiveLoot();checkInfantryHealth();checkWeaponFeedback();checkMicrowave();checkMovingBeams();checkWeaponOrigins();checkCombatEffects();checkEngineerRepair();checkEngineerCapture();checkHQElectronics();checkPolish(root);checkDestruction();checkLan(root);
+        checkBundledMapSeed(root);checkMaps(root);checkLayeredCreator(root);checkBarrierLayer(root);checkLayerFade();checkSightMask();checkIndoorSight();checkExistingMaps();checkWorld();checkLoot(root);checkExplosiveLoot();checkInfantryHealth();checkWeaponFeedback();checkMicrowave();checkMovingBeams();checkWeaponOrigins();checkCombatEffects();checkEngineerRepair();checkEngineerCapture();checkHQElectronics();checkPolish(root);checkDestruction();checkLan(root);
         std::filesystem::remove_all(root);std::cout<<"ALL HEADLESS REGRESSIONS PASSED\n";return 0;
     }catch(const std::exception& e){std::cerr<<"FAIL: "<<e.what()<<"\n";std::filesystem::remove_all(root);return 1;}
 }

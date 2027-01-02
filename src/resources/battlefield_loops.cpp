@@ -183,10 +183,10 @@ struct BattlefieldLoops::Mixer {
                 if(lane.length<=Weapons::beamTail(shot)||lane.length>=shot.beamRange)continue;
                 if(lane.contact.unit){
                     const auto& target=world.entity(lane.contact.unit);
-                    if(target.alive()&&(!intel.detects(target)||world.concealed(target.pos)))continue;
+                    if(target.alive()&&!intel.detects(target))continue;
                 }else if(lane.contact.object<0)continue;
                 const Vec pos=Weapons::lanePoint(shot,i,lane.length);
-                if(!intel.sees(pos) || world.concealed(pos))continue;
+                if(!intel.sees(pos))continue;
                 play(fire?FlameHit:MicrowaveHit,unit.id,pos,weaponRange,.34f*settings.effects);
                 return;
             }
@@ -241,14 +241,13 @@ struct BattlefieldLoops::Mixer {
             const float distance=separation(unit.pos,listener);
             if(distance>=weaponRange)continue;
             if(!unit.alive()){
-                if(unit.dispersed && unit.wreckAge<9.f && distance<fireRange && intel.sees(unit.pos)
-                   && !world.concealed(unit.pos)){
+                if(unit.dispersed && unit.wreckAge<9.f && distance<fireRange && intel.sees(unit.pos)){
                     burning=&unit;
                     fireRange=distance;
                 }
                 continue;
             }
-            if(!intel.detects(unit) || (unit.team!=world.team() && world.concealed(unit.pos)))continue;
+            if(!intel.detects(unit))continue;
             // Keep the closest occupied tanks, plus nearby parked tanks so we
             // can distinguish a new driver from a new sighting or a resume.
             if(unit.unmanned && distance>160.f)continue;
@@ -294,7 +293,7 @@ struct BattlefieldLoops::Mixer {
                     if(clip==Count)continue;
                     const auto pos=map.position(x,row,cell);
                     const float distance=separation(pos,listener);
-                    if(distance>=nearest[clip].distance || !intel.sees(pos))continue;
+                    if(distance>=nearest[clip].distance || !intel.seesSite(pos,row*map.width()+x))continue;
                     nearest[clip]={distance,pos,EntityId(1+row*map.width()+x)};
                 }
         for(int i=Foundry;i<=Radar;++i){

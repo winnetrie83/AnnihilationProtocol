@@ -88,25 +88,29 @@ void World::stepUnits(float dt){
         }
         if(u.unmanned)continue;
         float closest=sightRange(u);Vec target{};bool found=false;EntityId bestId=0;int targetSite=-1;
+        const auto& view=sight();
         grid.visit(u.pos,closest,[&](EntityId id) {
             const auto& other=registry.at(id);
             if(!other.present()||!other.alive()||other.team==u.team||other.team==neutralTeam)return;
             ++counters.targetChecks;
-            if(concealed(other.pos)||!visible(other,u)||(spec.speed==0&&!clearShot(u.pos,other.pos)))return;
-            float d=distance(u.pos,other.pos);
-            if(d<closest||(found&&d==closest&&id<bestId)) {
-                closest=d;
-                target=other.pos;
-                found=true;
-                bestId=id;
-            }
+            const float d=distance(u.pos,other.pos);
+            if(d>closest||(d==closest&&(!found||id>=bestId)))return;
+            if(!visible(other,u)||!view.clear(u.pos,other.pos))return;
+            if(spec.speed==0&&!clearShot(u.pos,other.pos))return;
+            closest=d;
+            target=other.pos;
+            found=true;
+            bestId=id;
         });
         // When no enemy unit is nearby, AI may attack an operational enemy structure.
         if(!found)for(int index:structureCells){
             const auto* c=structureCell(index);
             if(!c||!isFunctionalStructure(c->object)||c->team==u.team||c->structureHealth<=0)continue;
             const Vec p{float(index%map.width()*tile+c->offsetX),float(map.physicalY(index/map.width())*tile+c->offsetY)};
-            const float d=distance(u.pos,p);if(d<closest&&(spec.speed!=0||clearShot(u.pos,p,index))){closest=d;target=p;found=true;targetSite=index;}
+            const float d=distance(u.pos,p);
+            if(d>=closest||!view.clear(u.pos,p,-1,index))continue;
+            if(spec.speed==0&&!clearShot(u.pos,p,index))continue;
+            closest=d;target=p;found=true;targetSite=index;
         }
         if(!found) {
             if(isStealth(u.type)) {
@@ -140,6 +144,8 @@ void World::stepUnits(float dt){
             }else if(!blockedUnit(u,next,angle)){u.pos=next;u.heading=angle;u.aim=angle;}
             u.moving=distance(old,u.pos)>.01f;
             advanceTracks(u,old,oldHeading);grid.move(u.id,old,u.pos);
+            // Do not fire on the last tick of a turn around a blind corner.
+            if(u.moving&&!view.clear(u.pos,target,-1,targetSite))continue;
         }
         if(isTank(u.type)){
             using namespace Vehicles;

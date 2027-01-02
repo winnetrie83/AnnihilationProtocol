@@ -15,13 +15,12 @@ private:
     struct Contact {EntityId id=0;Vec pos{},velocity{};Object type=Object::None;int health=0;unsigned seen=0;bool current=false;bool neutral=false,unmanned=false;};
     struct Site {Cell cell{};unsigned seen=0;bool known=false,current=false;};
     struct Intel {
-        unsigned tick=0;int width=0,height=0;
+        unsigned observed=0,nextSurvey=0;int width=0,height=0;
         std::vector<Site> sites;
         std::vector<int> knownStructures;
         std::vector<Contact> contacts;
         std::vector<unsigned> explored;
-        std::vector<std::pair<Vec,float>> sensors;
-        bool sees(Vec p,float limit=10000.f)const;
+        std::vector<SightObserver> sensors;
     };
     struct Bot {Vec goal{},lastPos{};std::vector<Vec> path;unsigned nextPlan=0,nextPath=0,nextStuck=0,avoidUntil=0;int objective=-1;EntityId target=0;int kind=0;unsigned stuck=0;EntityId controlled=0;Vec avoided{};float pathStop=0;};
     std::array<Intel,neutralTeam> teams;

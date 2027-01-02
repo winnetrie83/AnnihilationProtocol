@@ -1,4 +1,4 @@
-# Headless regression tests – Annihilation Protocol 0.4.4
+# Headless regression tests – Annihilation Protocol 0.4.5
 
 Run from the root of the full project (including its original maps).
 
@@ -11,6 +11,10 @@ test uses UDP discovery port 27644 and TCP port 28749; close other copies of
 the game first. Firewall or sandbox restrictions can prevent socket tests.
 
 ## Verified in the development environment
+
+- Compare sight and projectile paths against a rotated, offset, scaled sprite with a one-texel wall and an off-centre gap.
+- Observe a doorway in a two-pixel barrier from both sides. Check the fog mask, camouflage, shared spotting, bot firing, last-known objects, unseen wrecks, debug reveal and the effect of removing cover without moving.
+- Remove one of two distant scouts, then shrink the map and change teams. Check the old area returns to explored fog and the new team starts with no inherited information.
 
 - Real infantry and tank magazines reach zero. The first attempted shot on an empty weapon produces one personal warning. Reloads and the final successful shot do not.
 - Check the muzzle on all five infantry classes, the mirrored barrels of the Mammoth, Engineer reticle alignment, the 160 px repair limit and a 2 px wall at point-blank range.
@@ -51,7 +55,14 @@ the game first. Firewall or sandbox restrictions can prevent socket tests.
 Native graphics/audio, Windows build and discovery between physical machines
 are not verified by these tests. The CMD script is provided for target-PC testing.
 
-Extract the 0.4.4 source update over the full 0.4.2 or 0.4.3 project. Merge the assets and keep the original maps. All clients should run the same game version on protocol 66.
+Extract the 0.4.5 source update over the full 0.4.4 project and rerun CMake. Preserve the existing assets and maps. All peers must use LAN protocol 67.
+
+## Building visibility on the target PC
+
+1. Use a building with two rooms, a fading roof and a real doorway. Keep allied observers away. Verify a stationary enemy is visible through the opening, disappears behind the corner and remains hidden on both maps.
+2. Cross the threshold. Verify the entrance marker fades, the player remains visible and the inner wall blocks the next room. A shot under the roof should still be clipped for an outside viewer.
+3. Let an ally enter the second room. Check shared vision, then move them out. Only previously explored scenery should remain dimly visible. Destroy a wall and check sight opens without moving.
+4. In a LAN game, repeat with teammates on different clients and with a hostile bot. Check that the bot stops firing as soon as its line is blocked. Repeat with a different sensor range and a camouflaged target.
 
 ## Engineer and combat effects on the target PC
 

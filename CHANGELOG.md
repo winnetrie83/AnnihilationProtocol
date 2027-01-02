@@ -1,3 +1,12 @@
+## 0.4.5 - Fog of War & Buildings
+
+- Block vision at walls, barriers and completed structures. Respect openings in rotated and scaled tile masks and recalculate sight when cover changes.
+- Share sight across the team. Show enemies through open doors and hide them behind corners in the world, minimap and tactical map. Preserve explored terrain and the last observed state of objects.
+- Fade the matching roof layer and entrance marker without exposing unseen rooms. Keep indoor projectiles and beams covered for outside viewers.
+- Apply the same geometry to bot perception, turret targeting, structure selection and visibility-dependent audio. Check the firing unit's own line of fire.
+- Soften visual shadow edges and update separate parts of the fog texture for distant observers.
+- Apply over 0.4.4. Use LAN protocol 67 on all peers. Map format 20 is unchanged.
+
 ## 0.4.4 - Combat Effects & Audio
 
 - Replace the segmented capture marker with a continuous two-pixel rim. Keep progress in the bar above the site or turret.
