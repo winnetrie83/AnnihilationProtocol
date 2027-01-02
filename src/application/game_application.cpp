@@ -40,7 +40,7 @@ Vehicles::Input readInput(Vector2 mouse, Vec position,bool inside,bool fire,floa
     return {float(keys.down(Settings::Action::Forward))-float(keys.down(Settings::Action::Backward)),
             float(keys.down(Settings::Action::Right))-float(keys.down(Settings::Action::Left)),
             inside?std::atan2(mouse.x-position.x,-(mouse.y-position.y))*180/pi:previousAim,
-            fire};
+            fire,true,keys.down(Settings::Action::Sprint)};
 }
 }
 int GameApplication::run() {
@@ -99,6 +99,7 @@ int GameApplication::run() {
     Network::Lan lan;
     UI::LanLobby lobby(assets);
     bool redeployOpen=false,lanGame=false;
+    auto teamOrder=Battlefield::TeamOrderType::Attack;
     auto deploymentActive=[&]{return world.needsDeployment(world.localId())||redeployOpen;};
     auto resetView=[&]{radio.reset();deployment={};redeployOpen=false;intel.reset();tacticalView.reset();tactical=false;scoreboard=false;paused=false;fixed.reset();particles.clear();noticeTime=0;selectedStructure=-1;fieldPointer.reset();lastSimInside=false;};
     auto leaveMatch=[&]{const bool wasLan=lanGame;lan.close();lanGame=false;redeployOpen=false;screen=wasLan?Screen::Menu:playtest?Screen::Editor:Screen::Menu;};
@@ -155,7 +156,7 @@ int GameApplication::run() {
                 for(int i=1;i<14;++i){const auto candidate=static_cast<std::uint8_t>((world.team()+i)%14);if(world.structureStacks(candidate,Battlefield::Object::MainBuilding)>0){world.setPlayerTeam(candidate);break;}}
                 teamColor=static_cast<Vehicles::TeamColor>(world.team());
             }
-            if (!online && !paused && !tactical && !scoreboard && !mapTransition && settings.pressed(KeyAction::Reset)) { radio.reset(); world.resetBattlefield(); redeployOpen=false; selectedStructure=-1; world.beginDeployment(world.localId()); deployment={}; intel.reset(); tacticalView.reset(); fixed.reset(); particles.clear(); noticeTime=0; }
+            if (!online && !paused && !tactical && !scoreboard && !mapTransition && settings.pressed(KeyAction::Reset)) { radio.reset(); world.resetBattlefield();if(training)world.setInitialResources(Economy::sandboxStock); redeployOpen=false; selectedStructure=-1; world.beginDeployment(world.localId()); deployment={}; intel.reset(); tacticalView.reset(); fixed.reset(); particles.clear(); noticeTime=0; }
             if(!paused&&!tactical&&!scoreboard&&!mapTransition&&!deploymentActive()&&settings.pressed(KeyAction::Deployment)){
                 if(world.canRedeploy(world.localId())){deployment={};redeployOpen=true;fieldPointer.reset();lastSimInside=false;}
                 else {notice="Return on foot to your Main Building (300 radius)";noticeTime=3.f;}
@@ -187,6 +188,15 @@ int GameApplication::run() {
                 const bool fire=fieldPointer.update(inside&&!overPanel&&!structureClick,IsMouseButtonPressed(MOUSE_BUTTON_LEFT),IsMouseButtonDown(MOUSE_BUTTON_LEFT));
                 const float aim=world.secondarySelected()?world.controlled().secondary.aim:world.controlled().aim;
                 const auto cursor=GetScreenToWorld2D(mouse,camera);
+                if(settings.pressed(KeyAction::OrderType)){
+                    teamOrder=Battlefield::TeamOrderType((unsigned(teamOrder)+1)%unsigned(Battlefield::TeamOrderType::Count));
+                    notice=std::string("Team order: ")+Battlefield::teamOrderName(teamOrder);noticeTime=3.f;
+                }
+                if(inside&&settings.pressed(KeyAction::OrderSend)){
+                    if(online){lan.request({Network::Request::Order,int(cursor.x),int(cursor.y),float(unsigned(teamOrder))});notice="Team order sent";}
+                    else notice=world.issueTeamOrder(world.localId(),teamOrder,{cursor.x,cursor.y});
+                    noticeTime=3.f;
+                }
                 auto input=readInput(cursor,world.playerAimOrigin(),inside,fire,aim,settings);
                 input.aimChanged=inside&&(!lastSimInside||mouse.x!=lastSimMouse.x||mouse.y!=lastSimMouse.y);
                 // Local passenger seat test: arrows aim, right Ctrl fires, right Shift reloads.
@@ -201,6 +211,7 @@ int GameApplication::run() {
                 }
                 if (settings.pressed(KeyAction::Reload)) { notice=commandLocal(Battlefield::Action::Reload); noticeTime=2.5f; }
                 if (inside&&settings.pressed(KeyAction::Sentry)) { notice=commandLocal(Battlefield::Action::Sentry,input.aim); noticeTime=2.5f; }
+                if(inside&&settings.pressed(KeyAction::Grenade)){notice=commandLocal(Battlefield::Action::Grenade,input.aim);noticeTime=2.5f;}
                 if (inside&&settings.pressed(KeyAction::Mine)) { notice=commandLocal(Battlefield::Action::Mine,input.aim); noticeTime=2.5f; }
                 // Mine and sentry placements above use the direction from the soldier.
                 // For firing, aim the offset barrel itself through the cursor.
@@ -266,6 +277,9 @@ int GameApplication::run() {
             switch (UI::mainMenu(skin,sw,sh,settings.commander)) {
             case UI::MenuAction::Host: lobby.open(true,lan,settings.commander);screen=Screen::Lobby;break;
             case UI::MenuAction::Join: lobby.open(false,lan,settings.commander);screen=Screen::Lobby;break;
+            case UI::MenuAction::Arena:
+                lan.close();lanGame=false;playtest=false;training=true;world.loadArena();world.setCallsign(1,settings.commander);
+                resetView();intel.setFogEnabled(false);world.beginDeployment(1);screen=Screen::Game;break;
             case UI::MenuAction::Editor: screen=Screen::Editor; break;
             case UI::MenuAction::Settings: settingsReturn=Screen::Menu;settingsPage={};screen=Screen::Settings; break;
             case UI::MenuAction::Exit: exit=true; break;
@@ -277,11 +291,7 @@ int GameApplication::run() {
             if(world.matchFinished()){
                 // A LAN match can finish while Settings is open. The result is idempotent.
                 radio.result(world.winningTeam(),world.team());
-                const float w=std::min(500.f,float(sw-32)),x=(sw-w)/2,y=(sh-220.f)/2;
-                skin.panel({x,y,w,220});
-                UI::Skin::label(world.winningTeam()<0?"DRAW":world.winningTeam()==world.team()?"VICTORY":"DEFEAT",{x+12,y+20,w-24,48},34,RAYWHITE,true);
-                UI::Skin::label(world.winningTeam()<0?"All teams eliminated":TextFormat("Team %s wins",Vehicles::teamColorNames[Vehicles::colorForTeam(world.winningTeam())]),{x+12,y+84,w-24,35},22,GOLD,true);
-                if(skin.button(lanGame?"Return to main menu":"Return to editor",{x+20,y+158,w-40,38})){if(lanGame)leaveMatch();else screen=Screen::Editor;}
+                if(UI::drawScoreboard(world,skin,sw,sh,settings.label(KeyAction::Class).c_str())){if(lanGame)leaveMatch();else screen=Screen::Editor;}
                 break;
             }
             if(deploymentActive()){
@@ -370,6 +380,10 @@ int GameApplication::run() {
                     }else UI::Skin::label("Enemy structure",{x+8,y+72,w-16,22},15);
                 }
             }
+            if(online&&!lan.singleplayer()){
+                const char* connection=lan.reconnecting()?"LAN paused - reconnecting":lan.latency()>=0?TextFormat("LAN %d ms",lan.latency()):"LAN connected";
+                UI::Skin::label(connection,{layout.field.x+10,layout.field.y+6,200,22},14,lan.reconnecting()?ORANGE:SKYBLUE);
+            }
             if(hud.tactical){tacticalView.dragging=false;tactical=true;fieldPointer.reset();lastSimInside=false;}
             if(hud.pause){paused=true;fieldPointer.reset();lastSimInside=false;}
             if(hud.resetZoom)zoom=.85f;
@@ -455,7 +469,7 @@ int GameApplication::run() {
 // Een fout bij het laden van assets wordt gelogd; daarna sluiten audio en venster.
 int GameApplication::execute() {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE|FLAG_VSYNC_HINT);
-    InitWindow(1280,800,"Annihilation Protocol v0.5.0");
+    InitWindow(1280,800,"Annihilation Protocol v0.5.1");
     SetWindowMinSize(800,600);
     SetExitKey(KEY_NULL);
     SetTargetFPS(60);

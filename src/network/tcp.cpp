@@ -78,6 +78,10 @@ bool Tcp::accept(Tcp& peer){
     auto s=::accept(native(handle),nullptr,nullptr);if(s==bad)return false;
     if(!nonblock(s)){release(s);return false;}fast(s);peer.problem.clear();peer.handle=static_cast<std::uintptr_t>(s);return true;
 }
+void Tcp::swap(Tcp& other) noexcept{
+    using std::swap;swap(handle,other.handle);swap(connecting,other.connecting);
+    incoming.swap(other.incoming);outgoing.swap(other.outgoing);problem.swap(other.problem);
+}
 bool Tcp::send(const std::string& line){
     if(!open()||line.size()>maxLine||line.find('\n')!=std::string::npos||outgoing.size()+line.size()+1>maxQueue)return fail("LAN send queue limit");
     outgoing+=line;outgoing+='\n';return true;
@@ -189,6 +193,7 @@ void Discovery::poll(const std::string& advertisement){
     if(handle==noHandle)return;
     const auto socket=native(handle);const double now=nowSeconds();
     if(!hosting&&now>=next){
+        broadcasts=broadcastAddresses();
         std::ostringstream out;out<<"AP"<<lanProtocol<<"? "<<std::setprecision(17)<<now;
         const auto message=out.str();
         sockaddr_in address{};address.sin_family=AF_INET;address.sin_port=htons(discoveryPort);

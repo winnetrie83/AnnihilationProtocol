@@ -23,7 +23,7 @@ private:
     struct Intel {
         unsigned tick=0;int width=0,height=0;
         std::vector<Site> sites;
-        std::vector<int> knownStructures,knownLoot;
+        std::vector<int> knownStructures,knownLoot,knownBlockers;
         std::vector<Navigation> navigation;
         unsigned nextBuild=0;
         std::vector<Contact> contacts;
@@ -31,7 +31,7 @@ private:
         std::vector<std::pair<Vec,float>> sensors;
         bool sees(Vec p,float limit=10000.f)const;
     };
-    struct Bot {Vec goal{},lastPos{};std::vector<Vec> path;unsigned nextPlan=0,nextPath=0,nextStuck=0,avoidUntil=0;int objective=-1;EntityId target=0;int kind=0;unsigned stuck=0;EntityId controlled=0;Vec avoided{};float pathStop=0;bool complete=false,cooling=false,tryingMove=false,recovering=false,engaging=false; unsigned nextFire=0; EntityId lastEnemy=0;int lastSite=-1;};
+    struct Bot {Vec goal{},lastPos{};std::vector<Vec> path;unsigned nextPlan=0,nextPath=0,nextStuck=0,avoidUntil=0;int objective=-1;EntityId target=0;int kind=0;unsigned stuck=0;EntityId controlled=0;Vec avoided{};float pathStop=0;bool complete=false,cooling=false,tryingMove=false,recovering=false,engaging=false; unsigned nextFire=0,lastOrderTick=0; EntityId lastEnemy=0;int lastSite=-1;};
     std::array<Intel,neutralTeam> teams;
     std::array<Bot,maxPlayers+1> bots;
     std::array<int,maxPlayers+1> profiles{};

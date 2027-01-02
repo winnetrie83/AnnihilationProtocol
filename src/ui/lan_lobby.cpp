@@ -1,4 +1,5 @@
 #include "lan_lobby.hpp"
+#include "ui_text.hpp"
 #include "map_file.hpp"
 #include "match_map_selection.hpp"
 #include "map_paths.hpp"
@@ -55,7 +56,7 @@ void LanLobby::refreshPreview(const Network::Lan& lan){
     for(int y=0;y<map->objectRows();++y)for(int x=0;x<map->width();++x){auto c=map->at(x,y);if(previewRandom)c.team=neutralTeam;Rendering::drawObjectOverlay(c,assets,float(x*tile+c.offsetX),float(map->physicalY(y)*tile+c.offsetY));}
     EndMode2D();
     // HQ markers remain legible on large maps even when the sprites are tiny.
-    for(int y=0;y<map->objectRows();++y)for(int x=0;x<map->width();++x){const auto& c=map->at(x,y);if(c.object==Object::MainBuilding&&c.team<neutralTeam){float px=(x*tile+c.offsetX)*scale,py=(map->physicalY(y)*tile+c.offsetY)*scale;Color color=previewRandom?Theme::muted:teamSwatches[lan.colors()[c.team]];DrawCircleLines(int(px),int(py),std::max(6.f,spawnRadius*scale),color);DrawCircle(int(px),int(py),4,color);}}
+    for(int y=0;y<map->objectRows();++y)for(int x=0;x<map->width();++x){const auto& c=map->at(x,y);if(c.object==Object::MainBuilding&&c.team<neutralTeam){float px=(x*tile+c.offsetX)*scale,py=(map->physicalY(y)*tile+c.offsetY)*scale;Color color=previewRandom?Theme::muted:teamSwatches[lan.colors()[c.team]];DrawCircleLines(int(px),int(py),std::max(6.f,spawnRadius*scale),color);DrawCircle(int(px),int(py),4,color);UI::drawText(TextFormat("HQ %u",unsigned(c.team)+1),int(px+6),int(py-10),10,color);}}
     EndTextureMode();Vehicles::assignTeamColors(saved);
 }
 void LanLobby::section(const Skin& skin,Rectangle r,const char* title,Icon icon,int size)const{
@@ -177,7 +178,7 @@ bool LanLobby::draw(Network::Lan& lan,Battlefield::World& world,const Skin& skin
     if(button(skin,{actions.x+14+aw,ay,aw,49},hosting?"START MATCH":"HOST STARTS",Play,Theme::start,free&&hosting&&lan.canStart()))lan.start(world);
     if(button(skin,{actions.x+20+aw*2,ay,aw,49},"BACK",Left,muted,free)||(free&&IsKeyPressed(KEY_ESCAPE))){lan.close();return true;}
     text(feedback.empty()?(hosting?"All teams need players; everyone must be ready":lan.message()):feedback,{actions.x+9,ay+55,actions.width-18,32},14,muted,true);
-    skin.field({0,h-24,w,24});text(std::string(hosting?(lan.singleplayer()?"SINGLEPLAYER  |  LOCAL MATCH":"HOST  |  TCP 27643  |  ipconfig for local IP"):"CONNECTED  |  "+address+":27643"),{m,h-24,w*.60f,24},13,muted);text(TextFormat("LAN PROTOCOL %d  /  v0.5.0",Network::lanProtocol),{w*.66f,h-24,w*.34f-m,24},13,cyan,true);
+    skin.field({0,h-24,w,24});text(std::string(hosting?(lan.singleplayer()?"SINGLEPLAYER  |  LOCAL MATCH":"HOST  |  TCP 27643  |  ipconfig for local IP"):"CONNECTED  |  "+address+":27643"),{m,h-24,w*.60f,24},13,muted);text(TextFormat("LAN PROTOCOL %d  /  v0.5.1",Network::lanProtocol),{w*.66f,h-24,w*.34f-m,24},13,cyan,true);
     if(!free){if(settingsOpen)drawSettings(lan,skin,sw,sh);else if(colorsOpen)drawColors(lan,skin,sw,sh);}
     return false;
 }

@@ -3,7 +3,7 @@
 #include <string>
 #include <vector>
 namespace Network {
-inline constexpr int lanProtocol=70;
+inline constexpr int lanProtocol=71;
 struct HostInfo {std::string address,name,map;unsigned short port=0;int used=0,free=0,teams=0,ping=-1;double seen=0;};
 class Discovery {
 public:
@@ -37,6 +37,7 @@ public:
     bool listen(unsigned short port);
     bool connect(const std::string& ipv4,unsigned short port);
     bool accept(Tcp& peer);
+    void swap(Tcp& other) noexcept;
     bool poll(std::vector<std::string>& messages);
     bool send(const std::string& line);
     void close();

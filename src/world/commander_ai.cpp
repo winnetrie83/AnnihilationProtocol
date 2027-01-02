@@ -13,7 +13,7 @@ bool CommanderAI::Intel::sees(Vec p,float limit)const{for(auto s:sensors)if(dist
 void CommanderAI::observe(const World& w,Intel& in,std::uint8_t team,unsigned tick){
     const auto& m=w.mapData();if(in.width==m.width()&&in.height==m.height()&&in.sites.size()==std::size_t(m.width()*m.objectRows())&&tick<in.tick+12&&in.tick)return;
     if(in.width!=m.width()||in.height!=m.height()||in.sites.size()!=std::size_t(m.width()*m.objectRows())){in={};in.width=m.width();in.height=m.height();in.sites.resize(m.width()*m.objectRows());in.explored.resize(m.width()*m.height());}
-    in.tick=tick+1;in.sensors.clear();in.knownStructures.clear();in.knownLoot.clear();
+    in.tick=tick+1;in.sensors.clear();in.knownStructures.clear();in.knownLoot.clear();in.knownBlockers.clear();
     for(auto& u:w.units())if(u.team==team&&u.alive()&&u.present())in.sensors.emplace_back(u.pos,sightRange(u));
     for(int y=0;y<m.objectRows();++y)for(int x=0;x<m.width();++x){const auto& c=m.at(x,y);if(isStructure(c.object)&&c.team==team)in.sensors.emplace_back(center(c,y*m.width()+x,m.width(),m.height()),structureSight);}
     // Never refresh hidden cells with their live contents. Own structures are radio reports.
@@ -26,11 +26,12 @@ void CommanderAI::observe(const World& w,Intel& in,std::uint8_t team,unsigned ti
             saved.cell.object=platformFor(saved.cell.object);saved.cell.team=neutralTeam;saved.cell.structureHealth=0;saved.cell.buildRemaining=0;
         }
         if(saved.known&&isStructure(saved.cell.object))in.knownStructures.push_back(i);
+        if(saved.known&&saved.cell.blocks())in.knownBlockers.push_back(i);
         if(saved.known&&saved.cell.configuredLoot())in.knownLoot.push_back(i);
     }
     for(auto& c:in.contacts)c.current=false;
     for(auto& u:w.units()){
-        if(u.team==team||!u.alive()||!u.present()||!in.sees(u.pos,u.camouflaged?stealthRevealRange:10000.f)||w.concealed(u.pos))continue;
+        if(u.team==team||!u.alive()||!u.present()||(u.camouflaged||!in.sees(u.pos,10000.f))||w.concealed(u.pos)||(w.inSmoke(u.pos)&&!in.sees(u.pos,65.f)))continue;
         if(u.team==neutralTeam&&!isDefenseTurret(u.type)&&!(isTank(u.type)&&u.unmanned))continue;
         auto it=std::find_if(in.contacts.begin(),in.contacts.end(),[&](auto& c){return c.id==u.id;});
         Contact seen{u.id,u.pos,{},u.type,u.health,tick,true,u.team==neutralTeam,u.unmanned};
@@ -94,6 +95,7 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick,in
     if(wantsEngineer&&!captureRole&&!p.vehicle&&w.canRedeploy(id)&&!enemyNear&&tick%30==id%30){
         b={};order.deploy=Object::ShotgunSoldier;return order;
     }
+    for(const auto& call:w.teamOrders())if(call.team==p.team&&call.issuer!=id&&call.tick+1>b.lastOrderTick){b.lastOrderTick=call.tick+1;b.nextPlan=0;}
     if(tick>=b.nextPlan||(b.kind==Capture&&!captureRole)||(b.kind==Repair&&!canRepair)){
         b.nextPlan=tick+std::array<unsigned,4>{48,24,16,12}[difficulty];float best=-1e9f;Vec goal=u.pos;int kind=Explore,site=-1;EntityId enemy=0;
         auto offer=[&](float score,Vec pos,int k,int s=-1,EntityId e=0){score-=dist(u.pos,pos)*.055f;if(tick<b.avoidUntil&&dist(pos,b.avoided)<100&&k!=Return)score-=150;if(b.kind==k&&b.objective==s&&b.target==e&&dist(b.goal,pos)<80)score+=12;
@@ -101,9 +103,38 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick,in
             if(k==Capture||k==Mount||k==OpenLoot||k==Dismantle||k==Escort||k==Repair||k==CollectSalvage)
                 for(unsigned j=1;j<bots.size();++j)if(j!=id&&profiles[j]&&w.hasPlayer(j)&&w.playerState(j).team==p.team&&w.entity(w.playerState(j).controlled()).alive()&&bots[j].kind==k&&bots[j].objective==s&&bots[j].target==e&&dist(bots[j].goal,pos)<100)score-=difficulty==0?35:100;
             if(k==Attack&&e)for(unsigned j=1;j<bots.size();++j)
-                if(j!=id&&profiles[j]&&w.hasPlayer(j)&&w.playerState(j).team==p.team&&bots[j].kind==Attack&&bots[j].target==e&&w.entity(w.playerState(j).controlled()).alive())score-=10.f;
+                if(j!=id&&profiles[j]&&w.hasPlayer(j)&&w.playerState(j).team==p.team&&bots[j].kind==Attack&&bots[j].target==e&&w.entity(w.playerState(j).controlled()).alive()){
+                    const auto& ally=w.entity(w.playerState(j).controlled());
+                    score+=p.vehicle&&isTank(ally.type)&&dist(ally.pos,u.pos)<300.f?-2.f:-10.f;
+                }
             if(k==Attack&&captureRole&&b.kind==Capture&&dist(b.goal,u.pos)<captureRange&&dist(pos,u.pos)>reach)score-=90;
             if(score>best){best=score;goal=pos;kind=k;site=s;enemy=e;}};
+        // Human team orders use only the shared position. Capture and repair are
+        // still constrained by actual player roles, visibility and normal rules.
+        for(const auto& call:w.teamOrders())if(call.team==p.team&&call.issuer!=id){
+            const float age=float(tick-call.tick)*.045f;
+            const auto& caller=w.entity(w.playerState(call.issuer).controlled());
+            switch(call.type){
+            case TeamOrderType::Attack:case TeamOrderType::Spotted:
+                if(dist(u.pos,call.pos)>90)offer(192-age,call.pos,Investigate);
+                break;
+            case TeamOrderType::Defend:case TeamOrderType::Reinforce:
+                if(dist(u.pos,call.pos)>100)offer(195-age,call.pos,Defend);
+                break;
+            case TeamOrderType::Repair:
+                if(canRepair&&caller.alive()&&caller.health<unitSpec(caller.type).health&&!isPlayableClass(caller.type))offer(265-age,caller.pos,Repair,-1,caller.id);
+                break;
+            case TeamOrderType::Capture:
+                if(captureRole)for(int site:in.knownStructures){const auto& c=in.sites[site].cell;const auto pos=center(c,site,in.width,in.height);
+                    if(isStructurePlatform(c.object)&&c.team!=p.team&&c.buildRemaining<=0&&dist(pos,call.pos)<160)offer(260-age,pos,Capture,site);}
+                else if(dist(u.pos,call.pos)>130)offer(155-age,call.pos,Defend);
+                break;
+            case TeamOrderType::Retreat:
+                if(dist(u.pos,call.pos)>125)offer(310-age,call.pos,Defend);
+                break;
+            default:break;
+            }
+        }
         // Allied distress is a team radio report, enemy noise is only an approximate nearby sector.
         for(auto& s:w.combatSignals())if(tick-s.tick<420){if(s.distress&&s.team==p.team){
                 // On arrival, look for and fight the threat rather than walking into the HQ wall.
@@ -126,7 +157,7 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick,in
                 if(p.vehicle)score-=45;
                 if(c.capturingTeam==p.team)score+=55+50*c.captureProgress;
                 offer(score,pos,Capture,i);}}
-            if(isFunctionalStructure(c.object)&&c.team!=p.team&&c.team!=neutralTeam)offer(s.current?(aggressive?145:108)+(c.object==Object::MainBuilding?30:0)+targetPreference(u.type,c.object):65,pos,s.current?Attack:Investigate,i);
+            if(isFunctionalStructure(c.object)&&c.team!=p.team&&c.team!=neutralTeam)offer(s.current?(aggressive?145:108)+(c.object==Object::MainBuilding?30:0)+((armored||aggressive)&&(c.object==Object::ElectronicsPlant||c.object==Object::OilRefinery||c.object==Object::MetalProcessingPlant)?22:0)+targetPreference(u.type,c.object):65,pos,s.current?Attack:Investigate,i);
         }
         if(!p.vehicle&&canDriveVehicles(u.type)&&!enemyNear&&!captureRole)for(auto& ally:w.units())if(ally.team==p.team&&ally.alive()&&ally.present()&&isTank(ally.type)&&ally.unmanned&&ally.health>unitSpec(ally.type).health*.3f&&!ally.nextMainAmmo().empty())offer(armored?145:105,ally.pos,Mount,-1,ally.id);
         if(canRepair)for(auto& ally:w.units())if(ally.team==p.team&&ally.alive()&&ally.present()&&!isPlayableClass(ally.type)&&ally.health<unitSpec(ally.type).health*.8f)offer(120+(engineer?30:0)+(ally.criticalDamage()?45:0)+70*(1.f-float(ally.health)/unitSpec(ally.type).health),ally.pos,Repair,-1,ally.id);
@@ -218,7 +249,7 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick,in
     while(!b.path.empty()&&dist(u.pos,b.path.front())<(p.vehicle?20.f:9.f))b.path.erase(b.path.begin());
     Vec waypoint=b.path.empty()?target:b.path.front();float move=angle(u.pos,waypoint);bool moving=d>stop+3||((attack||repair)&&!clear)||approachBlocked;
     // Local collision sensing and alternate headings, not remote enemy knowledge.
-    if(moving){for(float offset:{0.f,35.f,-35.f,70.f,-70.f,110.f,-110.f,180.f}){auto dir=AnnihilationProtocol::forward(move+offset);Vec next{u.pos.x+dir.x*20,u.pos.y+dir.y*20};if(!w.blockedUnit(u,next,p.vehicle?move+offset:u.aim)){move+=offset;break;}}}
+    if(moving){for(float offset:{0.f,35.f,-35.f,70.f,-70.f,110.f,-110.f,180.f}){auto dir=AnnihilationProtocol::forward(move+offset);Vec next{u.pos.x+dir.x*20,u.pos.y+dir.y*20};if(!p.vehicle&&std::any_of(w.fireZones().begin(),w.fireZones().end(),[&](const FireZone& f){return f.team!=p.team&&in.sees(f.pos)&&dist(next,f.pos)<27.f;}))continue;if(!w.blockedUnit(u,next,p.vehicle?move+offset:u.aim)){move+=offset;break;}}}
     // Predict from observed motion, not from a hidden unit's current state.
     Vec aimTarget=target;if(attack&&clear&&difficulty>0){float travel=std::min(.8f,d/std::max(1.f,unitSpec(u.type).shotSpeed));Vec predicted{target.x+velocity.x*travel,target.y+velocity.y*travel};if(w.clearShot(u.pos,predicted,b.objective))aimTarget=predicted;}
     float aim=move;
@@ -235,6 +266,7 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick,in
     if(attack&&clear&&d<reach*.94f&&!ammo.empty()&&w.clearShot(origin,aimTarget,b.objective)){
         order.input.fire=tick>=b.nextFire&&(!p.vehicle||std::abs(std::remainder(aim-(secondary?u.secondary.aim:u.aim),360.f))<7.f);
         if(u.type==Object::MicrowaveTank){if(u.microwave.overheated||u.microwave.heat>=.73f)b.cooling=true;else if(u.microwave.heat<=.23f)b.cooling=false;if(b.cooling)order.input.fire=false;}
+        if(!p.vehicle&&p.grenades&&isAssault(u.type)&&d>110.f&&d<200.f&&tick%120==id%120)order.actions.push_back({Action::Grenade,aim});
         if(!p.vehicle&&p.sentry&&isAssault(u.type)&&d<220&&tick%60==id%60)order.actions.push_back({Action::Sentry,aim});}
     if(u.type==Object::MammothTank&&attack&&!p.passenger&&!u.crew.passenger()&&tick%30==id%30){
         const bool closeInfantry=d<Vehicles::magRange*.9f&&b.target&&std::any_of(in.contacts.begin(),in.contacts.end(),[&](const auto& c){return c.id==b.target&&!isTank(c.type);});
@@ -253,6 +285,7 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick,in
         if(!repair&&p.mines&&tick%180==id%180&&(defensive||hqThreat)&&enemyNear&&hqDist<450&&!std::any_of(w.mines().begin(),w.mines().end(),[&](const Mine& m){return m.active&&m.team==p.team&&dist(m.pos,u.pos)<70;})&&std::any_of(in.contacts.begin(),in.contacts.end(),[&](const auto& c){return c.current&&!c.neutral&&isTank(c.type)&&dist(c.pos,u.pos)<350;}))order.actions.push_back({Action::Mine,aim});
     }
     if(!attack&&!repair&&ammo.loaded()<ammo.capacity()/2&&ammo.remaining()&&tick%60==id%60)order.actions.push_back({Action::Reload,0});
+    if(!p.vehicle&&moving&&!order.input.fire&&d>100.f&&u.stamina>30.f&&!u.sprintExhausted&&difficulty>0)order.input.sprint=true;
     return order;
 }
 }

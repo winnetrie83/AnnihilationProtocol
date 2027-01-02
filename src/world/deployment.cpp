@@ -35,6 +35,7 @@ const char* World::deployPlayer(PlayerId id,Object type,Object vehicle){
     const Vec* nearbyHQ=p.awaitingDeployment?nullptr:&previousPosition;
     CombatUnit replacement{type,{},p.team};
     replacement.health=unitSpec(type).health;replacement.controller=id;
+    if(isStealth(type)){replacement.camouflaged=true;replacement.stillness=10.f;}
     replacement.id=p.infantry;replacement.spreadSeed=p.infantry;
     CombatUnit tank{vehicle==Object::None?type:vehicle,{},p.team};
     if(vehicle==Object::None){
@@ -55,7 +56,7 @@ const char* World::deployPlayer(PlayerId id,Object type,Object vehicle){
     // A free voluntary class change must not create another salvageable sentry.
     if(newLife){
         p.sentry=true;
-        p.mines=3;
+        p.mines=3;p.grenades=2;
         p.repairEnergy=Players::repairEnergyMax;
         p.repairRechargeDelay=0;
         p.repairDepleted=false;
@@ -70,8 +71,10 @@ void World::collectResource(PlayerId player,Vec position,Economy::ResourceType t
     auto& stock=teamResources[team];
     const int before=stock.amount(type);
     stock.add(type,amount);
-    if(stock.amount(type)>before)
+    if(stock.amount(type)>before){
+        players.at(player).stats.collected[Economy::index(type)]+=unsigned(stock.amount(type)-before);
         notify(Engine::EventType::SalvageCollected,position,team,player,unsigned(type));
+    }
 }
 float World::incomeRate(std::uint8_t team,Economy::ResourceType type) const {
     if(team>=neutralTeam)return 0.f;

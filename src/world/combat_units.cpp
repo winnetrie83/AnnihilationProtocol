@@ -8,7 +8,7 @@ namespace {
 float distance(Vec a,Vec b){return std::hypot(a.x-b.x,a.y-b.y);}
 float bearing(Vec a,Vec b){return std::atan2(b.x-a.x,-(b.y-a.y))*180.f/AnnihilationProtocol::pi;}
 bool visible(const CombatUnit& u,const CombatUnit& observer) {
-    return !u.camouflaged||distance(u.pos,observer.pos)<=stealthRevealRange;
+    return !u.camouflaged||u.team==observer.team;
 }
 }
 void World::spawnUnits(){
@@ -19,6 +19,7 @@ void World::spawnUnits(){
         if(isDefenseTurret(c.object))u.solid=true;
         if(isTurret(c.object)){u.turretSite=y*map.width()+x;structureCells.push_back(u.turretSite);}
         if(c.team==neutralTeam&&isTank(c.object))u.unmanned=true;
+        if(isStealth(u.type)){u.camouflaged=true;u.stillness=10.f;}
         u.linkGroup=c.linkGroup;
         addUnit(u);
         c.clearObject();
@@ -60,6 +61,12 @@ void World::stepCombatStatus(float dt){
             u.burnRemaining=u.burnClock=u.suppression=u.disruption=0.f;u.burnOwner=0;u.burnTeam=neutralTeam;
             continue;
         }
+        if(isStealth(u.type)){
+            const bool before=u.camouflaged;
+            u.stillness=std::min(10.f,u.stillness+dt);
+            u.camouflaged=u.stillness>=9.9999f;
+            if(u.camouflaged&&!before&&u.controller)notify(Engine::EventType::StealthOn,u.pos,u.team,u.controller);
+        }
         u.suppression=std::max(0.f,u.suppression-dt);
         u.disruption=std::max(0.f,u.disruption-dt);
         if(u.burnRemaining<=0.f)continue;
@@ -75,6 +82,74 @@ void World::stepCombatStatus(float dt){
         if(u.burnRemaining<=0.f||!u.alive()){u.burnClock=0.f;u.burnOwner=0;u.burnTeam=neutralTeam;}
     }
 }
+bool World::inSmoke(Vec pos) const{
+    return std::any_of(smokeFields.begin(),smokeFields.end(),[&](const SmokeZone& smoke){return distance(smoke.pos,pos)<65.f;});
+}
+const char* World::throwGrenade(Players::PlayerState& p,float aim){
+    const auto& u=soldier(p);
+    if(p.vehicle||!u.alive()||(!isAssault(u.type)&&!isEngineer(u.type)))return "Assault or Engineer grenade only";
+    if(!p.grenades)return "No grenades left";
+    if(!std::isfinite(aim)||thrownGrenades.size()>=48)return "Grenade unavailable";
+    const auto dir=AnnihilationProtocol::forward(aim);Vec to=u.pos;
+    // Sweep the path in small increments, stop on the near side of a wall.
+    for(float d=8.f;d<=160.f;d+=8.f){
+        Vec next{u.pos.x+dir.x*d,u.pos.y+dir.y*d};
+        if(outside(Physics::circle(next,3))||!clearShot(to,next)||blockingObject(next,3.f)!=-1)break;
+        to=next;
+    }
+    if(distance(u.pos,to)<16.f)return "Throw obstructed";
+    --p.grenades;
+    thrownGrenades.push_back({u.pos,to,p.team,p.id,isEngineer(u.type)});
+    return isEngineer(u.type)?"Smoke grenade thrown":"Frag grenade thrown";
+}
+void World::stepGrenades(float dt){
+    for(auto& cloud:smokeFields)cloud.remaining-=dt;
+    smokeFields.erase(std::remove_if(smokeFields.begin(),smokeFields.end(),[](const SmokeZone& cloud){return cloud.remaining<=0.f;}),smokeFields.end());
+    for(auto& grenade:thrownGrenades){
+        grenade.elapsed+=dt;
+        if(grenade.elapsed<.65f)continue;
+        if(grenade.smoke){
+            if(smokeFields.size()<32)smokeFields.push_back({grenade.to,5.f});
+        }else{
+            emit(Engine::EventType::MineExploded,grenade.to);
+            for(auto& unit:registry.all())if(unit.present()&&unit.alive()&&unit.team!=grenade.team){
+                const float d=distance(unit.pos,grenade.to);
+                if(d<70.f&&clearShot(grenade.to,unit.pos)){
+                    const int dmg=std::max(1,int((isTank(unit.type)?20.f:85.f)*(1.f-d/70.f)));
+                    damageUnit(unit,dmg,grenade.owner,Weapons::ProjectileType::CannonShell);
+                }
+            }
+        }
+    }
+    thrownGrenades.erase(std::remove_if(thrownGrenades.begin(),thrownGrenades.end(),[](const Grenade& g){return g.elapsed>=.65f;}),thrownGrenades.end());
+}
+void World::igniteGround(Vec pos,std::uint8_t team,PlayerId owner){
+    if(blockingObject(pos,4.f)!=-1)return;
+    for(auto& f:groundFires)if(distance(f.pos,pos)<26.f&&f.team==team){f.remaining=3.f;f.owner=owner;return;}
+    if(groundFires.size()>=96)return;
+    groundFires.push_back({pos,team,owner,3.f});
+}
+void World::stepGroundFire(float dt){
+    for(auto& mark:scorches)mark.remaining-=dt;
+    scorches.erase(std::remove_if(scorches.begin(),scorches.end(),[](const ScorchMark& m){return m.remaining<=0.f;}),scorches.end());
+    for(auto& f:groundFires){
+        f.remaining=std::max(0.f,f.remaining-dt);
+        if(f.remaining<=0.f){
+            if(scorches.size()>=96)scorches.erase(scorches.begin());
+            scorches.push_back({f.pos,6.f});
+        }
+    }
+    fireDamageClock+=dt;
+    if(fireDamageClock>=.4f){
+        fireDamageClock-=.4f;
+        for(auto& u:registry.all())if(u.alive()&&u.present()&&isPlayableClass(u.type)){
+            for(const auto& f:groundFires)if(f.remaining>0.f&&u.team!=f.team&&distance(u.pos,f.pos)<24.f&&clearShot(f.pos,u.pos)){
+                damageUnit(u,5,f.owner,Weapons::ProjectileType::Flame);break;
+            }
+        }
+    }
+    groundFires.erase(std::remove_if(groundFires.begin(),groundFires.end(),[](const FireZone& f){return f.remaining<=0.f;}),groundFires.end());
+}
 bool World::fireInfantry(CombatUnit& u,const Vec* target){
     const auto& spec=unitSpec(u.type);if(u.cooldown>0||!u.ammo.canFire())return false;
     const Vec pos=infantryMuzzle(u);
@@ -85,7 +160,13 @@ bool World::fireInfantry(CombatUnit& u,const Vec* target){
         direction=bearing(pos,*target);
     Vec flash=pos;
     bool clipped=false;
-    u.ammo.consume();u.cooldown=spec.interval/(isDefenseTurret(u.type)?energyMultiplier(u.team):1.f);u.camouflaged=false;u.stillness=0;
+    u.ammo.consume();u.cooldown=spec.interval/(isDefenseTurret(u.type)?energyMultiplier(u.team):1.f);
+    if(isStealth(u.type)){
+        if(u.camouflaged&&u.controller)notify(Engine::EventType::StealthOff,u.pos,u.team,u.controller);
+        u.camouflaged=false;u.stillness=0.f;
+    }
+    const auto shooter=u.controller?u.controller:u.creditOwner;
+    if(shooter&&players.contains(shooter))players.at(shooter).stats.shots+=unsigned(spec.pellets);
     for(int i=0;i<spec.pellets;++i) {
         float spread=(i-(spec.pellets-1)*.5f)*7.f+Weapons::nextSpread(u.spreadSeed,Weapons::spreadDegrees(spec.projectile,u.moving)*u.spreadMultiplier());
         Shot shot{pos,direction+spread,spec.range/spec.shotSpeed,spec.shotSpeed,u.team,spec.damage,
@@ -113,7 +194,7 @@ void World::stepUnits(float dt){
             const auto& other=registry.at(id);
             if(!other.present()||!other.alive()||other.team==u.team||other.team==neutralTeam)return;
             ++counters.targetChecks;
-            if(concealed(other.pos)||!visible(other,u)||(spec.speed==0&&!clearShot(u.pos,other.pos)))return;
+            if(concealed(other.pos)||(inSmoke(other.pos)&&distance(other.pos,u.pos)>65.f)||!visible(other,u)||(spec.speed==0&&!clearShot(u.pos,other.pos)))return;
             float d=distance(u.pos,other.pos);
             const float score=targetPreference(u.type,other.type)-d*.2f;
             if(d<=sensor&&(score>bestScore||(found&&score==bestScore&&id<bestId))) {
@@ -131,14 +212,7 @@ void World::stepUnits(float dt){
             const Vec p{float(index%map.width()*tile+c->offsetX),float(map.physicalY(index/map.width())*tile+c->offsetY)};
             const float d=distance(u.pos,p);if(d<closest&&(spec.speed!=0||clearShot(u.pos,p,index))){closest=d;target=p;found=true;targetSite=index;}
         }
-        if(!found) {
-            if(isStealth(u.type)) {
-                u.stillness=std::min(3.2f,u.stillness+dt);
-                u.camouflaged=u.stillness>=3.f;
-            }
-            continue;
-        }
-        u.camouflaged=false;u.stillness=0;
+        if(!found)continue;
         const float oldMain=u.aim-u.heading, oldSecondary=u.secondary.aim-u.heading;
 
         if(spec.speed>0&&(closest>spec.range*.72f||!clearShot(u.pos,target,targetSite))) {

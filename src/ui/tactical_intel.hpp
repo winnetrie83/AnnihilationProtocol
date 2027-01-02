@@ -116,7 +116,7 @@ public:
     bool detects(const Battlefield::CombatUnit& unit) const {
         if(!unit.present()||!unit.alive())return false;
         if(friendly(unit))return true;
-        return unit.camouflaged?sees(unit.pos,Battlefield::stealthRevealRange):sees(unit.pos);
+        return !unit.camouflaged&&sees(unit.pos);
     }
 private:
     struct Observer { AnnihilationProtocol::Vec pos; float range,fade; };

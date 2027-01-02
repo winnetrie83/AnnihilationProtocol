@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
-project(AnnihilationProtocol VERSION 0.5.0 LANGUAGES C CXX)
-set(AP_RELEASE_VERSION "0.5.0")
+project(AnnihilationProtocol VERSION 0.5.1 LANGUAGES C CXX)
+set(AP_RELEASE_VERSION "0.5.1")
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 

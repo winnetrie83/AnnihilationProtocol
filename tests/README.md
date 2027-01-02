@@ -1,4 +1,4 @@
-# Headless regression tests – Annihilation Protocol 0.5.0
+# Headless regression tests – Annihilation Protocol 0.5.1
 
 Run from the root of the full project (including its original maps).
 
@@ -53,7 +53,17 @@ the game first. Firewall or sandbox restrictions can prevent socket tests.
 Native graphics/audio, Windows build and discovery between physical machines
 are not verified by these tests. The CMD script is provided for target-PC testing.
 
-Extract the 0.5.0 source update over the full 0.4.6a project. Keep the original assets and maps. All clients should run the same game version on protocol 70.
+Extract the 0.5.1 source update over the full 0.5.0 project. Keep the original assets and maps. All clients should run the same game version on protocol 71.
+
+## New 0.5.1 regression coverage
+- Real moving/sprinting Phantom remains cloaked; only successful fire reveals, ten-second reactivation and dry trigger verified.
+- Normal and sprint movement, exhaustion and recovery; partial HQ ammo purchase and no charge for a full bank.
+- Sustained flame leaves bounded, expiring ground fire; a victim receives damage with proper score attribution.
+- Grenade inventory and expiry, fragment damage, smoke cloud lifetime; redeployment does not replenish the kit.
+- Team order validation, cooldown, expiry and actual teammate AI response.
+- Separate arena with all six friendly tank types and sandbox stock.
+- Real local TCP connection deliberately closed with three undelivered ticks; resume using the original token and replay the missing frames; continue synchronized play with team order and sprint.
+- Windows settings migration and UI layout require target-machine validation; code compiles with the raylib header.
 
 ## Combat and economy changes in 0.5.0
 

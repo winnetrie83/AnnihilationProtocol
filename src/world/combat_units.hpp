@@ -88,8 +88,10 @@ struct CombatUnit {
     Weapons::Ammunition ammo=unitAmmo(type);
     Weapons::MicrowaveHeat microwave{};
     Vehicles::SecondaryTurret secondary{aim};
-    float stillness=0;
+    float stillness=0; // seconds since last confirmed shot for Phantom
     bool camouflaged=false;
+    float stamina=100.f;
+    bool sprinting=false,sprintExhausted=false;
     float recoil=0.f;
     float leftTrack=0.f,rightTrack=0.f;
     bool moving=false;

@@ -19,8 +19,18 @@ struct PlayerInput { PlayerId player=0; Input input; };
 struct Salvage { Vec pos; int amount; Economy::ResourceType type=Economy::ResourceType::Credits; };
 struct RepairBeam { Vec from,to; bool repairing=false; EntityId source=0; };
 struct CombatSignal { Vec pos; std::uint8_t team; float radius; unsigned tick; bool distress; bool headquarters=false; };
+struct Grenade {Vec from,to; std::uint8_t team; PlayerId owner; bool smoke; float elapsed=0.f;};
+struct SmokeZone {Vec pos; float remaining=5.f;};
+struct ScorchMark {Vec pos;float remaining=6.f;};
+struct FireZone {Vec pos; std::uint8_t team; PlayerId owner; float remaining=3.f;};
+enum class TeamOrderType { Attack, Defend, Repair, Reinforce, Capture, Spotted, Retreat, Count };
+inline const char* teamOrderName(TeamOrderType type){
+    constexpr const char* names[]={"Attack here","Defend here","Need repairs","Need reinforcements","Capture objective","Enemy spotted","Retreat"};
+    return unsigned(type)<unsigned(TeamOrderType::Count)?names[unsigned(type)]:"Unknown";
+}
+struct TeamOrder { Vec pos; std::uint8_t team; PlayerId issuer; TeamOrderType type; unsigned tick; };
 struct Impact { Vec position; float age=0.f; };
-enum class Action { Interact, Reload, Sentry, Mine, CycleClass, MainTurret, SecondaryTurret, Passenger, PassengerReload };
+enum class Action { Interact, Reload, Sentry, Mine, CycleClass, MainTurret, SecondaryTurret, Passenger, PassengerReload, Grenade };
 // Vereiste 3: 3. useful and correct encapsulation (explain why)
 // World houdt de kaart, eenheden, spelers en projectielen private.
 // Andere onderdelen lezen de toestand via const-referenties, bijvoorbeeld units(),
@@ -43,7 +53,7 @@ public:
     void loadMap(const MapData& newMap,int playerNumber=1);
     int playerCapacity() const{return originalMap.playerCapacity();}
     void loadMatch(const MapData& newMap,int playerNumber=1);
-    void loadTraining(); void resetBattlefield();
+    void loadTraining(); void loadArena(); void resetBattlefield();
     bool blocked(Vec p,float r,EntityId ignore=0,EntityId ignore2=0) const;
     bool blockedUnit(const CombatUnit& unit,Vec p,float angle,EntityId ignore=0) const;
     Physics::Collider collider(const CombatUnit& unit,Vec p,float angle) const;
@@ -75,6 +85,7 @@ public:
 
     const char* command(PlayerId player,Action action,float aim=0);
     const Players::PlayerState& localPlayer() const{return players.at(localPlayerId);}
+    bool nearFriendlyHQ() const{return structuresInRange(team(),Object::MainBuilding,playerPosition(),spawnRadius)>0;}
     bool inTank() const{return localPlayer().vehicle!=0;}
     const CombatUnit& infantry() const{return registry.at(localPlayer().infantry);}
     const CombatUnit& controlled() const{return registry.at(localPlayer().controlled());}
@@ -129,6 +140,14 @@ public:
     const Engine::Metrics& metrics() const{return lastMetrics;}
     const std::vector<Engine::Event>& events() const{return pendingEvents;}
     const std::vector<CombatSignal>& combatSignals() const {return signals;}
+    const std::vector<Grenade>& grenades() const{return thrownGrenades;}
+    const std::vector<SmokeZone>& smokeZones() const{return smokeFields;}
+    bool inSmoke(Vec pos) const;
+    const std::vector<ScorchMark>& scorchMarks() const{return scorches;}
+    const std::vector<FireZone>& fireZones() const{return groundFires;}
+    const std::vector<TeamOrder>& teamOrders() const{return orders;}
+    const char* issueTeamOrder(PlayerId id,TeamOrderType type,Vec pos);
+    unsigned simulationTicks()const{return lastMetrics.ticks;}
     bool clearShot(Vec from,Vec to,int targetSite=-1) const;
     bool concealed(Vec p) const;
     std::set<std::pair<int,int>> fadedPrefabLayers(std::uint8_t team) const;
@@ -178,6 +197,16 @@ private:
     void notify(Engine::EventType type,Vec position,unsigned team,PlayerId player=0,unsigned variant=0);
     void collectResource(PlayerId player,Vec position,Economy::ResourceType type,int amount);
     std::vector<CombatSignal> signals;
+    std::vector<FireZone> groundFires;
+    std::vector<ScorchMark> scorches;
+    std::vector<Grenade> thrownGrenades;
+    std::vector<SmokeZone> smokeFields;
+    const char* throwGrenade(Players::PlayerState& player,float aim);
+    void stepGrenades(float dt);
+    std::vector<TeamOrder> orders;
+    float fireDamageClock=0.f;
+    void igniteGround(Vec pos,std::uint8_t team,PlayerId owner);
+    void stepGroundFire(float dt);
     void signal(Vec p,std::uint8_t team,float radius,bool distress,bool headquarters=false);
     mutable Engine::Metrics counters{}; Engine::Metrics lastMetrics{};
     unsigned fired=0,destroyed=0;
@@ -213,7 +242,7 @@ private:
     EntityId addUnit(CombatUnit unit);
     void emit(Engine::EventType type,Vec p,EntityId id=0,PlayerId player=0,Weapons::ProjectileType projectile=Weapons::ProjectileType::Pistol,float heading=0.f,unsigned variant=0,float scale=1.f,unsigned team=neutralTeam);
     void damageUnit(CombatUnit& unit,int damage,PlayerId attacker=0,Weapons::ProjectileType cause=Weapons::ProjectileType::Pistol,float heading=0.f);
-    void damageObject(int index,int damage,std::uint8_t attackerTeam);
+    void damageObject(int index,int damage,std::uint8_t attackerTeam,PlayerId attacker=0);
     int nearbyLoot(const Players::PlayerState& player) const;
     void finishLoot(int index,bool opened,std::uint8_t team,PlayerId opener=0);
     void stepLoot(float dt);

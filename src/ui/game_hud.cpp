@@ -24,7 +24,7 @@ const char* weaponName(const Battlefield::World& world) {
 std::string contextHint(const Battlefield::World& world,const Settings::GameSettings& keys){
     using A=Settings::Action;
     if(world.playerHealth()<=0)return "Destroyed - respawn";
-    if(world.inTank())return keys.label(A::Interact)+": leave vehicle";
+    if(world.inTank())return world.nearFriendlyHQ()&&world.controlled().type!=Battlefield::Object::MicrowaveTank?keys.label(A::Reload)+": HQ ammo top-up":keys.label(A::Interact)+": leave vehicle";
     if(world.infantry().ejectionTime>0.f)return "Emergency ejection - recovering";
     if(world.nearbyLoot())return keys.label(A::Interact)+": open loot crate";
     if(world.nearbySentry())return keys.label(A::Interact)+": dismantle friendly sentry (+12 ME, +5 EL)";
@@ -34,7 +34,7 @@ std::string contextHint(const Battlefield::World& world,const Settings::GameSett
     }
     if(world.nearbyTank())return keys.label(A::Interact)+": enter highlighted vehicle";
     if(world.playerAmmo().empty()&&world.hasHQ(world.team()))return keys.label(A::Reload)+": resupply near friendly HQ";
-    if(world.canRedeploy(world.localId()))return keys.label(A::Deployment)+": change loadout at HQ";
+    if(world.canRedeploy(world.localId()))return keys.label(A::Reload)+": HQ ammo | "+keys.label(A::Deployment)+": deploy";
     if(Battlefield::canDriveVehicles(world.infantry().type))return "Find an empty vehicle";
     return "On-foot combat";
 }
@@ -149,10 +149,11 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
             row((key(A::MainTurret)+" Pistol | "+key(A::SecondaryTurret)+" Repair").c_str(),13,muted);
             if(!world.repairSelected())row(TextFormat("Repair energy: %d%%",int(world.localPlayer().repairEnergy*100/Players::repairEnergyMax)),13,accent);
         }else if(isStealth(type)){
-            row(world.infantry().camouflaged?"Camouflage active":"Stand still for 3 seconds",14,world.infantry().camouflaged?accent:muted);
+            row(world.infantry().camouflaged?"STEALTH ACTIVE":TextFormat("Stealth in %.1f s",std::max(0.f,10.f-world.infantry().stillness)),14,world.infantry().camouflaged?accent:muted);
             row("Silenced weapon",14,muted);
         }else if(canDriveVehicles(type))row((key(A::Interact)+": drive friendly vehicles").c_str());
         else row("Anti-vehicle fire support");
+        if(isEngineer(type)||isAssault(type))row(TextFormat("%s: %s (%d)",key(A::Grenade).c_str(),isEngineer(type)?"Smoke":"Frag",world.localPlayer().grenades),13);
     }
     skin.divider({sx,zy-6,sw,3});
     Skin::label(TextFormat("VIEW ZOOM  %d%%",int(zoom*100+.5f)),{sx,zy,sw,19},14,accent);
@@ -168,7 +169,12 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
     Skin::label(alive&&*condition?condition:"HEALTH",{bx+20,by,cw-30,15},13,alive&&*condition?ORANGE:accent);
     Skin::label(TextFormat("%d / %d HP",world.playerHealth(),world.maxPlayerHealth()),{bx,by+16,cw-10,25},22);
     const float hp=float(world.playerHealth())/std::max(1,world.maxPlayerHealth());
-    skin.bar({bx,by+45,cw-12,13},hp,hp<=.35f);
+    skin.bar({bx,by+45,cw-12,world.inTank()?13.f:8.f},hp,hp<=.35f);
+    if(!world.inTank()){
+        const auto& foot=world.infantry();
+        skin.bar({bx,by+55,cw-12,7},foot.stamina/100.f,foot.sprintExhausted);
+        Skin::tooltip(TextFormat("Stamina %.0f%% | hold %s to sprint",foot.stamina,key(A::Sprint).c_str()),{bx,by+55,cw-12,7});
+    }
     const float ax=bx+cw+8;
     const Rectangle ammoArea{ax,by,cw-10,58};
     const float ix=ax+cw+8;
@@ -227,12 +233,12 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
     std::string movement=world.localPlayer().passenger?"Mouse Aim/Fire | "+key(A::Interact)+" Leave":key(A::Forward)+"/"+key(A::Backward)+(world.inTank()?" Drive":" Forward/back")+" | "+key(A::Left)+"/"+key(A::Right)+(world.inTank()?" Turn":" Strafe")+" | Mouse Aim/Fire | "+key(A::Interact)+" Interact";
     if(!microwave)movement+=" | "+key(A::Reload)+" Reload";
     Skin::label(movement.c_str(),{bx,by+68,bottom.width-24,16},14);
-    const std::string basic=key(A::Map)+" Map | "+key(A::Deployment)+" Deploy | ESC Menu";
+    const std::string basic=key(A::Map)+" Map | "+key(A::Deployment)+" Deploy | "+key(A::OrderType)+"/"+key(A::OrderSend)+" Orders | ESC Menu";
     std::string extra;
     if(world.inMammoth()){
         if(online)extra=world.localPlayer().passenger?"MAG passenger | ":key(A::MainTurret)+" Main / "+key(A::SecondaryTurret)+" MAG | ";
         else extra=world.hasPassenger()?"P2: "+key(A::PassengerUp)+"/"+key(A::PassengerDown)+"/"+key(A::PassengerLeft)+"/"+key(A::PassengerRight)+" Aim | "+key(A::PassengerFire)+" Fire | "+key(A::PassengerReload)+" Reload | "+key(A::Passenger)+" Leave | ":key(A::MainTurret)+" Main / "+key(A::SecondaryTurret)+" MAG | "+key(A::Passenger)+" Passenger | ";
-    }else extra=key(A::Sentry)+" Sentry | "+key(A::Mine)+" Mine | "+key(A::Class)+" Score | "+(online?"":key(A::Team)+" Team | ")+"Wheel Zoom | ";
+    }else extra=(world.inTank()?std::string{}:key(A::Sprint)+" Sprint | ")+key(A::Class)+" Score | "+(online?"":key(A::Team)+" Team | ")+"Wheel Zoom | ";
     Skin::label((extra+basic).c_str(),{bx,by+86,bottom.width-24,15},13,muted);
     if(!paused){
         Skin::tooltip(world.inTank()?weaponName(world):Battlefield::roleAbilitySummary(world.infantry().type),unitInfo);

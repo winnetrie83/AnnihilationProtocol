@@ -42,7 +42,7 @@ std::vector<Vec> CommanderAI::route(const World& w,Intel& in,const CombatUnit& u
                     if(!grid.blocked[i]&&(in.explored[ty*in.width+tx]||in.sees(nearest))&&Physics::overlaps(Physics::circle(p,r),shape))grid.blocked[i]=1;
                 }
         }
-        for(int i=0;i<int(in.sites.size());++i)if(in.sites[i].known&&in.sites[i].cell.blocks())
+        for(int i:in.knownBlockers)
             mark(w.objectCollider(in.sites[i].cell,i%in.width,i/in.width));
         for(const auto& other:w.units())if(other.alive()&&other.present()&&other.team==u.team&&(other.unmanned||isDefenseTurret(other.type)))mark(w.collider(other));
         for(const auto& c:in.contacts)if(c.current&&(isDefenseTurret(c.type)||c.unmanned))mark(Physics::circle(c.pos,unitSpec(c.type).radius));

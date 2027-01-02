@@ -5,8 +5,8 @@
 Annihilation Protocol is een in ontwikkeling zijnde tank- en infanteriegame voor het vak C++ binnen de opleiding Elektronica-ICT aan Hogeschool PXL. Je bestuurt zelf een soldaat of voertuig, werkt samen met je team, verovert bouwplaatsen, beheert grondstoffen en probeert het vijandelijke team uit te schakelen. De ingebouwde map editor maakt het mogelijk om eigen speelvelden en herbruikbare objecten te ontwerpen.
 
 - **Auteur:** Timmy Verrept (Winnetrie)
-- **Huidige codeversie:** 0.5.0 (Combat, Tactics & Economy), toepasbaar op 0.4.6a
-- **Mapformaat:** 20 | **LAN-protocol:** 70
+- **Huidige codeversie:** 0.5.1 (Infantry, Teamplay & Match Reports), toepasbaar op 0.5.0
+- **Mapformaat:** 20 | **LAN-protocol:** 71
 - **Repository:** [winnetrie83/AnnihilationProtocol](https://github.com/winnetrie83/AnnihilationProtocol)
 - **Ontwikkelstatus:** speelbaar prototype; verdere balans, tests en afwerking gepland.
 
@@ -131,8 +131,21 @@ De Microwave behoudt aan het einde van zijn bereik 40% van de pulssterkte. De be
 - Suppression: 0,7 s na treffers van Rifle, MAG of Gatling op infanterie; spreiding +35%.
 - Microwave disruption op tanks en verdedigingstorens: 0,8 s; draaiende koepels zijn 20% trager.
 - Kritieke tanks bij 25% HP of minder rijden 25% trager. Reparatie boven de drempel herstelt snelheid. Rook, vuur en vonken maken de condities zichtbaar; de HUD toont relevante status.
-- Startvoorraad per team: 130 Credits, 30 Metal, 25 Electronics, 25 Oil. De HUD toont ook productie per seconde. Flamethrower kost 95 Credits, Mammoth 220, naast hun overige grondstoffen. HQ-bevoorrading kost 20 Credits + 5 Oil voor de Flamethrower, 20 Credits + 2 Metal per lege gangbare tankmunitiebank, 15 Credits + 2 Metal voor de Mammoth MAG en 10 Credits voor infanterie. Elke betaalde bank wordt afzonderlijk gevuld; de Microwave blijft munitievrij. Het opnieuw selecteren van een klasse vult de mijnen niet gratis aan.
+- Startvoorraad per team: 130 Credits, 30 Metal, 25 Electronics, 25 Oil. De HUD toont ook productie per seconde. Flamethrower kost 95 Credits, Mammoth 220, naast hun overige grondstoffen. HQ-bevoorrading kost 20 Credits + 5 Oil voor de Flamethrower, 20 Credits + 2 Metal per lege gangbare tankmunitiebank, 15 Credits + 2 Metal voor de Mammoth MAG en 10 Credits voor infanterie. Vanaf 0.5.1 kan elke geselecteerde, gedeeltelijk lege bank worden aangevuld; de kosten worden per ontbrekende fractie naar boven afgerond. Een volle bank kost niets. Elke betaalde bank wordt afzonderlijk gevuld; de Microwave blijft munitievrij. Het opnieuw selecteren van een klasse vult de mijnen niet gratis aan.
 - Specialistische bots wegen het type bekende vijand hoger mee, proberen hun passende afstand te houden, prioriteren kritiek beschadigde voertuigen bij reparatie en wegen eigen voorraden en bestaande eenheden mee bij aankopen. Ze krijgen geen extra zicht of middelen.
+
+### Infanterie, teamplay en wedstrijdrapport (0.5.1)
+
+- Alle vijf klassen lopen 15% sneller. Houd Left Shift ingedrukt om op 155% van de oude loopsnelheid te sprinten. Stamina bedraagt 100, daalt 25/s en herstelt 18/s; na uitputting kan je opnieuw sprinten vanaf 25. Richting, dekking en botsingen blijven gelden.
+- Phantom begint in stealth, blijft verborgen tijdens lopen en sprinten en wordt pas zichtbaar bij een werkelijk afgevuurd schot. Na tien seconden zonder verder schot herstelt stealth. Een lege trekker onthult hem niet. Vijanden zien geen bewegend struik-sprite en er is geen nabijheids-onthulling; bots mikken niet op verborgen Phantoms. Vriendelijk zicht, fysieke collision en blind schieten blijven werken.
+- Na ongeveer 0,45 s aaneengesloten Flamethrower-vuur kunnen maximaal 96 tijdelijke brandplekken ontstaan binnen het door botsingen begrensde vlambereik. Ze doven na drie seconden, veroorzaken 5 schade per 0,4 s op vijandelijke infanterie binnen 24 px, stapelen niet en gaan niet door muren. Zwartgeblakerde plekken vervagen daarna in zes seconden.
+- Assault heeft twee fragmentatiegranaten en Engineer twee rookgranaten per leven, gedeeld kit-aantal bij vrijwillige klassewissel. H gooit tot maximaal 160 px langs een vrij traject. Na 0,65 s ontploft de frag (85 maximale infanterieschade, 20 tankschade; dekking blokkeert) of vormt de smoke een lokale zone van vijf seconden. Smoke verbergt vijandelijke eenheden voor gebruikers en bots buiten 65 px van een teamwaarnemer, zonder Shroud, Fog of War of projectielbotsing te wijzigen.
+- Bazooka blijft nauwkeurig bij stilstand, spreidt licht bij bewegen. Crewman-interactie blijft onmiddellijk.
+- C wisselt tussen zeven teambevelen, V verzendt het gekozen bevel op de cursorpositie in het speelveld. De markering blijft 15 seconden zichtbaar voor het eigen team op het veld en (indien radar actief) de tactische kaart. Eén actief bevel per speler, 1,5 s tussen bevelen. Bots volgen bevelen passend bij hun rol, met normale prioriteiten voor direct gevaar en herstel. Er wordt geen vijandelijk zicht onthuld.
+- Scoreboard F3 en het eindrapport tonen kills/deaths, schade, ontvangen schade op gecontroleerde eenheden, vernietigde/gehackte tanks, vernielde gebouwen, captures, werkelijk gerepareerde HP, actieve resourceverzameling, directe hits per afgevuurd projectiel/pellet/puls en nauwkeurigheid. Extra teamtotalen worden onderaan getoond. Teamproductie en area-of-effect-schade tellen niet als afzonderlijke directe treffers.
+- Combat Training Arena is bereikbaar vanuit het hoofdmenu en gebruikt een afzonderlijke in-memory kaart met alle zes vriendelijke voertuigen, testdoelen, dekking en een grote sandbox-voorraad. F2 herstart de arena. Geen gebruikersbestand wordt aangemaakt.
+- LAN-protocol 71 synchroniseert nieuwe acties, stamina, stealth, statistieken, brand/rook en teambevelen. LAN-browser herleest actieve broadcastinterfaces; ping wordt ook tijdens de wedstrijd weergegeven. Beperkte TCP-herverbinding bewaart dezelfde match bij korte netwerkonderbrekingen; het herstarten van de applicatie wordt niet ondersteund.
+- AI herplant bij nieuwe teambevelen, gebruikt sprint, ontwijkt waargenomen grondvuur, gebruikt fraggranaten, steunt nabije tankbots en waardeert vijandelijke productielocaties. De navigatiecache gebruikt een lijst van bekende obstakels in plaats van telkens alle kaartcellen te doorlopen. Geen nieuwe zichtvoordelen.
 
 ### Fog of war en AI
 
@@ -214,7 +227,7 @@ De nummers staan lokaal in `assets/Annihilation Protocol Sounds/Music/` als ster
 
 ### Portable Windows-release (voor testers)
 
-Testers hebben **geen Qt Creator, compiler, CMake, raylib of internetverbinding** nodig voor singleplayer. Als een volledige portable release beschikbaar is, pak de volledige map uit en start `AnnihilationProtocol.exe`. De portable release is bedoeld voor 64-bit Windows 10/11. Voor LAN moet de speler zo nodig de Windows Firewall-toegang voor het vertrouwde privénetwerk toestaan. Alle spelers gebruiken protocol 70. De executable is niet digitaal ondertekend.
+Testers hebben **geen Qt Creator, compiler, CMake, raylib of internetverbinding** nodig voor singleplayer. Als een volledige portable release beschikbaar is, pak de volledige map uit en start `AnnihilationProtocol.exe`. De portable release is bedoeld voor 64-bit Windows 10/11. Voor LAN moet de speler zo nodig de Windows Firewall-toegang voor het vertrouwde privénetwerk toestaan. Alle spelers gebruiken protocol 71. De executable is niet digitaal ondertekend.
 
 **Release maken (op de ontwikkel-pc, vanuit Windows CMD in de projecthoofdmap):**
 
@@ -273,7 +286,7 @@ Als de repository privé is, moet Git eerst toegang tot de repository hebben. Bi
 
 CMake kopieert `assets/` na het bouwen naar de uitvoermap. De ontwikkelbuild kent daarnaast de paden van de bronmap en kaarten. Kaarten worden in een ontwikkelomgeving opgeslagen in `maps/custom/`, herbruikbare objecten in `maps/objects/`; voor verpakte builds wordt zo nodig een schrijfbare app-data-map gebruikt.
 
-Pak de **bronupdate 0.5.0** uit over **0.4.6a**, naast `CMakeLists.txt`. Overschrijf uitsluitend de meegeleverde bestanden, laat CMake opnieuw configureren en bouw de game. Alle assets, eigen kaarten, prefabs en instellingen blijven ongemoeid. De bronupdate bevat geen executable. Gebruik 0.5.0 op de host en alle clients; LAN-protocol is verhoogd naar 70. Kaartformaat 20 blijft behouden.
+Pak de **bronupdate 0.5.1** uit over **0.5.0**, naast `CMakeLists.txt`. Overschrijf uitsluitend de meegeleverde bestanden, laat CMake opnieuw configureren en bouw de game. Alle assets, eigen kaarten, prefabs en instellingen blijven ongemoeid. De bronupdate bevat geen executable. Gebruik 0.5.1 op de host en alle clients; LAN-protocol is verhoogd naar 71. Kaartformaat 20 blijft behouden.
 
 **Kaartselectie:** de lobby slaat in beide richtingen kaarten over die niet geschikt zijn voor een wedstrijd (onder meer minder dan twee teams met elk een HQ, of een onleesbaar bestand). De editor blijft deze kaarten bewaren en kan geldige trainingskaarten openen. De ingebouwde Team template blijft altijd beschikbaar.
 
@@ -298,7 +311,7 @@ Pak de **bronupdate 0.5.0** uit over **0.4.6a**, naast `CMakeLists.txt`. Oversch
 
 Gebruik hetzelfde vertrouwde lokale IPv4-netwerk en dezelfde gameversie. Sta de poorten of applicatie toe in Windows Firewall voor het privénetwerk. Bij geblokkeerde UDP-broadcast kan de client rechtstreeks verbinden via het IPv4-adres van de host (`ipconfig` in CMD). Voor een test op één pc kan `127.0.0.1` gebruikt worden.
 
-De host ordent de commando's en bepaalt de vaste simulatieticks; clients voeren dezelfde commando's uit. Dit is een trusted-LAN lockstepmodel, geen aparte dedicated server of internetbestendig anti-cheatsysteem. Er is geen late join of automatische reconnect.
+De host ordent de commando's en bepaalt de vaste simulatieticks; clients voeren dezelfde commando's uit. Dit is een trusted-LAN lockstepmodel, geen aparte dedicated server of internetbestendig anti-cheatsysteem. Er is geen late join. Bij een korte TCP-onderbreking pauzeert de host de wedstrijd zodra een ontbrekende deelnemer gedetecteerd is. De oorspronkelijke client probeert maximaal 25 seconden opnieuw te verbinden met een sessietoken. Maximaal 240 gemiste simulatieticks worden herhaald; de host vergelijkt daarna opnieuw de digest. Een herstart van de clientapp, hostverlies of een te grote achterstand kan niet hersteld worden.
 
 ## Bediening
 
@@ -311,9 +324,12 @@ Standaardbindingen uit [`src/settings/game_settings.hpp`](src/settings/game_sett
 | Linkermuisknop | Vuren of geldig UI-/gebouwcommando |
 | Rechtermuisknop | Gebouwinspectie/selectie |
 | E | Interactie / geschikt voertuig betreden of verlaten |
-| R | Herladen of bevoorraden bij het HQ. Heeft geen invloed op de hitte van de Microwave Tank. |
+| R | Herladen of aanvullen bij het HQ, ook als voorraad nog niet leeg is. Heeft geen invloed op de hitte van de Microwave Tank. |
 | Q / B | Sentry gun / mijn plaatsen indien beschikbaar |
 | 1 / 2 | Hoofdwapen of secundaire koepel / repairmodus |
+| Left Shift | Sprinten te voet |
+| H | Fragmentatie- of rookgranaat |
+| C / V | Teambevel kiezen / verzenden op cursorpositie |
 | M | Tactische kaart (radar vereist in competitieve match) |
 | P | Testpassagier (waar toegestaan) |
 | Pijltjestoetsen | Richten secundaire koepel in lokale passagierstest |
@@ -552,11 +568,13 @@ Status: **Aanwezig** = implementatie zichtbaar; **Deels** = verdere verificatie,
 
 Deze release breidt de reproduceerbare C++17-tests uit in [tests/headless_regression.cpp](tests/headless_regression.cpp). Start de tests vanuit de repository met `bash tests/run_headless.sh` (Linux) of `tests\run_headless.cmd` (Windows CMD met MinGW). Raylib is niet vereist voor deze tests; het project behoudt één eigen CMake-target.
 
-De headless tests voor 0.5.0 zijn geslaagd onder Linux, inclusief de onveranderde test voor Shroud, Fog of War zonder gebouwschaduwen, teamzicht en kaartgeheugen. Ze controleren ook de looppositie, het richten met de Engineer, effecten per materiaal, rooksporen, bewegende en draaiende stralen, muurcontact, schade tijdens en na een salvo, de hitteopbouw, volledige afkoeling, uitstappen en opnieuw instappen, persoonlijke waarschuwingen voor lege wapens, de tien bestaande kaarten en prefabs, de HP van alle infanterieklassen, herstel van tanks en gebouwen, energieverbruik, laadtijden, verovering met een of twee Engineers, loot, AI en lokale TCP/UDP-synchronisatie. Alle 52 C++17-bronbestanden zijn afzonderlijk gecompileerd met de raylib 5.5-header. De editor geeft twee bestaande waarschuwingen voor inspringing.
+De headless tests voor 0.5.1 zijn geslaagd onder Linux, inclusief de onveranderde test voor Shroud, Fog of War zonder gebouwschaduwen, teamzicht en kaartgeheugen. Ze controleren ook de looppositie, het richten met de Engineer, effecten per materiaal, rooksporen, bewegende en draaiende stralen, muurcontact, schade tijdens en na een salvo, de hitteopbouw, volledige afkoeling, uitstappen en opnieuw instappen, persoonlijke waarschuwingen voor lege wapens, de tien bestaande kaarten en prefabs, de HP van alle infanterieklassen, herstel van tanks en gebouwen, energieverbruik, laadtijden, verovering met een of twee Engineers, loot, AI en lokale TCP/UDP-synchronisatie. Alle 52 C++17-bronbestanden zijn afzonderlijk gecompileerd met de raylib 5.5-header. De editor geeft twee bestaande waarschuwingen voor inspringing.
 
 De AI-regressies omvatten Engineer-budget, reparatie door alle zeven profielen, schaarsteprioriteit, route rond een muur met volledige capture, veilige loot, salvage, sentry-recuperatie, uitwijken voor een schietpositie, tankhacking, Mammoth-koepelwisseling, Microwave-koeling, 1.800 ticks met twaalf bots en 720 gesynchroniseerde LAN-ticks met een Expert-bot.
 
-De nieuwe 0.5.0-regressies controleren specialistische schade en doelkeuze, muurdekking, brandduur en schade-attributie, suppression, disruption, kritieke mobiliteit, productie, atomaire bevoorrading, afzonderlijke Mammoth-munitiebanken, behoud van mijnen en LAN-synchronisatie van statuseffecten.
+De 0.5.0-regressies controleren specialistische schade en doelkeuze, muurdekking, brandduur en schade-attributie, suppression, disruption, kritieke mobiliteit, productie, atomaire bevoorrading, afzonderlijke Mammoth-munitiebanken, behoud van mijnen en LAN-synchronisatie van statuseffecten.
+
+Nieuwe tests voor 0.5.1 controleren daadwerkelijke loop- en sprintsnelheid, stamina, Phantom-onthulling bij een schot, gedeeltelijke bevoorradingskosten, brandschade, grenades, bevelen en AI-reactie, arena-inhoud, en een echte lokale TCP-herverbinding met drie gemiste frames. Alle headless regressies zijn geslaagd; native grafiek, Windows-installatie, fysieke LAN-herverbinding en langetermijnbalans blijven doel-PC-tests.
 
 Aanvullende ontwikkeltests voor 0.4.5a met gesimuleerde tekenfuncties controleerden 56 combinaties voor het veroveringsgebied op zeven zoomstanden en 180 situaties met daken, met alle oorspronkelijke dakopaciteiten en effecten onder het dak. Bij een eerdere release speelde een virtuele raylib 5.5-audiouitgang de 50 nieuwe geluidsfragmenten en de vier nieuwe ARGUS-meldingen af. De radiotests controleerden onder meer de ontvanger, wachtrij, prioriteit en volume. Deze tijdelijke controles vallen buiten het headless script. Eerdere tests controleerden het laden, de hittebalk en het afspelen van alle vijf nummers via een virtuele audio-uitgang. De geluidsbalans op luidsprekers, native rendering, de Windows-release en LAN tussen fysieke machines vragen een test op de doelhardware.
 
@@ -585,7 +603,7 @@ Aanvullende ontwikkeltests voor 0.4.5a met gesimuleerde tekenfuncties controleer
 | Fog en botsingen | Verborgen vijanden niet live zichtbaar; muren/barrières blokkeren volgens regels |
 | Herstart/exit | Resources worden vrijgegeven; geen onverwachte crash |
 
-Bekende beperkingen: AI-navigatie gebruikt begrensde A* en heuristieken; complexe doorgangen, botsingsvermijding tussen voertuigen en balans blijven aandachtspunten; native raylib-rendering, audio en Windows-LAN moeten op de doelhardware getest worden. Geen internetmatchmaking, dedicated server, automatische reconnect of late join. De README vormt geen garantie dat alle beoordelingsvereisten foutloos zijn. Voor de exacte geschiedenis zie [CHANGELOG.md](CHANGELOG.md).
+Bekende beperkingen: AI-navigatie gebruikt begrensde A* en heuristieken; complexe doorgangen, botsingsvermijding tussen voertuigen en balans blijven aandachtspunten; native raylib-rendering, audio en Windows-LAN moeten op de doelhardware getest worden. Geen internetmatchmaking, dedicated server, late join of herstel na hostverlies. Beperkte TCP-herverbinding werkt alleen binnen dezelfde draaiende client en host, met maximaal 240 gemiste ticks. De README vormt geen garantie dat alle beoordelingsvereisten foutloos zijn. Voor de exacte geschiedenis zie [CHANGELOG.md](CHANGELOG.md).
 
 ## Planning en credits
 

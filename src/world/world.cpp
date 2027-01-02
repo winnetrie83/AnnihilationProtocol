@@ -39,6 +39,7 @@ void World::loadMap(const MapData& newMap,int playerNumber){
 }
 void World::loadMatch(const MapData& newMap,int playerNumber){newMap.validateMatch();loadMap(newMap,playerNumber);competitive=true;setPlayerTeam(newMap.spawnTeam(playerNumber));}
 void World::loadTraining(){loadMap(MapData::training());}
+void World::loadArena(){loadMap(MapData::combatArena());setInitialResources(Economy::sandboxStock);}
 void World::startLanMatch(const MapData& newMap,const std::vector<std::uint8_t>& teams,PlayerId localId){
     newMap.validateMatch();
     if(teams.size()<2||teams.size()>Players::Roster::capacity||localId<1||localId>teams.size())throw std::runtime_error("Invalid LAN roster");
@@ -70,6 +71,7 @@ bool World::addPlayer(PlayerId id,int spawnSlot,std::uint8_t team,Object infantr
     CombatUnit unit{infantryClass,spawn,team};
     unit.health=unitSpec(unit.type).health;
     unit.controller=id;
+    if(isStealth(unit.type)){unit.camouflaged=true;unit.stillness=10.f;}
     if(!findSpawn(team,unit))return false;
     Players::PlayerState player;player.id=id;player.team=team;player.spawnSlot=spawnSlot;
     for(int i=0;i<5;++i)player.ammo[i]=Weapons::Ammunition(unitSpec(Object(int(Object::PistolSoldier)+i)).projectile);
@@ -94,7 +96,7 @@ void World::resetBattlefield(){
     shots.clear();
     activeImpacts.clear();
     minesPlaced.clear();
-    pendingEvents.clear();signals.clear();
+    pendingEvents.clear();signals.clear();groundFires.clear();scorches.clear();thrownGrenades.clear();smokeFields.clear();orders.clear();fireDamageClock=0.f;
     hqAlertTick.fill(0);contestedSites.clear();
     counters={};
     lastMetrics={};
@@ -288,7 +290,9 @@ void World::emit(Engine::EventType type,Vec p,EntityId id,PlayerId player,Weapon
 }
 void World::damageUnit(CombatUnit& unit,int damage,PlayerId attacker,Weapons::ProjectileType cause,float heading){
     if(!unit.alive()||unit.deploymentPlaceholder)return;
-    if(attacker&&players.contains(attacker))players.at(attacker).stats.damage+=unsigned(std::min(unit.health,damage));
+    const unsigned actual=unsigned(std::min(unit.health,damage));
+    if(attacker&&players.contains(attacker))players.at(attacker).stats.damage+=actual;
+    if(unit.controller&&players.contains(unit.controller))players.at(unit.controller).stats.damageReceived+=actual;
     signal(unit.pos,unit.team,0,true);
     const bool human=isPlayableClass(unit.type);
     unit.health=std::max(0,unit.health-damage);
@@ -395,7 +399,7 @@ void World::damageHit(const Shot& shot,EntityId target,int object,float strength
     if(object>=0){const auto& cell=at(object%map.width(),object/map.width());int amount=shot.damage;
         if(isFunctionalStructure(cell.object))amount=buildingDamage(shot.type,amount,shot.source?registry.at(shot.source).type:Object::None);
         amount=int(std::lround(amount*strength));
-        if(amount>0)damageObject(object,amount,shot.team);
+        if(amount>0)damageObject(object,amount,shot.team,shot.owner);
     }
     else if(target) {
         auto& u=registry.at(target);
@@ -422,6 +426,7 @@ bool World::advanceShot(Shot& shot,Vec from,Vec to){
         if(target)material=impactMaterial(registry.at(target).type);
         else if(object>=0)material=impactMaterial(at(object%map.width(),object/map.width()).object);
         emit(Engine::EventType::ProjectileImpact,shot.pos,target,0,shot.type,shot.heading,unsigned(material));
+        if(shot.owner&&players.contains(shot.owner)&&(target||(object>=0&&isFunctionalStructure(at(object%map.width(),object/map.width()).object)&&at(object%map.width(),object/map.width()).team!=shot.team)))++players.at(shot.owner).stats.hits;
         damageHit(shot,target,object,1.f);
         const float splash=Weapons::splashRadius(shot.type);
         if(splash>0){
@@ -522,13 +527,24 @@ void World::stepPlayers(const std::vector<PlayerInput>& inputs,float dt,Passenge
         advanceTracks(u,old,oldHeading);
         grid.move(u.id,old,u.pos);
     }
-    stepUnits(dt);stepMicrowaveHeat(dt);stepMines(dt);stepShots(dt);ejectDestroyedCrews();stepStructures(dt);stepLoot(dt);stepResources(dt);checkMatchResult();
+    stepUnits(dt);stepMicrowaveHeat(dt);stepMines(dt);stepShots(dt);stepGroundFire(dt);stepGrenades(dt);ejectDestroyedCrews();stepStructures(dt);stepLoot(dt);stepResources(dt);checkMatchResult();
     for(auto& impact:activeImpacts)impact.age+=dt;
     activeImpacts.erase(std::remove_if(activeImpacts.begin(),activeImpacts.end(),[](const Impact& i) {
         return i.age>=.35f;
     }),activeImpacts.end());
     signals.erase(std::remove_if(signals.begin(),signals.end(),[&](const CombatSignal& s){return counters.ticks-s.tick>480;}),signals.end());
+    orders.erase(std::remove_if(orders.begin(),orders.end(),[&](const TeamOrder& o){return counters.ticks-o.tick>=900;}),orders.end());
     lastMetrics=counters;
+}
+const char* World::issueTeamOrder(PlayerId id,TeamOrderType type,Vec pos){
+    if(matchFinished()||!players.contains(id)||unsigned(type)>=unsigned(TeamOrderType::Count)||!std::isfinite(pos.x)||!std::isfinite(pos.y)||pos.x<0||pos.y<0||pos.x>=map.width()*tile||pos.y>=map.height()*tile)return "Invalid team order";
+    const auto& p=players.at(id);
+    if(p.awaitingDeployment||!active(p).alive())return "Deploy first";
+    auto previous=std::find_if(orders.begin(),orders.end(),[&](const TeamOrder& o){return o.issuer==id;});
+    if(previous!=orders.end()&&lastMetrics.ticks-previous->tick<90)return "Team order cooldown";
+    TeamOrder order{pos,p.team,id,type,lastMetrics.ticks};
+    if(previous!=orders.end())*previous=order;else orders.push_back(order);
+    return teamOrderName(type);
 }
 const char* World::command(PlayerId id,Action action,float aim){
     if(matchFinished())return "Match finished";
@@ -541,6 +557,7 @@ const char* World::command(PlayerId id,Action action,float aim){
     case Action::Reload:return reloadWeapon(player);
     case Action::Sentry:return deploySentry(player,aim);
     case Action::Mine:return deployMine(player,aim);
+    case Action::Grenade:return throwGrenade(player,aim);
     case Action::CycleClass:return "Choose a class at deployment";
     case Action::MainTurret:return selectTurret(player,Vehicles::TurretSlot::Main);
     case Action::SecondaryTurret:return selectTurret(player,Vehicles::TurretSlot::Secondary);

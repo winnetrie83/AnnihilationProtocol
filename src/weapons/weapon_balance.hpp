@@ -33,6 +33,7 @@ inline constexpr float spreadDegrees(ProjectileType t,bool moving){
     case ProjectileType::Pistol:return moving?3.f:1.f;
     case ProjectileType::Rifle:return moving?5.f:1.6f;
     case ProjectileType::ShotgunPellet:return moving?4.f:1.f;
+    case ProjectileType::BazookaRocket:return moving?4.f:0.f;
     case ProjectileType::Mag:case ProjectileType::Gatling:return 2.f;
     default:return 0.f;
     }

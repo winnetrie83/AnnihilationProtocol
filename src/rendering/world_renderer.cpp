@@ -191,7 +191,7 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
         if(!unit.present()||unit.wreckOpacity()<=0.f)continue;
         if(!unit.alive()&&intel&&!intel->fullReveal())continue;
         ++stats.total;if(!visible(unit.pos,160.f*unit.size))continue;
-        if(unit.team!=world.team()&&world.concealed(unit.pos))continue;
+        if(unit.team!=world.team()&&(world.concealed(unit.pos)||(world.inSmoke(unit.pos)&&(!intel||!intel->actuallySees(unit.pos,65.f)))))continue;
         if(intel && !intel->friendly(unit) && !seen(unit.pos))continue;
         ++stats.visible;
         const bool enemyHidden=unit.alive()&&unit.camouflaged&&unit.team!=world.team()&&(!intel||!intel->detects(unit));
@@ -203,8 +203,7 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
         queue.add(unit.alive()?Layer::Units:Layer::Decals,0,[&,ptr=&unit,enemyHidden] {
             const auto& u=*ptr;
             if(enemyHidden) {
-                sprite(assets.objects[int(Object::GreenTwigs)],u.pos.x,u.pos.y,52,44);
-                return;
+                return; // Hidden Phantom has no moving proxy sprite.
             }
             Color tint=u.camouflaged?Fade(WHITE,.45f):WHITE;
             if(!u.alive())tint.a=static_cast<unsigned char>(255.f*u.wreckOpacity());
@@ -234,6 +233,38 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
     auto effect=[&](int order,Vec from,Vec to,float margin,auto draw){
         queue.add(Layer::Effects,order,[&cover,from,to,margin,draw]{cover.draw(from,to,margin,draw);});
     };
+    for(const auto& cloud:world.smokeZones())if(visible(cloud.pos,70)&&seen(cloud.pos))
+        effect(3,cloud.pos,cloud.pos,75.f,[&cloud]{
+            const float a=std::min(1.f,cloud.remaining),t=float(GetTime());
+            for(int i=0;i<9;++i){const float q=i*2.4f+t*.3f;
+                DrawCircleV({cloud.pos.x+std::cos(q)*37.f,cloud.pos.y+std::sin(q)*37.f},30.f,Fade(GRAY,.30f*a));
+            }
+        });
+    for(const auto& g:world.grenades()){
+        const float k=std::clamp(g.elapsed/.65f,0.f,1.f);
+        const Vec p{g.from.x+(g.to.x-g.from.x)*k,g.from.y+(g.to.y-g.from.y)*k};
+        if(visible(p,9)&&seen(p))effect(0,p,p,10.f,[p,&g]{DrawCircleV({p.x,p.y},5.f,g.smoke?LIGHTGRAY:DARKGREEN);});
+    }
+    for(const auto& mark:world.scorchMarks())if(visible(mark.pos,25)&&seen(mark.pos))
+        effect(0,mark.pos,mark.pos,25.f,[&mark]{
+            DrawCircleV({mark.pos.x,mark.pos.y},21.f,Fade(BLACK,.38f*std::min(1.f,mark.remaining/3.f)));
+        });
+    for(const auto& f:world.fireZones())if(visible(f.pos,25)&&seen(f.pos))
+        effect(1,f.pos,f.pos,30.f,[&f]{
+            const float alpha=std::min(1.f,f.remaining*2.f),t=float(GetTime());
+            DrawCircleV({f.pos.x,f.pos.y},22.f,Fade(BLACK,.38f*alpha));
+            for(int i=0;i<5;++i){
+                const float a=i*1.2566f+t*3.f;const float r=6.f+3.f*std::sin(t*12.f+i);
+                DrawCircleV({f.pos.x+std::cos(a)*13.f,f.pos.y+std::sin(a)*13.f},r,Fade(ORANGE,.78f*alpha));
+                DrawCircleV({f.pos.x+std::cos(a)*13.f,f.pos.y+std::sin(a)*13.f},r*.45f,Fade(YELLOW,.65f*alpha));
+            }
+        });
+    for(const auto& order:world.teamOrders())if(order.team==world.team()&&visible(order.pos,65))
+        queue.add(Layer::Interface,1,[&order]{
+            DrawCircleLines(int(order.pos.x),int(order.pos.y),26,SKYBLUE);
+            const auto* label=teamOrderName(order.type);
+            UI::drawText(label,int(order.pos.x-UI::measureText(label,13)/2),int(order.pos.y-43),13,SKYBLUE);
+        });
     for(const auto& shot:world.projectiles()){
         const bool beam=Weapons::areaBeam(shot.type);
         if(!(visible(shot.pos,24)&&seen(shot.pos))&&!(beam&&visible(shot.beamStart,24)&&seen(shot.beamStart)))continue;

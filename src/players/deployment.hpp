@@ -36,7 +36,7 @@ inline constexpr Economy::ResourceCost deploymentCost(Battlefield::Object type,B
     for(std::size_t i=0;i<cost.size();++i)cost[i]+=v[i];
     return cost;
 }
-// Only an exhausted weapon bank can buy a replacement magazine/reserve.
+// A selected weapon bank can buy missing ammunition at the HQ.
 // Resource-specific types preserve the value of refineries and metal plants.
 inline constexpr Economy::ResourceCost resupplyCost(Battlefield::Object type,bool secondary=false){
     using Battlefield::Object;
@@ -47,7 +47,9 @@ inline constexpr Economy::ResourceCost resupplyCost(Battlefield::Object type,boo
     return {10,0,0,0};
 }
 inline constexpr float respawnDelay=3.f, deathScreenDelay=2.5f;
-struct MatchStats { unsigned kills=0,deaths=0,damage=0,vehiclesDestroyed=0,vehiclesCaptured=0; };
+struct MatchStats { unsigned kills=0,deaths=0,damage=0,vehiclesDestroyed=0,vehiclesCaptured=0;
+    unsigned damageReceived=0,structuresDestroyed=0,sitesCaptured=0,repairHP=0,shots=0,hits=0;
+    std::array<unsigned,Economy::resourceCount> collected{}; };
 }
 
 

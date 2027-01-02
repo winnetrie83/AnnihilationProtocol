@@ -69,7 +69,7 @@ void drawTacticalMap(const Battlefield::World& world,const TacticalIntel& intel,
     if(right>left&&bottom>top)DrawRectangleLinesEx({left,top,right-left,bottom-top},1,Fade(WHITE,.7f));
     const float radius=large?4.f:2.5f;
     for(const auto& u:world.units()){
-        if(u.id==world.controlled().id||(u.team!=world.team()&&world.concealed(u.pos))||!intel.detects(u))continue;
+        if(u.id==world.controlled().id||(u.team!=world.team()&&world.concealed(u.pos))||!intel.detects(u)||(u.team!=world.team()&&world.inSmoke(u.pos)&&!intel.actuallySees(u.pos,65.f)))continue;
         const auto pos=p.point(u.pos);
         if(u.unmanned&&isTank(u.type)){
             DrawRectangleLinesEx({pos.x-radius-1,pos.y-radius-1,2*radius+2,2*radius+2},1.5f,parked);
@@ -82,6 +82,10 @@ void drawTacticalMap(const Battlefield::World& world,const TacticalIntel& intel,
     }
     for(const auto& m:world.mines())if(m.active&&m.team==world.team()){
         const auto pos=p.point(m.pos);DrawCircleLines(int(pos.x),int(pos.y),radius,parked);
+    }
+    for(const auto& order:world.teamOrders())if(order.team==world.team()){
+        const auto pos=p.point(order.pos);DrawCircleLines(int(pos.x),int(pos.y),large?9:5,SKYBLUE);
+        if(large)UI::drawText(teamOrderName(order.type),int(pos.x+10),int(pos.y-7),12,SKYBLUE);
     }
     if(world.playerHealth()>0){
         const auto pos=p.point(world.playerPosition());

@@ -206,6 +206,7 @@ public:
     void validateMatch() const;
     std::uint8_t spawnTeam(int player) const;
     static MapData teamScenario();
+    static MapData combatArena();
     AnnihilationProtocol::Vec spawnPosition(int player = 1) const;
     static MapData training();
 private:

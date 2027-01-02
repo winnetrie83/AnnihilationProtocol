@@ -87,6 +87,7 @@ void World::repair(Players::PlayerState& player,float dt){
         c.structureHealth+=heal;
         map.setCell(x,y,c);
     }
+    player.stats.repairHP+=unsigned(heal);
     player.repairEnergy-=Players::repairCost;
     player.repairRechargeDelay=Players::repairRechargeWait;
     player.repairDepleted=player.repairEnergy<Players::repairCost;

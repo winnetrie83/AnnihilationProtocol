@@ -135,6 +135,10 @@ void World::stepStructures(float dt){
         if(progress>=1.f-.00005f){ // allow for rounding over thousands of simulation ticks
             if(owner!=neutralTeam)notify(Engine::EventType::CaptureLost,position,owner,0,unsigned(type));
             owner=static_cast<std::uint8_t>(team);
+            for(PlayerId id=1;id<=Players::Roster::capacity;++id)if(players.contains(id)){
+                auto& p=players.at(id);const auto& u=soldier(p);
+                if(p.team==owner&&!p.awaitingDeployment&&!p.vehicle&&u.alive()&&u.present()&&isEngineer(u.type)&&u.ejectionTime<=0.f&&distance(u.pos,position)<=captureRange)++p.stats.sitesCaptured;
+            }
             notify(Engine::EventType::CaptureCompleted,position,owner,0,unsigned(type));
             progress=0.f;capturingTeam=neutralTeam;
         }

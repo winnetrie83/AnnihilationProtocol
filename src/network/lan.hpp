@@ -7,10 +7,11 @@
 #include <chrono>
 #include <string>
 #include <vector>
+#include <deque>
 namespace Network {
 inline constexpr unsigned short lanPort=27643;
 struct Request {
-    enum Kind { Action, Build, Deploy } kind=Action;
+    enum Kind { Action, Build, Deploy, Order } kind=Action;
     int a=0,b=0;
     float aim=0;
 };
@@ -63,6 +64,10 @@ public:
     void request(Request req);
     unsigned advance(Battlefield::World& world,float dt);
     State state()const{return mode;}
+    bool reconnecting()const{return recovering||waitingForPeer;}
+    int latency()const{return connectionPing;}
+    // Also supports an intentional short reconnection without leaving the match.
+    bool retryConnection();
     bool isHost()const{return mode==State::HostLobby||mode==State::HostMatch;}
     bool inMatch()const{return mode==State::HostMatch||mode==State::ClientMatch;}
     bool inLobby()const{return mode==State::HostLobby||mode==State::ClientLobby||mode==State::ClientConnecting;}
@@ -78,8 +83,17 @@ public:
     }
     std::string takeNotice(){auto value=notice;notice.clear();return value;}
 private:
-    struct Peer {Tcp tcp;std::uint8_t team=0;unsigned id=0;bool ready=false,hello=false;std::string name;std::size_t confirmed=0,sent=0;bool transferring=false,installed=false;int pingMs=-1;unsigned pingToken=0;bool awaitingPing=false;std::chrono::steady_clock::time_point pingSent{};float silent=0;Vehicles::Input input{};std::vector<Request> requests;};
-    Tcp listener,server;
+    struct Peer {Tcp tcp;std::uint64_t resumeToken=0;std::uint8_t team=0;unsigned id=0;bool ready=false,hello=false;std::string name;std::size_t confirmed=0,sent=0;bool transferring=false,installed=false;int pingMs=-1;unsigned pingToken=0;bool awaitingPing=false;std::chrono::steady_clock::time_point pingSent{};float silent=0;Vehicles::Input input{};std::vector<Request> requests;};
+    Tcp listener,server,reconnectCandidate;
+    std::string serverAddress;
+    std::uint64_t resumeToken=0;
+    bool recovering=false,waitingForPeer=false;
+    float reconnectElapsed=0.f,retryDelay=0.f,candidateAge=0.f;
+    int connectionPing=-1;
+    struct HistoryFrame {unsigned tick;std::string line;};
+    std::deque<HistoryFrame> history;
+    void pollReconnectHost(Battlefield::World& world,float dt);
+    void pollReconnectClient(Battlefield::World& world,float dt);
     Discovery discovery;
     bool solo=false;
     unsigned short portNumber=lanPort;

@@ -9,7 +9,7 @@ void centered(const char* text, int y, int size, Color color) {
 MenuAction mainMenu(const Skin& skin,int sw,int sh,std::string& commander) {
     skin.drawMainMenuBackground(sw,sh);
     static bool editing=false;
-    const float w=std::min(500.f,float(sw-40)),x=(sw-w)/2,h=std::min(48.f,(sh-190)/7.f),total=135+5*(h+8),y=(sh-total)/2;
+    const float w=std::min(500.f,float(sw-40)),x=(sw-w)/2,h=std::min(48.f,(sh-190)/8.f),total=135+6*(h+8),y=(sh-total)/2;
     skin.header({x,y,w,total});
     Skin::label("ANNIHILATION PROTOCOL",{x+12,y+4,w-24,28},25,Theme::text,true);
     Skin::label("Welcome back Commander",{x+16,y+45,w-32,24},19,Theme::muted,true);
@@ -17,9 +17,9 @@ MenuAction mainMenu(const Skin& skin,int sw,int sh,std::string& commander) {
     if(IsMouseButtonPressed(MOUSE_BUTTON_LEFT))editing=CheckCollisionPointRec(GetMousePosition(),field);
     if(editing){for(int c=GetCharPressed();c;c=GetCharPressed())if(commander.size()<10&&((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c=='-'||c==' '))commander+=char(c);if(IsKeyPressed(KEY_BACKSPACE)&&!commander.empty())commander.pop_back();if(IsKeyPressed(KEY_ENTER))editing=false;}
     skin.field(field,editing);Skin::label(commander.c_str(),field,20,Theme::text,true);
-    const char* labels[]={"Host LAN / Singleplayer - Game","Join LAN Game","Map Editor","Settings","Exit"};
-    const MenuAction actions[]={MenuAction::Host,MenuAction::Join,MenuAction::Editor,MenuAction::Settings,MenuAction::Exit};
-    for(int i=0;i<5;++i)if(skin.button(labels[i],{x+24,y+122+i*(h+8),w-48,h})){editing=false;if(commander.find_first_not_of(' ')==std::string::npos)commander="Player";return actions[i];}
+    const char* labels[]={"Host LAN / Singleplayer - Game","Join LAN Game","Combat Training Arena","Map Editor","Settings","Exit"};
+    const MenuAction actions[]={MenuAction::Host,MenuAction::Join,MenuAction::Arena,MenuAction::Editor,MenuAction::Settings,MenuAction::Exit};
+    for(int i=0;i<6;++i)if(skin.button(labels[i],{x+24,y+122+i*(h+8),w-48,h})){editing=false;if(commander.find_first_not_of(' ')==std::string::npos)commander="Player";return actions[i];}
     return MenuAction::None;
 }
 // Vereiste 43: 43. 2 useful (modern) call-by-references

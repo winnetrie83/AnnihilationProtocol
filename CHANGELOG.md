@@ -1,3 +1,14 @@
+## 0.5.1 - Infantry, Teamplay & Match Reports
+- Faster infantry (+15% base), stamina-limited sprint, Phantom cloaks while moving and becomes visible for ten seconds after an actual shot.
+- Sustained flame creates bounded, temporary, non-stacking ground fire with cover-aware infantry damage. Assault frag and Engineer smoke grenades; anti-tank moving spread.
+- Seven team-only tactical orders with field/minimap markers and role-aware AI response. AI also sprints, avoids visible fires, considers allied armor and enemy economy; known-obstacle navigation list.
+- Scoreboard and automatic end-of-match report: damage taken/dealt, kills/deaths, tank destruction/capture, destroyed buildings, captures, repairs, collected resources, direct-hit accuracy and team totals.
+- HQ resupply available before ammo runs out; proportionate rounded-up cost, full banks untouched, selected Mammoth banks independent.
+- Main-menu combat training arena with six vehicle types, target lanes and sandbox resources; no changes to user maps.
+- LAN protocol 71, live latency, refreshed discovery adapters, and bounded host-paused TCP reconnection with authenticated slot and up to 240 replayed ticks. No late join, host migration or recovery after application restart.
+- Apply over 0.5.0. Map format 20, assets, Shroud/Fog of War geometry and roof composition unchanged. New conditions and effects use existing visibility/roof rendering path.
+- Full headless suite and all 52 translation units checked; target-PC graphical and physical LAN checks remain necessary.
+
 ## 0.5.0 - Combat, Tactics & Economy
 - Cumulative source update for 0.4.6a, combining the planned 0.4.7–0.5.0 development phases.
 - LAN protocol 70; all peers must upgrade. Map format 20, custom maps, assets, Shroud, Fog of War and roof composition are unchanged.

@@ -25,6 +25,7 @@ struct BeamRay {
 };
 struct BeamPulse {
     float front=0;
+    bool creditedHit=false;
     std::array<BeamContact,beamRays> hits{};
 };
 struct Shot {

@@ -26,7 +26,7 @@ struct PlayerState {
     bool awaitingDeployment=false;
     float respawnRemaining=0, deathRemaining=0;
     MatchStats stats{};
-    int mines=3;
+    int mines=3, grenades=2;
     bool emptyTrigger=false; // one personal warning per held trigger
     bool repairSelected=false;
     float repairEnergy=repairEnergyMax, repairRechargeDelay=0;

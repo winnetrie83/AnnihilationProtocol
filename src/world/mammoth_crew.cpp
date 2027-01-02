@@ -65,6 +65,7 @@ bool World::fireTankWeapon(CombatUnit& u,TurretSlot slot,float interval,float sp
     if(twin)u.nextBarrel=1-u.nextBarrel;
     const auto projectile=slot==TurretSlot::Secondary?Weapons::ProjectileType::Mag:unitSpec(u.type).projectile;
     const auto shooter=slot==TurretSlot::Secondary&&u.crew.passenger()?u.crew.passenger():u.controller;
+    if(shooter&&players.contains(shooter))++players.at(shooter).stats.shots;
     Shot shot{muzzle,aim+Weapons::nextSpread(u.spreadSeed,Weapons::spreadDegrees(projectile,u.moving)),range/speed,speed,u.team,damage,u.controller!=0,projectile,u.id,shooter};
     bool clipped=false;
     if(Weapons::areaBeam(projectile))fireAreaBeam(shot,range,layout.barrelWidth*layout.barrelScale*u.size);

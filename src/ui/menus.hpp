@@ -5,7 +5,7 @@
 #include "scroll_region.hpp"
 namespace UI {
 void centered(const char* text, int y, int size, Color color);
-enum class MenuAction { None, Host, Join, Editor, Settings, Exit };
+enum class MenuAction { None, Host, Join, Arena, Editor, Settings, Exit };
 MenuAction mainMenu(const Skin& skin,int width,int height,std::string& commander);
 struct SettingsPage {
     int tab=0,capture=-1;

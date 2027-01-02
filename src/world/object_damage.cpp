@@ -17,7 +17,7 @@ unsigned hitsFor(Object object) {
 
 // Vereiste 29: 29. useful member function
 // Verwerkt een inslag in de lokale simulatie; de oorspronkelijke kaart blijft intact.
-void World::damageObject(int index,int damage,std::uint8_t attackerTeam) {
+void World::damageObject(int index,int damage,std::uint8_t attackerTeam,PlayerId attacker) {
     const int x = index % map.width(), y = index / map.width();
     Cell cell = map.at(x,y);
     if(isStructure(cell.object)){
@@ -25,6 +25,7 @@ void World::damageObject(int index,int damage,std::uint8_t attackerTeam) {
         const auto position=map.position(x,y,cell);
         const bool headquarters=cell.object==Object::MainBuilding;
         signal(position,cell.team,0,true,headquarters);
+        if(attacker&&players.contains(attacker))players.at(attacker).stats.damage+=unsigned(std::min(cell.structureHealth,damage));
         cell.structureHealth=std::max(0,cell.structureHealth-damage);
         if(headquarters&&cell.team<neutralTeam&&cell.structureHealth>0&&lastMetrics.ticks>=hqAlertTick[cell.team]){
             // At most one warning per team every eight seconds at 60 ticks/s.
@@ -32,6 +33,7 @@ void World::damageObject(int index,int damage,std::uint8_t attackerTeam) {
             notify(Engine::EventType::HQAttacked,position,cell.team,0,unsigned(cell.object));
         }
         if(!cell.structureHealth){
+            if(attacker&&players.contains(attacker))++players.at(attacker).stats.structuresDestroyed;
             notify(headquarters?Engine::EventType::HQDestroyed:Engine::EventType::StructureLost,
                    position,cell.team,0,unsigned(cell.object));
             const int group=cell.linkGroup;cell.linkGroup=0;

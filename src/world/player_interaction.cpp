@@ -121,16 +121,29 @@ const char* World::reloadWeapon(Players::PlayerState& player) {
     if(!player.vehicle&&isEngineer(u.type)&&player.repairSelected)return "Repair energy recharges automatically";
     const bool atHQ=structuresInRange(player.team,Object::MainBuilding,u.pos,spawnRadius)>0;
     const bool secondary=secondarySelected(player);
-    // Pay only for the selected, exhausted weapon bank. A MAG passenger can
+    // Pay only for the missing rounds in selected weapon banks. A MAG passenger can
     // resupply their own weapon but cannot refill the driver's cannons.
     if(atHQ){
         const bool twin=u.type==Object::MammothTank&&!secondary;
-        const bool left=!secondary&&u.ammo.empty();
-        const bool right=twin&&u.rightBarrel.empty();
-        const bool mag=secondary&&u.secondary.ammo.empty();
+        const auto fullMain=unitAmmo(u.type);
+        const auto fullRight=Vehicles::mainAmmo(Vehicles::TankType::Mammoth);
+        const auto fullMag=Weapons::Ammunition(Vehicles::magAmmo);
+        auto missing=[](const Weapons::Ammunition& current,const Weapons::Ammunition& full){
+            return std::max(0,full.loaded()+full.remaining()-current.loaded()-current.remaining());
+        };
+        const bool left=!secondary&&!u.ammo.unlimited()&&missing(u.ammo,fullMain)>0;
+        const bool right=twin&&missing(u.rightBarrel,fullRight)>0;
+        const bool mag=secondary&&missing(u.secondary.ammo,fullMag)>0;
         if(left||right||mag){
-            auto cost=Players::resupplyCost(u.type,secondary);
-            if(left&&right)for(auto& n:cost)n*=2;
+            Economy::ResourceCost cost{};
+            const auto fullCost=Players::resupplyCost(u.type,secondary);
+            auto addCost=[&](const auto& current,const auto& full){
+                const int total=std::max(1,full.loaded()+full.remaining()), deficit=missing(current,full);
+                for(std::size_t i=0;i<cost.size();++i)cost[i]+=(fullCost[i]*deficit+total-1)/total;
+            };
+            if(left)addCost(u.ammo,fullMain);
+            if(right)addCost(u.rightBarrel,fullRight);
+            if(mag)addCost(u.secondary.ammo,fullMag);
             if(!teamResources[player.team].spend(cost)){
                 notify(Engine::EventType::InsufficientResources,u.pos,player.team,player.id);
                 return "HQ resupply: insufficient resources";
@@ -232,22 +245,17 @@ void World::stepInfantry(Players::PlayerState& player,Input input,float dt){
         m.y/=length;
     }
     const auto old=s.pos;
-    auto movement=surfaceMotion(s,{m.x*spec.speed,m.y*spec.speed},dt);
+    const bool wantsSprint=input.sprint&&length>.01f&&!s.sprintExhausted&&s.stamina>0.f;
+    s.sprinting=wantsSprint;
+    if(wantsSprint){s.stamina=std::max(0.f,s.stamina-25.f*dt);if(s.stamina<=.001f)s.sprintExhausted=true;}
+    else {s.stamina=std::min(100.f,s.stamina+18.f*dt);if(s.stamina>=25.f)s.sprintExhausted=false;}
+    const float speed=spec.speed*(wantsSprint?1.55f:1.15f);
+    auto movement=surfaceMotion(s,{m.x*speed,m.y*speed},dt);
     Vec p{s.pos.x+movement.x,s.pos.y};
     if(!blockedUnit(s,p,s.heading))s.pos.x=p.x;else s.surfaceVelocity.x=0;
     p={s.pos.x,s.pos.y+movement.y};
     if(!blockedUnit(s,p,s.heading))s.pos.y=p.y;else s.surfaceVelocity.y=0;
     if(!blockedUnit(s,s.pos,input.aim))s.aim=s.heading=input.aim;
-    const bool wasCamouflaged=s.camouflaged;
-    if(isStealth(s.type)&&length<=.01f&&!input.fire) {
-        s.stillness=std::min(3.2f,s.stillness+dt);
-        s.camouflaged=s.stillness>=3.f;
-    } else {
-        s.stillness=0;
-        s.camouflaged=false;
-    }
-    if(s.camouflaged!=wasCamouflaged)
-        notify(s.camouflaged?Engine::EventType::StealthOn:Engine::EventType::StealthOff,s.pos,player.team,player.id);
     s.moving=distance(old,s.pos)>.01f;
     s.cooldown=std::max(0.f,s.cooldown-dt);s.ammo.update(dt);if(input.fire){if(isEngineer(s.type)&&player.repairSelected)repair(player,dt);else fireInfantry(s);}
     else player.interruptRepair();

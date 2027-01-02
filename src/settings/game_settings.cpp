@@ -50,11 +50,11 @@ std::filesystem::path GameSettings::configPath(){
 }
 bool GameSettings::load(const std::filesystem::path& path){
     std::ifstream in(path);int version=0,l=0,m=0;float a,b,c;
-    if(!(in>>version>>l>>a>>b>>c>>m)||(version<1||version>9)||l<0||l>2||!std::isfinite(a)||!std::isfinite(b)||!std::isfinite(c))return false;
+    if(!(in>>version>>l>>a>>b>>c>>m)||(version<1||version>10)||l<0||l>2||!std::isfinite(a)||!std::isfinite(b)||!std::isfinite(c))return false;
     GameSettings candidate;candidate.layout=Layout(l);candidate.master=std::clamp(a,0.f,1.f);candidate.weapons=std::clamp(b,0.f,1.f);candidate.effects=std::clamp(c,0.f,1.f);candidate.muted=m!=0;
     if(version>=2){float e;if(!(in>>e)||!std::isfinite(e))return false;candidate.engines=std::clamp(e,0.f,1.f);}
-    constexpr std::size_t previousCount=count-1;
-    const std::size_t oldCount = version<3 ? previousCount-1 : version==3 ? previousCount+1 : version==4 ? previousCount+2 : version==5 ? previousCount : count;
+    constexpr std::size_t previousCount=std::size_t(Action::Deployment);
+    const std::size_t oldCount = version<3 ? previousCount-1 : version==3 ? previousCount+1 : version==4 ? previousCount+2 : version==5 ? previousCount : version<10 ? previousCount+1 : count;
     for(std::size_t i=0;i<oldCount;++i){
         int k=0;if(!(in>>k)||(k&&!validKey(k)))return false;
         if(version==3||version==4){
@@ -71,6 +71,10 @@ bool GameSettings::load(const std::filesystem::path& path){
     if(version<6){
         auto used=[&](int k){for(std::size_t i=0;i<previousCount;++i)if(candidate.key(Action(i))==k)return true;return false;};
         if(used(KEY_F5)){for(int k=KEY_A;k<=KEY_Z;++k)if(!used(k)){candidate.overrides[previousCount]=k;break;}}
+    }
+    if(version<10)for(std::size_t i=previousCount+1;i<count;++i){
+        auto used=[&](int k){for(std::size_t j=0;j<i;++j)if(candidate.key(Action(j))==k)return true;return false;};
+        if(used(candidate.key(Action(i))))for(int k=KEY_A;k<=KEY_Z;++k)if(!used(k)){candidate.overrides[i]=k;break;}
     }
     // A changed system layout or damaged config must not introduce duplicate bindings.
     for(std::size_t i=0;i<count;++i)for(std::size_t j=0;j<i;++j)if(candidate.key(Action(i))==candidate.key(Action(j))){candidate.resetKeys();break;}
@@ -92,7 +96,7 @@ bool GameSettings::load(const std::filesystem::path& path){
 bool GameSettings::save(const std::filesystem::path& path) const {
     std::error_code ec;if(!path.parent_path().empty())std::filesystem::create_directories(path.parent_path(),ec);
     std::ofstream out(path);if(!out)return false;
-    out<<9<<' '<<int(layout)<<' '<<master<<' '<<weapons<<' '<<effects<<' '<<muted<<' '<<engines<<'\n';
+    out<<10<<' '<<int(layout)<<' '<<master<<' '<<weapons<<' '<<effects<<' '<<muted<<' '<<engines<<'\n';
     for(int k:overrides)out<<k<<' ';
     out<<'\n'<<std::quoted(commander.find_first_not_of(' ')==std::string::npos?std::string("Player"):commander)<<'\n';
     out<<movement<<' '<<ambience<<' '<<interfaceVolume<<' '<<commanderVolume<<' '<<argusEnabled<<'\n';

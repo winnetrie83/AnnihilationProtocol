@@ -286,6 +286,18 @@ MapData MapData::teamScenario(){
     for(int t=0;t<2;++t){Cell c;c.object=Object::MainBuilding;c.team=t;result.setCell(7+t*33,16,c);}
     return result;
 }
+MapData MapData::combatArena(){
+    MapData result(48,32);
+    Cell h;h.object=Object::MainBuilding;h.team=0;result.setCell(7,16,h);
+    Cell radar;radar.object=Object::RadarStation;radar.team=0;result.setCell(7,9,radar);
+    const Object tanks[]={Object::LightTank,Object::MediumTank,Object::HeavyTank,Object::MammothTank,Object::FlamethrowerTank,Object::MicrowaveTank};
+    for(int i=0;i<6;++i){Cell c;c.object=tanks[i];c.team=0;c.unmanned=true;result.setCell(13+(i%3)*3,8+(i/3)*4,c);}
+    const Object targets[]={Object::RifleSoldier,Object::HeavyTank,Object::LightTank,Object::Hospital,Object::MetalCrate,Object::RedBarrel};
+    for(int i=0;i<6;++i){Cell c;c.object=targets[i];c.team=isLootCrate(c.object)||isBarrel(c.object)?neutralTeam:1;c.unmanned=isTank(c.object);result.setCell(26+(i%3)*6,10+(i/3)*10,c);}
+    // Separate open and obstructed firing lanes; no modifications to bundled maps.
+    result.addBarrier({22*tile,18*tile,16,5*tile});
+    return result;
+}
 AnnihilationProtocol::Vec MapData::spawnPosition(int player) const {
     validate();auto team=spawnTeam(player);
     for(int y=0;y<objectRows();++y)for(int x=0;x<columns;++x){const auto& c=at(x,y);if(c.object==Object::MainBuilding&&c.team==team)return position(x,y,c);}

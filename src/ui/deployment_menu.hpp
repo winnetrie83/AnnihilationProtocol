@@ -4,17 +4,47 @@
 #include "ui_skin.hpp"
 namespace UI {
 inline bool drawScoreboard(const Battlefield::World& world,const Skin& skin,int sw,int sh,const char* key){
-    const float w=std::min(820.f,float(sw-32)),h=std::min(570.f,float(sh-30)),x=(sw-w)/2,y=(sh-h)/2;
+    const float w=std::min(1140.f,float(sw-24)),h=std::min(680.f,float(sh-24)),x=(sw-w)/2,y=(sh-h)/2;
     skin.panel({x,y,w,h});
-    Skin::label("MATCH SCOREBOARD",{x+16,y+12,w-32,32},26,RAYWHITE,true);
-    Skin::label("Player / team      Kills     Deaths      Damage      Tanks destroyed / captured",{x+16,y+55,w-32,24},17,GOLD);
-    int row=0;const float rowHeight=std::min(34.f,(h-140)/std::max(1u,world.playerCount()));
+    const char* title=world.matchFinished()?(world.winningTeam()<0?"DRAW - MATCH REPORT":world.winningTeam()==world.team()?"VICTORY - MATCH REPORT":"DEFEAT - MATCH REPORT"):"MATCH SCOREBOARD";
+    Skin::label(title,{x+12,y+10,w-24,32},26,RAYWHITE,true);
+    Skin::label(TextFormat("Match time %u:%02u | Damage, support and objective statistics",world.simulationTicks()/3600,world.simulationTicks()/60%60),{x+12,y+43,w-24,22},14,LIGHTGRAY,true);
+    const float nameW=w*.16f,col=(w-32-nameW)/10.f;
+    const char* headings[]={"K / D","Damage","Taken","Tanks D/C","Buildings","Captures","Repair HP","Resources","Hits / shots","Accuracy"};
+    auto cell=[&](const char* t,int i,float yy,float hh,int size,Color c){Skin::label(t,{x+16+nameW+i*col,yy,col-2,hh},size,c,true);};
+    Skin::label("Player / team",{x+16,y+71,nameW,24},14,GOLD);
+    for(int i=0;i<10;++i)cell(headings[i],i,y+71,24,12,GOLD);
+    const float rowH=std::min(32.f,(h-205)/std::max(1u,world.playerCount()));
+    std::array<unsigned,14> kills{},damage{},capture{};std::array<bool,14> team{};
+    int row=0;
     for(Entities::PlayerId id=1;id<=Players::Roster::capacity;++id){
         if(!world.hasPlayer(id))continue;
-        const auto& p=world.playerState(id);const auto& stats=p.stats;const auto name=p.callsign.empty()?"P"+std::to_string(id):p.callsign;
-        Skin::label(TextFormat("%s / %s       %u       %u       %u       %u / %u",name.c_str(),Vehicles::teamColorNames[Vehicles::colorForTeam(p.team)],stats.kills,stats.deaths,stats.damage,stats.vehiclesDestroyed,stats.vehiclesCaptured),{x+16,y+85+row++*rowHeight,w-32,rowHeight},18);
+        const auto& p=world.playerState(id);const auto& s=p.stats;
+        const auto name=p.callsign.empty()?"P"+std::to_string(id):p.callsign;
+        const float yy=y+98+row++*rowH;
+        DrawRectangleRec({x+12,yy,w-24,rowH-1},Fade(p.team==world.team()?DARKGREEN:DARKGRAY,.31f));
+        Skin::label((name+" / "+Vehicles::teamColorNames[Vehicles::colorForTeam(p.team)]).c_str(),{x+16,yy,nameW,rowH},13);
+        unsigned total=0;for(auto n:s.collected)total+=n;
+        cell(TextFormat("%u / %u",s.kills,s.deaths),0,yy,rowH,14,RAYWHITE);
+        cell(TextFormat("%u",s.damage),1,yy,rowH,14,RAYWHITE);
+        cell(TextFormat("%u",s.damageReceived),2,yy,rowH,14,RAYWHITE);
+        cell(TextFormat("%u / %u",s.vehiclesDestroyed,s.vehiclesCaptured),3,yy,rowH,14,RAYWHITE);
+        cell(TextFormat("%u",s.structuresDestroyed),4,yy,rowH,14,RAYWHITE);
+        cell(TextFormat("%u",s.sitesCaptured),5,yy,rowH,14,RAYWHITE);
+        cell(TextFormat("%u",s.repairHP),6,yy,rowH,14,RAYWHITE);
+        cell(TextFormat("%u",total),7,yy,rowH,14,RAYWHITE);
+        cell(TextFormat("%u / %u",s.hits,s.shots),8,yy,rowH,14,RAYWHITE);
+        cell(s.shots?TextFormat("%.0f%%",100.f*s.hits/s.shots):"-",9,yy,rowH,14,RAYWHITE);
+        if(p.team<14){team[p.team]=true;kills[p.team]+=s.kills;damage[p.team]+=s.damage;capture[p.team]+=s.sitesCaptured;}
     }
-    return skin.button(TextFormat("Close (%s)",key),{x+w-175,y+h-45,159,32});
+    int count=0;for(bool t:team)if(t)++count;
+    int index=0;const float tw=(w-32)/std::max(1,count);
+    for(unsigned t=0;t<14;++t)if(team[t]){
+        const float tx=x+16+index++*tw,yy=y+h-101;
+        Skin::label(Vehicles::teamColorNames[Vehicles::colorForTeam(t)],{tx,yy,tw,20},14,GOLD,true);
+        Skin::label(TextFormat("Kills %u | Dmg %u | Capt. %u",kills[t],damage[t],capture[t]),{tx,yy+22,tw,20},13,RAYWHITE,true);
+    }
+    return skin.button(world.matchFinished()?"Return to menu":TextFormat("Close (%s)",key),{x+w-175,y+h-45,159,32});
 }
 enum class DeploymentAction { None, Cancel, Leave, Submitted, Insufficient };
 struct DeploymentMenu {
@@ -52,7 +82,7 @@ struct DeploymentMenu {
             if(skin.button(label.c_str(),r,!pending&&(i==0||driver)))vehicle=i;
             if(i==vehicle)DrawRectangleLinesEx(r,2,Theme::glow);
         }
-        const auto& v=Players::vehicles[vehicle];const auto& spec=unitSpec(choice.type);
+        const auto& v=Players::vehicles[vehicle];
         const float details=y+104+Players::vehicles.size()*(row+3)+4;
         const auto portrait=[&](Object type,float left){const auto t=assets.unitBody(type,player.team);if(t.id){const float scale=48.f/std::max(t.width,t.height);DrawTexturePro(t,{0,0,float(t.width),float(t.height)},{left+24,details+26,t.width*scale,t.height*scale},{t.width*scale/2,t.height*scale/2},0,WHITE);}};
         // Per-hit figures use the same balance helpers as actual simulation.
@@ -65,7 +95,7 @@ struct DeploymentMenu {
             const float cadence=isTank(type)?s.driver.fireInterval:s.interval;
             portrait(type,left);
             const float tx=left+54,tw=half-54;
-            Skin::label(TextFormat("HP %d | Speed %.0f | Armor %s",s.health,isTank(type)?s.driver.speed:s.speed,armorLabel(type)),{tx,details,tw,20},14);
+            Skin::label(TextFormat("HP %d | Speed %.0f | Armor %s",s.health,isTank(type)?s.driver.speed:s.speed*1.15f,armorLabel(type)),{tx,details,tw,20},14);
             Skin::label(TextFormat("Range %.0f | %.2f s / hit",range,cadence),{tx,details+20,tw,20},14);
             Skin::label(TextFormat("Dmg: INF %d | ARM %d | BLD %d",
                 unitDamage(s.projectile,Object::RifleSoldier,damage),

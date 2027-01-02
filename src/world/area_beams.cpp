@@ -101,6 +101,11 @@ void World::stepAreaBeam(Shot& beam,float dt){
         lane.contact={hit.target,hit.object};
         longest=std::max(longest,lane.length);
     }
+    if(feeding&&beam.type==ProjectileType::Flame&&beam.beamAge>=.45f&&beam.rays[middle].length>52.f){
+        // Ground cells are refreshed only by sustained fire and stop before cover.
+        const float reach=beam.rays[middle].length-24.f;
+        for(float d=48.f;d<=reach;d+=40.f)igniteGround(lanePoint(beam,middle,d),beam.team,beam.owner);
+    }
     // Rendering, hit sounds and damage use these same clipped ray lengths.
     // Moving the aim onto a nearer target must not dump old pulses on it.
     for(auto& pulse:beam.pulses){
@@ -109,8 +114,12 @@ void World::stepAreaBeam(Shot& beam,float dt){
             const auto& lane=beam.rays[i];
             if(pulse.hits[i].blocked()||!lane.contact.blocked()||next<lane.length)continue;
             if(pulse.front>lane.length){pulse.hits[i].object=-2;continue;}
-            if(firstHit(pulse,i,lane.contact))
+            if(firstHit(pulse,i,lane.contact)){
+                if(!pulse.creditedHit&&beam.owner&&players.contains(beam.owner)&&(lane.contact.unit||(lane.contact.object>=0&&isFunctionalStructure(at(lane.contact.object%map.width(),lane.contact.object/map.width()).object)&&at(lane.contact.object%map.width(),lane.contact.object/map.width()).team!=beam.team))){
+                    ++players.at(beam.owner).stats.hits;pulse.creditedHit=true;
+                }
                 damageHit(beam,lane.contact.unit,lane.contact.object,beamStrength(beam.type,lane.length,beam.beamRange));
+            }
         }
         pulse.front=next;
     }
