@@ -1,5 +1,5 @@
 // Vereiste 13: 13. correct protections (for header files)
-// Voorkomt dubbele verwerking van dit headerbestand.
+// #pragma once voorkomt dubbele definities wanneer meerdere include-paden deze header in hetzelfde bronbestand bereiken.
 #pragma once
 #include "map_file.hpp"
 #include "tile_stroke.hpp"

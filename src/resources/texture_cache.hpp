@@ -9,7 +9,8 @@ public:
     TextureCache()=default;
     TextureCache(const TextureCache&)=delete;
     TextureCache& operator=(const TextureCache&)=delete;
-    // Vereiste 24: 24. at least 2 destructors — release each GPU texture once.
+    // Vereiste 24: 24. at least 2 destructors
+    // Elke geladen textuur wordt bij vernietiging van de cache één keer uit het GPU-geheugen vrijgegeven.
     ~TextureCache(){for(const auto& item:loaded)UnloadTexture(item.second);}
     Texture2D load(const std::filesystem::path& path){
         auto key=path.lexically_normal().string();

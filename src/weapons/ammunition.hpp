@@ -23,7 +23,7 @@ inline constexpr AmmoSpec ammoSpec(ProjectileType type) {
 }
 // One state per weapon or vehicle. Copies preserve ammunition and reload progress.
 // Vereiste 3: 3. useful and correct encapsulation (explain why)
-// Only these methods can change the magazine; it cannot become negative or overfill.
+// De methoden bewaken de magazijngrenzen zodat schieten en herladen de voorraad binnen de capaciteit houden.
 class Ammunition {
 public:
     explicit Ammunition(ProjectileType type=ProjectileType::Rifle)

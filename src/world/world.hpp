@@ -44,8 +44,11 @@ enum class Action { Interact, Reload, Sentry, Mine, CycleClass, MainTurret, Seco
 // spriteMasks verwijst daarentegen naar de MaskCatalog in GameAssets;
 // World is geen eigenaar van dat object.
 // Vereiste 36: 36. everything in one or more self-made useful namespace(s)
+// Battlefield groepeert World en MapData. Vehicles levert de tankmodellen en UI leest de simulatie via de publieke interface.
 class World {
 public:
+    // Vereiste 21: 21. at least 2 default constructors
+    // World() start met een trainingskaart zonder externe maskers. Het tweede voorbeeld is MapData() in map_data.hpp.
     World();
     explicit World(const Physics::MaskCatalog& masks);
     const Cell& at(int x,int y) const {return map.at(x,y);}

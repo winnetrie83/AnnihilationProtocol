@@ -90,7 +90,8 @@ public:
         }
     }
     // A beam is authoritative simulation output, not a new audio event every tick.
-    // Vereiste 29: 29. useful member function — start/stop en ruimtelijke loops per actieve Engineer.
+    // Vereiste 29: 29. useful member function
+    // updateRepairAudio beheert per Engineer de ruimtelijke reparatieklank zolang de straal actief is.
     void updateRepairAudio(const Battlefield::World& world,const UI::TacticalIntel& intel,
                            const Settings::GameSettings& settings,bool active,float dt){
         if(!enabled)return;

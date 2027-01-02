@@ -6,6 +6,8 @@ namespace UI {
 void centered(const char* text, int y, int size, Color color) {
     Skin::label(text,{8.f,float(y),float(GetScreenWidth()-16),float(size+4)},size,color,true);
 }
+// Vereiste 56: 56. meaningful usage of a GUI (not just a screen that shows some text and a textfield)
+// De speler bewerkt de naam en kiest met knoppen een spelmodus. Het menu geeft de gekozen actie aan de applicatie door.
 MenuAction mainMenu(const Skin& skin,int sw,int sh,std::string& commander) {
     skin.drawMainMenuBackground(sw,sh);
     static bool editing=false;
@@ -23,7 +25,7 @@ MenuAction mainMenu(const Skin& skin,int sw,int sh,std::string& commander) {
     return MenuAction::None;
 }
 // Vereiste 43: 43. 2 useful (modern) call-by-references
-// Volume en pauzestatus worden via referentie rechtstreeks in de applicatie aangepast.
+// settings ontvangt de gewijzigde opties. state bewaart de menustatus en geeft acties zoals nextTrack terug aan de aanroeper.
 bool settingsMenu(const Skin& skin,int sw,int sh,Settings::GameSettings& settings,SettingsPage& state) {
     using namespace Settings;
     state.previewVoice=state.nextTrack=false;

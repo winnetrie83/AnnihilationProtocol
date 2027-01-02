@@ -8,7 +8,8 @@ public:
     AudioCache()=default;
     AudioCache(const AudioCache&)=delete;
     AudioCache& operator=(const AudioCache&)=delete;
-    // Vereiste 24: 24. at least 2 destructors — release audio before device shutdown.
+    // Vereiste 24: 24. at least 2 destructors
+    // De cache geeft geldige geluiden met UnloadSound vrij voordat het audioapparaat sluit.
     ~AudioCache(){for(const auto& item:sounds)if(item.second.frameCount)UnloadSound(item.second);}
     Sound load(const std::string& path) {
         auto it=sounds.find(path);

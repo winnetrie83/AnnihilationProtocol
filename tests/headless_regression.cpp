@@ -1551,6 +1551,8 @@ void checkLan(const std::filesystem::path& root){
     std::cout<<"PASS UDP discovery, TCP lobby, protocol "<<Network::lanProtocol<<" map download and synchronized match\n";
 }
 }
+// Vereiste 53: 53. test-driven development (= written test plan or unit tests)
+// Voer de regressies uit in een tijdelijke map. Een mislukte controle resulteert in exitcode 1 zodat het testscript de fout meldt.
 int main(){
     const auto root=std::filesystem::temp_directory_path()/("ap_regression_"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     try{

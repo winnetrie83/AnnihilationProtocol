@@ -34,8 +34,10 @@ const Tank& model(TankType type) {
     }
 }
 // Vereiste 39: 39. at least 4 useful const references for functions
+// World wordt enkel geraadpleegd voor botsingen en ondergrond. Drie andere voorbeelden staan in drawWorld in world_renderer.cpp.
 void Tank::step(const Battlefield::World& world,Battlefield::CombatUnit& unit,Input input,float dt) const {
     // Vereiste 38: 38. at least 4 useful const references for variables
+    // s verwijst naar de eigenschappen van het gekozen model. Zie ook cell, viewer en c in drawWorld in world_renderer.cpp.
     // De concrete implementatie van stats() wordt tijdens de uitvoering gekozen.
     const auto& s=stats();
     float heading=std::remainder(unit.heading+std::clamp(input.turn,-1.f,1.f)*s.turnSpeed*dt,360.f);

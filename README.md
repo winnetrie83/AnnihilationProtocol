@@ -440,14 +440,14 @@ In singleplayer stuurt de applicatie de simulatie aan; in LAN ordent `Network::L
 
 ### Vereiste 1: 1. UML diagram of the entire planned project
 
-Het overkoepelende UML-klassendiagram van de vorige release behandelt de projectarchitectuur: applicatie, wereld, map editor, spelers/entiteiten, zes tanks, wapens, economie, physics, netwerken, AI, rendering/audio, UI en settings. Het toont 76 echte UML-elementen (klassen, structs en enkele enumeraties) en 110 relaties, met de voornaamste attributen en methodes. Niet elke interne hulpfunctie, private implementatiestruct of cataloguswaarde staat in het diagram: die zijn in de broncode terug te vinden. Toekomstige uitbreidingen zonder bestaande klasse zijn afzonderlijk beschreven bij de planning en worden niet als reeds geïmplementeerde klassen voorgesteld.
+Het overkoepelende UML-klassendiagram uit een eerdere versie behandelt de projectarchitectuur: applicatie, wereld, map editor, spelers/entiteiten, zes tanks, wapens, economie, physics, netwerken, AI, rendering/audio, UI en settings. Het toont 76 echte UML-elementen (klassen, structs en enkele enumeraties) en 110 relaties, met de voornaamste attributen en methodes. Niet elke interne hulpfunctie, private implementatiestruct of cataloguswaarde staat in het diagram: die zijn in de broncode terug te vinden. Toekomstige uitbreidingen zonder bestaande klasse zijn afzonderlijk beschreven bij de planning en worden niet als reeds geïmplementeerde klassen voorgesteld.
 
 ![UML-klassendiagram Annihilation Protocol](uml/AnnihilationProtocol.png)
 
 - [UML Studio JSON — bewerkbaar klassendiagram](uml/AnnihilationProtocol.json)
 - [UML-afbeelding op volledige grootte](uml/AnnihilationProtocol.png)
 
-**Diagram bijwerken voor 0.3.2:** open [UML Studio](https://winnetrie.be/techlab/uml_studio.php), gebruik de Free Editor en importeer `uml/AnnihilationProtocol.json`. Exporteer het diagram als PNG en sla deze op als `uml/AnnihilationProtocol.png`. Commit zowel de JSON als de PNG. De afbeelding wordt dan automatisch zichtbaar in deze README. De bestaande JSON en PNG worden in deze update niet vervangen; de aangepaste kaart- en editorvelden worden bij de volgende audit meegenomen. Het diagram is groot; zoom in op de relevante subsystemen. UML Studio tekent rechte verbindingslijnen, waardoor enkele lijnen elkaar of andere klassen kruisen. Voor een schaalbare export, of als de PNG-export te veel browsergeheugen vraagt, exporteer SVG als `uml/AnnihilationProtocol.svg` en vervang de twee `.png`-verwijzingen hierboven door `.svg`.
+**Controle voor v0.5.1** — Vergelijk het bestaande diagram met de huidige code voor AI, netwerk, kaartlagen en wedstrijdrapporten. Werk de JSON bij in [UML Studio](https://winnetrie.be/techlab/uml_studio.php) en exporteer daarna de bijbehorende PNG. De volledigheid is nog niet bevestigd.
 
 **UML-notatie:** `+` is public, `-` is private. Een lege driehoek wijst naar de basisklasse; de gevulde ruit staat bij het bezittende geheel; een lege ruit stelt gedeeld bezit voor; een gewone lijn is een structurele associatie; een gestippelde pijl stelt afhankelijkheid voor. Multipliciteiten tonen hoeveel onderdelen bij een relatie horen. `GameApplication` gebruikt voornamelijk lokale objecten in `run()`; daarom zijn deze als dependencies weergegeven, niet als fictieve membervariabelen. De C++ structs verschijnen als UML-klassen met publieke attributen. Namespaces maken de concrete typen makkelijk vindbaar. Lange types kunnen in de editor visueel worden afgekapt; de volledige tekst blijft in de JSON beschikbaar. `RenderQueue` is een lokale helper van de vrije renderfunctie `drawWorld()`; zijn eigen onderdeel staat los van de directe klasse-relaties.
 
@@ -492,13 +492,19 @@ AnnihilationProtocol/
 
 De officiële Engelse beschrijvingen worden behouden zodat de docent de vereisten makkelijk kan terugvinden. Gebruik **Ctrl+Shift+F** in Qt Creator om het volledige project te doorzoeken; zoek bijvoorbeeld letterlijk op `Vereiste 5:`. Gebruik Ctrl+F voor het huidige bestand of deze README. De groen gemarkeerde vereisten 1, 20, 54 en 55 horen in de README; voor de rode vereisten 10–12 en 14–19 is geen broncodemarker vereist. De overige punten moeten bij de relevante implementatie aangetoond worden.
 
-Status: **Aanwezig** = implementatie zichtbaar; **Deels** = verdere verificatie, bewijs of comment nodig; **Open** = nog niet aangetoond. Dit is een eigen inventarisatie, geen toegekende score. De tabel gebruikt de Basisvereisten-update voor de opmerkingen bij 2–10. De aanvullende criteria zijn conservatief beoordeeld; sommige nieuwe mogelijkheden kunnen na een afzonderlijke audit meer punten opleveren.
+### Controle van v0.5.1 op 2 januari 2027
+
+**38 aanwezig, 14 deels en 8 open.** Aanwezig betekent dat een concreet voorbeeld is gevonden. Deels vraagt bijkomend bewijs, een correctie of interpretatie door de docent. Open betekent dat het gevraagde bewijs ontbreekt. De aantallen vormen geen cijfer. De opgave kent verschillende gewichten toe.
+
+Van de 47 vereisten die in de code horen, hebben 40 een vindplaats met uitleg, inclusief gedeeltelijke voorbeelden. Voor 35, 41, 50, 51, 52, 57 en 59 ontbreekt een overtuigend voorbeeld. De bronlinks verwijzen naar de regels van deze versie. Gebruik de zoekterm als de code later verschuift.
+
+Werk eerst de globale kleurentabel en de UML bij. Controleer daarna de build op een schone pc en test met twee LAN-spelers. Vraag voor 26, 41, 42 en 57 welke interpretatie geldt voordat je de implementatie wijzigt. Behoud veilig geheugenbeheer.
 
 ### Basisvereisten (1–10)
 
 | Zoekterm | Officiële omschrijving | Status | Bewijs / locatie |
 |---|---|---|---|
-| Vereiste 1: | 1. UML diagram of the entire planned project | Deels | JSON en diagram aanwezig; bijwerken voor 0.3.2 |
+| Vereiste 1: | 1. UML diagram of the entire planned project | Deels | JSON en PNG staan op GitHub. Controleer het diagram tegen de huidige klassen en relaties. |
 | Vereiste 2: | 2. useful and correct abstraction (explain why) | Aanwezig | [`game_application.hpp`](src/application/game_application.hpp) – execute verbergt lifecycle en hoofdlus |
 | Vereiste 3: | 3. useful and correct encapsulation (explain why) | Aanwezig | [`world.hpp`](src/world/world.hpp) – private simulatiestatus, const views en commando's; ook `ammunition.hpp` |
 | Vereiste 4: | 4. useful and correct inheritance (explain why) | Aanwezig | [`medium_tank.hpp`](src/tanks/medium_tank.hpp) en de vijf andere tankheaders – erfenis van Tank |
@@ -514,55 +520,63 @@ Status: **Aanwezig** = implementatie zichtbaar; **Deels** = verdere verificatie,
 | Zoekterm | Officiële omschrijving | Status | Bewijs / locatie |
 |---|---|---|---|
 | Vereiste 11: | 11. clean main (i.e. nothing in the main that should be in a class) | Aanwezig | `src/main.cpp` |
-| Vereiste 12: | 12. no globals, but statics if needed | Deels | Controleer ook gedeelde UI- en teamkleurstatus; geen volledige audit |
-| Vereiste 13: | 13. correct protections (for header files) | Aanwezig | `#pragma once` in headers |
-| Vereiste 14: | 14. maintainability by clean uniform code style and good function naming and/or comments everywhere | Deels | Logische mappen; verdere review van compacte code |
+| Vereiste 12: | 12. no globals, but statics if needed | Deels | Vehicles::teamColors in src/tanks/team_color.hpp is globaal wijzigbaar. Leg het eigenaarschap bij de sessie of de presentatie. |
+| Vereiste 13: | 13. correct protections (for header files) | Aanwezig | Alle gecontroleerde .hpp-bestanden gebruiken #pragma once. Zie bijvoorbeeld [tank.hpp](src/tanks/tank.hpp#L1). |
+| Vereiste 14: | 14. maintainability by clean uniform code style and good function naming and/or comments everywhere | Deels | Vooral movePrefab en de hoofdloop van de tests combineren veel bewerkingen op één regel. Splits deze bij een afzonderlijke onderhoudsronde. |
 | Vereiste 15: | 15. separate header files | Aanwezig | `src/` en CMake-bronnenlijst |
-| Vereiste 16: | 16. one complete project that compiles and does not crash | Deels | Native clean build en runtimecheck nodig |
-| Vereiste 17: | 17. fully working project | Deels | Playable prototype; volledige acceptatietest nodig |
-| Vereiste 18: | 18. sufficient git commits (+/- weekly) | Deels | Docent kan Git-historiek beoordelen |
-| Vereiste 19: | 19. correct files on git | Deels | `.gitignore` aanwezig; volledige repo-inventaris nog nakijken |
-| Vereiste 20: | 20. working build manual as readme on GitHub (project must be possible to build from scratch on a clean PC) | Deels | Buildsectie hierboven; clean-PC verificatie nodig |
-| Vereiste 21: | 21. at least 2 default constructors | Aanwezig | `world.hpp`, `game_assets.hpp` |
-| Vereiste 22: | 22. at least 2 parameterized constructors | Aanwezig | `map_data.hpp`, `map_file.hpp` |
-| Vereiste 23: | 23. at least 2 copy constructors | Deels | `map_data.hpp` – één expliciete defaulted kopieconstructor; tweede bewijs nodig |
-| Vereiste 24: | 24. at least 2 destructors | Aanwezig | `texture_cache.hpp`, `audio_cache.hpp` |
-| Vereiste 25: | 25. member initialization in constructors (the stuff behind a colon) | Aanwezig | `world.cpp` |
-| Vereiste 26: | 26. constructor forwarding | Deels | `map_data.cpp`, `ammunition.hpp` – delegating constructor; interpretatie docent bevestigen |
-| Vereiste 27: | 27. useful proven (dynamic) polymorphism | Aanwezig | `tank.cpp` – model() / stats() |
-| Vereiste 28: | 28. useful usage of "this" (if the code does not work without it) | Deels | `commander_ai.hpp` reset via `*this`; `combat_units.cpp` gebruikt `*this` als World-referentie; marker/bewijs nog controleren |
-| Vereiste 29: | 29. useful member function | Aanwezig | `game_application.cpp`, `spatial_audio.hpp` |
-| Vereiste 30: | 30. default values in function definition | Aanwezig | `world_renderer.cpp`; ook `world.hpp` |
-| Vereiste 31: | 31. useful member variabel | Aanwezig | `entity_registry.hpp` – next |
-| Vereiste 32: | 32. useful getters and setters for member variables | Aanwezig | `map_data.hpp` |
-| Vereiste 33: | 33. correct usage of inline function | Aanwezig | `common/math.hpp` |
-| Vereiste 34: | 34. useful template function or class | Aanwezig | `fixed_step.hpp`, `spatial_grid.hpp` |
+| Vereiste 16: | 16. one complete project that compiles and does not crash | Deels | De Linux-regressies slagen. Verifieer een schone Windows-build met alle assets en test opstarten, spelen en afsluiten. |
+| Vereiste 17: | 17. fully working project | Deels | Test ook interactief de mapkeuze, editor, bediening, audio en een LAN-wedstrijd op twee computers. |
+| Vereiste 18: | 18. sufficient git commits (+/- weekly) | Deels | De [historiek](https://github.com/winnetrie83/AnnihilationProtocol/commits/main/) bevat 48 gevonden commits met een onderbreking van 9 tot 31 december 2026. Wekelijkse regelmaat blijft onzeker. |
+| Vereiste 19: | 19. correct files on git | Deels | Controleer de inhoud van een verse clone, inclusief vereiste assets, testbestanden en uitsluiting van buildbestanden. De gecontroleerde main vermeldde nog 0.5.0. |
+| Vereiste 20: | 20. working build manual as readme on GitHub (project must be possible to build from scratch on a clean PC) | Deels | Volg de buildhandleiding hierboven op een schone pc en noteer compiler, CMake-versie en resultaat. |
+| Vereiste 21: | 21. at least 2 default constructors | Aanwezig | World() maakt de trainingswereld aan en MapData() gebruikt standaardafmetingen. [map_data.hpp](src/map/map_data.hpp#L146) · [world.hpp](src/world/world.hpp#L50) |
+| Vereiste 22: | 22. at least 2 parameterized constructors | Aanwezig | `map_data.hpp`, `map_file.hpp` [map_data.hpp](src/map/map_data.hpp#L149) · [map_file.hpp](src/map/map_file.hpp#L10) |
+| Vereiste 23: | 23. at least 2 copy constructors | Deels | Eén expliciet gedeclareerde kopieconstructor in MapData. operator= is een toekenning. Een tweede expliciet voorbeeld ontbreekt. [map_data.hpp](src/map/map_data.hpp#L196) |
+| Vereiste 24: | 24. at least 2 destructors | Aanwezig | `texture_cache.hpp`, `audio_cache.hpp` [audio_cache.hpp](src/resources/audio_cache.hpp#L11) · [texture_cache.hpp](src/resources/texture_cache.hpp#L12) |
+| Vereiste 25: | 25. member initialization in constructors (the stuff behind a colon) | Aanwezig | `world.cpp` [world.cpp](src/world/world.cpp#L27) |
+| Vereiste 26: | 26. constructor forwarding | Deels | MapData() delegeert aan MapData(int, int). Laat bevestigen of deze vorm van delegatie volstaat voor forwarding. [map_data.cpp](src/map/map_data.cpp#L22) |
+| Vereiste 27: | 27. useful proven (dynamic) polymorphism | Aanwezig | `tank.cpp` – model() / stats() [tank.cpp](src/tanks/tank.cpp#L16) |
+| Vereiste 28: | 28. useful usage of "this" (if the code does not work without it) | Aanwezig | movePrefab gebruikt *this voor de volledige kaart en neemt de kopie pas over na alle controles. [prefab.cpp](src/map/prefab.cpp#L141) |
+| Vereiste 29: | 29. useful member function | Aanwezig | `game_application.cpp`, `spatial_audio.hpp` [game_application.cpp](src/application/game_application.cpp#L466) · [spatial_audio.hpp](src/resources/spatial_audio.hpp#L93) · [object_damage.cpp](src/world/object_damage.cpp#L18) · [repair.cpp](src/world/repair.cpp#L6) |
+| Vereiste 30: | 30. default values in function definition | Aanwezig | sprite gebruikt standaard hoek 0 en tint WHITE. [world_renderer.cpp](src/rendering/world_renderer.cpp#L16) |
+| Vereiste 31: | 31. useful member variabel | Aanwezig | `entity_registry.hpp` – next [entity_registry.hpp](src/entities/entity_registry.hpp#L7) |
+| Vereiste 32: | 32. useful getters and setters for member variables | Aanwezig | `map_data.hpp` [map_data.hpp](src/map/map_data.hpp#L203) |
+| Vereiste 33: | 33. correct usage of inline function | Aanwezig | `common/math.hpp` [math.hpp](src/common/math.hpp#L9) |
+| Vereiste 34: | 34. useful template function or class | Aanwezig | `fixed_step.hpp`, `spatial_grid.hpp` [fixed_step.hpp](src/engine/fixed_step.hpp#L8) |
 | Vereiste 35: | 35. useful friend function or class | Open | Niet aangetoond |
-| Vereiste 36: | 36. everything in one or more self-made useful namespace(s) | Aanwezig | `world.hpp` en andere eigen namespaces |
-| Vereiste 37: | 37. 2 useful unsigned chars or other better usage of memory efficient type | Aanwezig | `map_data.hpp` – compacte enumtypes; `team_color.hpp` |
-| Vereiste 38: | 38. at least 4 useful const references for variables | Aanwezig | `tank.cpp`, `tank_renderer.cpp`, `world_renderer.cpp` |
-| Vereiste 39: | 39. at least 4 useful const references for functions | Aanwezig | `tank.cpp`, `tank_renderer.cpp`, `world_renderer.cpp` |
-| Vereiste 40: | 40. 2 useful and correct smart pointers | Deels | `mask_catalog.hpp` – shared_ptr voor object- en unitmaskers; criterium en comment nog nakijken |
-| Vereiste 41: | 41. dynamic memory allocation (new) | Open | Geen expliciete new aangetoond; containers en smart pointers beheren geheugen |
-| Vereiste 42: | 42. dynamic memory removing (delete or kill children) | Deels | RAII, containers en smart pointers; interpretatie docent bevestigen |
-| Vereiste 43: | 43. 2 useful (modern) call-by-references | Aanwezig | `ui/menus.cpp` (status uit oudere inventaris; actuele voorbeelden ook in map/editor/netwerk) |
-| Vereiste 44: | 44. useful string class usage (c++ functionality) | Aanwezig | `game_assets.cpp` |
-| Vereiste 45: | 45. useful container class | Aanwezig | `entity_registry.hpp`, `editor_history.cpp` |
-| Vereiste 46: | 46. useful usage of nullptr | Aanwezig | `player_interaction.cpp` |
-| Vereiste 47: | 47. useful usage of (modern) file-I/O | Aanwezig | `map_file.cpp` |
-| Vereiste 48: | 48. useful exception handling | Aanwezig | `game_application.cpp` |
-| Vereiste 49: | 49. useful usage of a lambda function | Aanwezig | `world.cpp`, `game_application.cpp` |
-| Vereiste 50: | 50. useful usage of threads | Open | Geen eigen threadimplementatie aangetoond |
+| Vereiste 36: | 36. everything in one or more self-made useful namespace(s) | Aanwezig | `world.hpp` en andere eigen namespaces [world.hpp](src/world/world.hpp#L46) |
+| Vereiste 37: | 37. 2 useful unsigned chars or other better usage of memory efficient type | Aanwezig | `map_data.hpp` – compacte enumtypes; `team_color.hpp` [map_data.hpp](src/map/map_data.hpp#L14) · [team_color.hpp](src/tanks/team_color.hpp#L7) |
+| Vereiste 38: | 38. at least 4 useful const references for variables | Aanwezig | s in Tank::step en cell, viewer, c in drawWorld. [world_renderer.cpp](src/rendering/world_renderer.cpp#L110) · [tank.cpp](src/tanks/tank.cpp#L39) |
+| Vereiste 39: | 39. at least 4 useful const references for functions | Aanwezig | world in Tank::step en world, assets, debug in drawWorld. [world_renderer.cpp](src/rendering/world_renderer.cpp#L87) · [tank.cpp](src/tanks/tank.cpp#L36) |
+| Vereiste 40: | 40. 2 useful and correct smart pointers | Aanwezig | Exclusief bezit van Mixer via unique_ptr en gedeeld bezit van SpriteMask via shared_ptr. [game_assets.cpp](src/rendering/game_assets.cpp#L147) · [battlefield_loops.cpp](src/resources/battlefield_loops.cpp#L308) |
+| Vereiste 41: | 41. dynamic memory allocation (new) | Open | make_unique en make_shared reserveren dynamisch geheugen. Expliciete new ontbreekt. Vraag of de moderne vorm meetelt. |
+| Vereiste 42: | 42. dynamic memory removing (delete or kill children) | Deels | De destructor van BattlefieldLoops ruimt de Mixer automatisch op. Expliciete delete ontbreekt. Vraag of RAII volstaat. [battlefield_loops.cpp](src/resources/battlefield_loops.cpp#L313) |
+| Vereiste 43: | 43. 2 useful (modern) call-by-references | Aanwezig | settingsMenu wijzigt zowel settings als state via referenties. [menus.cpp](src/ui/menus.cpp#L27) |
+| Vereiste 44: | 44. useful string class usage (c++ functionality) | Aanwezig | `game_assets.cpp` [game_assets.cpp](src/rendering/game_assets.cpp#L25) |
+| Vereiste 45: | 45. useful container class | Aanwezig | `entity_registry.hpp`, `editor_history.cpp` [editor_history.cpp](src/editor/editor_history.cpp#L3) · [entity_registry.hpp](src/entities/entity_registry.hpp#L9) |
+| Vereiste 46: | 46. useful usage of nullptr | Aanwezig | `player_interaction.cpp` [player_interaction.cpp](src/world/player_interaction.cpp#L11) |
+| Vereiste 47: | 47. useful usage of (modern) file-I/O | Aanwezig | `map_file.cpp` [map_file.cpp](src/map/map_file.cpp#L23) |
+| Vereiste 48: | 48. useful exception handling | Aanwezig | `game_application.cpp` [game_application.cpp](src/application/game_application.cpp#L468) |
+| Vereiste 49: | 49. useful usage of a lambda function | Aanwezig | `world.cpp`, `game_application.cpp` [world.cpp](src/world/world.cpp#L489) |
+| Vereiste 50: | 50. useful usage of threads | Open | De test gebruikt sleep_for op de huidige thread. Een eigen werkthread ontbreekt. |
 | Vereiste 51: | 51. useful Qt class (self made) | Open | raylib-game; Qt Creator is alleen IDE |
 | Vereiste 52: | 52. useful usage of signals/slots | Open | Niet aangetoond; engine-events zijn geen Qt-signals/slots |
-| Vereiste 53: | 53. test-driven development (= written test plan or unit tests) | Aanwezig | Reproduceerbare regressietests in tests/headless_regression.cpp en acceptatietestplan hieronder |
-| Vereiste 54: | 54. solve bug ticket (with pull request or commit message issue link and issue branch) | Open | Voeg echte issue-/branch-/PR- of commitlink toe zodra uitgevoerd |
-| Vereiste 55: | 55. report a bug ticket on another project | Open | Voeg echte externe bugticketlink toe zodra uitgevoerd |
-| Vereiste 56: | 56. meaningful usage of a GUI (not just a screen that shows some text and a textfield) | Aanwezig | `world_renderer.cpp`, menu's, HUD, editor |
-| Vereiste 57: | 57. usage of OpenGL or other 3D engine | Deels | raylib gebruikt een grafische backend; docent bevestigt of dit volstaat |
-| Vereiste 58: | 58. useful (non trivial) usage of an external library (not Qt) | Aanwezig | raylib, rendering, invoer, audio |
+| Vereiste 53: | 53. test-driven development (= written test plan or unit tests) | Aanwezig | Voer bash tests/run_headless.sh uit. Een mislukte controle geeft een foutcode. [headless_regression.cpp](tests/headless_regression.cpp#L1554) |
+| Vereiste 54: | 54. solve bug ticket (with pull request or commit message issue link and issue branch) | Open | Zie de bewijsstukken hieronder. |
+| Vereiste 55: | 55. report a bug ticket on another project | Open | Zie de bewijsstukken hieronder. |
+| Vereiste 56: | 56. meaningful usage of a GUI (not just a screen that shows some text and a textfield) | Aanwezig | Het hoofdmenu verwerkt tekstinvoer en muisklikken en geeft de gekozen actie door. [menus.cpp](src/ui/menus.cpp#L9) |
+| Vereiste 57: | 57. usage of OpenGL or other 3D engine | Deels | De 2D-weergave gebruikt raylib. Rechtstreeks gebruik van OpenGL of een 3D-engine is niet aangetoond. |
+| Vereiste 58: | 58. useful (non trivial) usage of an external library (not Qt) | Aanwezig | raylib, rendering, invoer, audio [world_renderer.cpp](src/rendering/world_renderer.cpp#L85) |
 | Vereiste 59: | 59. project that communicates (e.g. UART, BT) with hardware | Open | Niet aangetoond |
-| Vereiste 60: | 60. a nice extra that you think that should deserve grading (stuff you put time in and is not rewarded by an item above) | Deels | Kandidaat: geïntegreerde map editor met prefabcreator of LAN-kaarttransfer; docent beoordeelt |
+| Vereiste 60: | 60. a nice extra that you think that should deserve grading (stuff you put time in and is not rewarded by an item above) | Deels | De editor verplaatst een volledig gebouw met terrein en botsingsgrenzen in één bewerking. Test ook een ongeldige bestemming. De docent beoordeelt de meerwaarde los van de GUI. [prefab.cpp](src/map/prefab.cpp#L135) |
+
+### Vereiste 54: 54. solve bug ticket (with pull request or commit message issue link and issue branch)
+
+Nog geen gekoppelde issue met bijbehorende branch en commit of pull request. Documenteer hier de links na een echte bugfix.
+
+### Vereiste 55: 55. report a bug ticket on another project
+
+Voeg hier een link toe naar een eigen reproduceerbare bugmelding bij een ander project.
 
 ## Tests en beperkingen
 

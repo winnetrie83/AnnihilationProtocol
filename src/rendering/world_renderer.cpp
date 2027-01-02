@@ -13,6 +13,8 @@ Color teamTint(unsigned team){
     const Color colors[]={{54,146,255,255},{232,71,71,255},{62,190,102,255},{88,98,110,255},{201,178,126,255},{245,140,58,255},{235,213,83,255},{166,100,218,255},{71,197,219,255},{232,125,194,255},{235,235,235,255},{126,151,65,255},{151,102,68,255},{48,52,58,255},GRAY};
     return colors[Vehicles::colorForTeam(team)];
 }
+// Vereiste 30: 30. default values in function definition
+// Zonder extra argumenten blijft de sprite ongedraaid en behoudt hij zijn kleuren. Terreintegels geven alleen hun rotatie mee.
 static void sprite(Texture2D t,float x,float y,float w,float h,float angle=0,Color tint=WHITE) {
     DrawTexturePro(t,{0,0,float(t.width),float(t.height)},{x,y,w,h},{w*.5f,h*.5f},angle,tint);
 }
@@ -80,8 +82,11 @@ void drawMap(const Battlefield::MapData& map,const GameAssets& assets,bool grid,
     if(grid)for(int y=firstY;y<lastY;++y)for(int x=firstX;x<lastX;++x)
         DrawRectangleLines(x*tile,y*tile,tile,tile,Fade(BLACK,.3f));
 }
-// Vereiste 56: 56. meaningful usage of a GUI
 // Vereiste 58: 58. useful (non trivial) usage of an external library (not Qt)
+// raylib begrenst de weergave tot de viewport met BeginScissorMode en past de 2D-camera toe op de spelwereld.
+// Vereiste 39: 39. at least 4 useful const references for functions
+// world, assets en debug worden als const-referenties gelezen. Zo blijven simulatie, textures en opties bij de eigenaar.
+// Het vierde voorbeeld is world in Tank::step in tank.cpp.
 RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,Camera2D camera,Rectangle viewport,bool grid,Vehicles::TeamColor teamColor,const DebugOptions& debug,const ParticleSystem* particles,const UI::TacticalIntel* intel,const FogOverlay* fog,int selectedStructure) {
     using namespace Battlefield;
     (void)teamColor;
@@ -102,6 +107,9 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
     // Terrain already arrives in layer order; avoid per-tile heap allocations.
     for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x) {
         // Terrain does not change during a match. The fine fog mask conceals it.
+        // Vereiste 38: 38. at least 4 useful const references for variables
+        // cell leest de terreincel, viewer de bestuurde eenheid en c de objectcel via cellAt. Elke verwijzing vermijdt een kopie.
+        // Het vierde voorbeeld is s in Tank::step in tank.cpp.
         const auto& cell=world.at(x,y);
         sprite(assets.terrain[int(cell.terrain)],x*tile+tile/2.f,y*tile+tile/2.f,tile,tile,90.f*cell.terrainRotation);
     }

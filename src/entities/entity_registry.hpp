@@ -4,8 +4,10 @@
 #include <stdexcept>
 namespace Entities {
 // IDs survive ownership changes and are never reused during this World lifetime.
-// Vereiste 31: 31. useful member variabel — next tracks persistent IDs.
-// Vereiste 45: 45. useful container class — vector holds all runtime units.
+// Vereiste 31: 31. useful member variabel
+// next levert bij add een nieuw ID. clear behoudt de teller zodat een oud ID niet meteen naar een andere eenheid verwijst.
+// Vereiste 45: 45. useful container class
+// entries bewaart de eenheden in invoegvolgorde. all geeft de simulatie leestoegang zonder de vector te kopiëren.
 class Registry {
 public:
     void clear() { entries.clear(); first=next; }

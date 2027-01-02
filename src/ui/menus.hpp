@@ -1,4 +1,5 @@
 // Vereiste 13: 13. correct protections (for header files)
+// Deze header mag via meerdere includes binnenkomen. De compiler verwerkt de declaraties eenmaal per vertaaleenheid.
 #pragma once
 #include "ui_skin.hpp"
 #include "game_settings.hpp"

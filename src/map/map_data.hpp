@@ -1,5 +1,5 @@
 // Vereiste 13: 13. correct protections (for header files)
-// Voorkomt dubbele verwerking van dit headerbestand.
+// #pragma once voorkomt dubbele definities wanneer meerdere include-paden deze header in hetzelfde bronbestand bereiken.
 #pragma once
 #include <cstdint>
 #include <algorithm>
@@ -143,6 +143,8 @@ inline void applyCreatorLayer(Cell& c,const CreatorLayer& layer) {
 
 class MapData {
 public:
+    // Vereiste 21: 21. at least 2 default constructors
+    // MapData() kiest de standaardafmetingen als de editor geen grootte opgeeft. Ook World() is zonder argumenten bruikbaar.
     MapData();
     // Vereiste 22: 22. at least 2 parameterized constructors
     // De editor kiest breedte en hoogte; de loader geeft ook de ingelezen cellen mee.
@@ -192,7 +194,7 @@ public:
     int playerCapacity() const;
     std::vector<std::uint8_t> spawnTeams() const;
     // Vereiste 23: 23. at least 2 copy constructors
-    // Een speeltest krijgt een onafhankelijke kopie van de kaart in de editor.
+    // movePrefab kopieert de kaart inclusief de vectoren voor een veilige proefplaatsing. Dit is één expliciete kopieconstructor.
     MapData(const MapData& other) = default;
     MapData& operator=(const MapData& other) = default;
     MapData(MapData&&) noexcept = default;

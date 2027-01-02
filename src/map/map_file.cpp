@@ -21,7 +21,7 @@ std::filesystem::path MapFile::path(const std::string& name) const {
     return directory / (name + ".json");
 }
 // Vereiste 47: 47. useful usage of (modern) file-I/O
-// Slaat de twee kaartlagen en spawnpunten op in een JSON-bestand voor later gebruik.
+// Schrijf alle kaartlagen eerst naar een tijdelijk JSON-bestand. Pas na controle van de gesloten stream volgt de hernoeming.
 void MapFile::save(const std::string& name, const MapData& map) const {
     map.validateDraft();
     const auto file = path(name);

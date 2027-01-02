@@ -23,6 +23,7 @@ int structureIndex(Battlefield::Object object){
 }
 }
 // Vereiste 44: 44. useful string class usage (c++ functionality)
+// De gedeelde mapnaam en extensie worden rond de assetnaam gezet. De aanroeper hoeft alleen de naam van de sprite te kennen.
 Texture2D GameAssets::load(const std::string& name) {
     return loadAsset("Topdown Tanks Remastered/PNG/Retina/"+name+".png");
 }
@@ -143,6 +144,9 @@ GameAssets::GameAssets(Progress progress) {
             defensePlatforms[i][color]=deriveTexture(unitBodies[Battlefield::unitIndex(Battlefield::Object(int(Battlefield::Object::GatlingTurret)+i))][0],"defense-platform-"+std::to_string(i)+"-"+std::to_string(color),true,color);
         report(.62f,"Building collision masks");
         // Decode original PNG alpha once on the CPU. No GPU readback or per-tick image decoding.
+        // Vereiste 40: 40. 2 useful and correct smart pointers
+        // De cache en de catalogus delen één masker per textuur-ID. Na het laden blijven de maskers via de catalogus bestaan.
+        // De audiomixer in battlefield_loops.cpp heeft juist één eigenaar.
         std::unordered_map<unsigned,std::shared_ptr<const Physics::SpriteMask>> maskCache;
         auto makeMask=[&](Texture2D texture)->std::shared_ptr<const Physics::SpriteMask>{
             auto found=maskCache.find(texture.id);if(found!=maskCache.end())return found->second;

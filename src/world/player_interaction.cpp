@@ -8,7 +8,8 @@ const CombatUnit* World::nearbyTank() const { return nearbyTank(localPlayer(),tr
 const CombatUnit* World::nearbyTank(const Players::PlayerState& player,bool allowPassenger) const {
     const auto& s=soldier(player);
     if(player.vehicle||!s.alive())return nullptr;
-    // Vereiste 46: 46. useful usage of nullptr — no eligible vehicle found.
+    // Vereiste 46: 46. useful usage of nullptr
+    // best blijft nullptr zolang geen geschikt voertuig binnen bereik is. Zo kan de aanroeper een mislukte instap herkennen.
     const CombatUnit* best=nullptr;
     float nearest=40.f;
     grid.visit(s.pos,220.f,[&](EntityId id){

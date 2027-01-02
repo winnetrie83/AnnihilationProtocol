@@ -7,7 +7,7 @@ namespace AnnihilationProtocol {
 constexpr float pi = 3.14159265358979323846f;
 struct Vec { float x = 0, y = 0; };
 // Vereiste 33: 33. correct usage of inline function
-// Tanks en projectielen gebruiken dezelfde korte functie voor hun richting.
+// Tanks en projectielen delen de richtingsberekening. inline laat dezelfde definitie uit deze header in meerdere vertaaleenheden toe.
 inline Vec forward(float angle) {
     return {std::sin(angle*pi/180), -std::cos(angle*pi/180)};
 }

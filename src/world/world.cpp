@@ -24,7 +24,8 @@ Engine::ImpactMaterial impactMaterial(Object type){
 
 
 }
-// Vereiste 25: 25. member initialization in constructors
+// Vereiste 25: 25. member initialization in constructors (the stuff behind a colon)
+// map wordt direct opgebouwd met de trainingskaart. originalMap bewaart vanaf het begin een kopie voor een reset.
 World::World():map(MapData::training()),originalMap(map){resetBattlefield();}
 World::World(const Physics::MaskCatalog& masks):spriteMasks(&masks),map(MapData::training()),originalMap(map){resetBattlefield();}
 void World::loadMap(const MapData& newMap,int playerNumber){
@@ -485,7 +486,8 @@ void World::step(Input input,float dt,PassengerInput passenger){
 void World::stepPlayers(const std::vector<PlayerInput>& inputs,float dt,PassengerInput testPassenger) {
     if(matchEnded||!std::isfinite(dt)||dt<=0)return;
     dt=std::min(dt,.05f);counters={};counters.ticks=lastMetrics.ticks+1;
-    // Vereiste 49: 49. useful usage of a lambda function — input lookup for the current tick.
+    // Vereiste 49: 49. useful usage of a lambda function
+    // read zoekt per speler invoer in deze tick. De lambda gebruikt de lokale invoerlijst en behoudt de kijkrichting bij ontbrekende invoer.
     auto read=[&](PlayerId id){
         Input input{};input.aim=active(players.at(id)).aim;input.aimChanged=false;
         for(const auto& frame:inputs)if(frame.player==id){input=frame.input;break;}

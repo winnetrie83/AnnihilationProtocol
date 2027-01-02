@@ -305,8 +305,13 @@ struct BattlefieldLoops::Mixer {
 };
 
 BattlefieldLoops::BattlefieldLoops(const std::filesystem::path& assets){
+    // Vereiste 40: 40. 2 useful and correct smart pointers
+    // BattlefieldLoops bezit de optionele mixer exclusief via unique_ptr. Zonder audioapparaat blijft de pointer leeg.
+    // Zie ook het gedeelde masker in game_assets.cpp.
     if(IsAudioDeviceReady())mixer=std::make_unique<Mixer>(assets);
 }
+// Vereiste 42: 42. dynamic memory removing (delete or kill children)
+// De standaarddestructor vernietigt de unique_ptr en daarmee een eventueel aangemaakte Mixer. Dit is automatische vrijgave via RAII.
 BattlefieldLoops::~BattlefieldLoops()=default;
 
 void BattlefieldLoops::update(const Battlefield::World& world,const Settings::GameSettings& settings,
