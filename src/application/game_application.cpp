@@ -100,12 +100,6 @@ int GameApplication::run() {
     UI::LanLobby lobby(assets);
     bool redeployOpen=false,lanGame=false;
     auto deploymentActive=[&]{return world.needsDeployment(world.localId())||redeployOpen;};
-    auto visibleSite=[&](int index){
-        const auto* c=world.structureCell(index);
-        if(!c)return false;
-        const auto& map=world.mapData();
-        return c->team==world.team()||intel.seesSite(map.position(index%map.width(),index/map.width(),*c),index);
-    };
     auto resetView=[&]{radio.reset();deployment={};redeployOpen=false;intel.reset();tacticalView.reset();tactical=false;scoreboard=false;paused=false;fixed.reset();particles.clear();noticeTime=0;selectedStructure=-1;fieldPointer.reset();lastSimInside=false;};
     auto leaveMatch=[&]{const bool wasLan=lanGame;lan.close();lanGame=false;redeployOpen=false;screen=wasLan?Screen::Menu:playtest?Screen::Editor:Screen::Menu;};
     auto commandLocal=[&](Battlefield::Action action,float aim=0.f)->const char*{
@@ -178,12 +172,16 @@ int GameApplication::run() {
                 if (settings.pressed(KeyAction::SecondaryTurret)) { notice=commandLocal(Battlefield::Action::SecondaryTurret); noticeTime=2.5f; }
                 if (!online && settings.pressed(KeyAction::Passenger)) { notice=commandLocal(Battlefield::Action::Passenger); noticeTime=2.5f; }
                 bool structureClick=false;
+                if(const auto* c=world.structureCell(selectedStructure);c){
+                    const Vec p{float(selectedStructure%world.mapData().width()*Battlefield::tile+c->offsetX),float(world.mapData().physicalY(selectedStructure/world.mapData().width())*Battlefield::tile+c->offsetY)};
+                    if(!intel.sees(p)&&c->team!=world.team())selectedStructure=-1;
+                }
                 const bool overPanel=selectedStructure>=0&&CheckCollisionPointRec(mouse,structurePanel);
                 if(inside&&!overPanel&&(IsMouseButtonPressed(MOUSE_BUTTON_LEFT)||IsMouseButtonPressed(MOUSE_BUTTON_RIGHT))){
                     const auto point=GetScreenToWorld2D(mouse,camera);
                     const int index=world.structureAt({point.x,point.y});
                     const auto* c=world.structureCell(index);
-                    if(c&&visibleSite(index)&&(c->team==world.team()||c->team==Battlefield::neutralTeam||IsMouseButtonPressed(MOUSE_BUTTON_RIGHT))){selectedStructure=index;structureClick=true;}
+                    if(c&&(c->team==world.team()||intel.sees({point.x,point.y}))&&(c->team==world.team()||c->team==Battlefield::neutralTeam||IsMouseButtonPressed(MOUSE_BUTTON_RIGHT))){selectedStructure=index;structureClick=true;}
                     else if(IsMouseButtonPressed(MOUSE_BUTTON_RIGHT))selectedStructure=-1;
                 }
                 const bool fire=fieldPointer.update(inside&&!overPanel&&!structureClick,IsMouseButtonPressed(MOUSE_BUTTON_LEFT),IsMouseButtonDown(MOUSE_BUTTON_LEFT));
@@ -239,7 +237,7 @@ int GameApplication::run() {
                 particles.update(ticks*Engine::FixedStep::interval);
                 particles.observe(world.units(),ticks*Engine::FixedStep::interval);
                 particles.observeRockets(world.projectiles(),ticks*Engine::FixedStep::interval);
-                intel.update(world,ticks*Engine::FixedStep::interval);
+                intel.update(world.mapData(),world.units(),world.team(),world.controlled().id,ticks*Engine::FixedStep::interval);
                 for(const auto& event:world.events()){
                     const auto source=(event.type==Engine::EventType::WeaponFired||event.type==Engine::EventType::WeaponReloaded)?world.entity(event.entity).type:Battlefield::Object::None;
                     particles.onEvent(event,source);
@@ -251,13 +249,13 @@ int GameApplication::run() {
                     if(event.type==E::MinePlaced&&event.player!=world.localId())continue;
                     if((event.type==E::SentryDeployed||event.type==E::SentryDismantled||event.type==E::UnitCaptured||
                         event.type==E::ConstructionStarted||event.type==E::ConstructionReady)&&
-                       event.player!=world.localId()&&!intel.sees(event.position))continue;
+                       event.player!=world.localId()&&(!intel.sees(event.position)||world.concealed(event.position)))continue;
                     audio.event(event,world.playerPosition(),settings,source);
                 }
                 camera=followCamera(world.playerPosition(),layout.cameraCenter(),zoom);
             }
             world.clearEvents();
-        }else if(screen==Screen::Game)intel.update(world);
+        }else if(screen==Screen::Game)intel.update(world.mapData(),world.units(),world.team(),world.controlled().id);
         if(redeployOpen&&!world.needsDeployment(world.localId())&&!world.canRedeploy(world.localId())){redeployOpen=false;deployment={};}
         if(screen==Screen::Game)fog.sync(intel);
         skin.volume(settings.muted?0.f:settings.interfaceVolume);
@@ -318,7 +316,6 @@ int GameApplication::run() {
             }
             camera=followCamera(world.playerPosition(),layout.cameraCenter(),zoom);
             const double start=GetTime();
-            if(selectedStructure>=0&&!visibleSite(selectedStructure))selectedStructure=-1;
             const auto renderStats=Rendering::drawWorld(world,assets,camera,layout.field,grid,teamColor,debug,&particles,&intel,&fog,selectedStructure);
             renderMs=float((GetTime()-start)*1000.0);
             const auto hud=UI::drawGameHud(world,assets,skin,layout,playtest,noticeTime>0?notice.c_str():"",zoom,paused,intel,camera,settings,&fog,online,lan.singleplayer());
@@ -378,6 +375,22 @@ int GameApplication::run() {
             if(hud.resetZoom)zoom=.85f;
             else if(hud.zoomStep)zoom=std::clamp(zoom+hud.zoomStep*.12f,.45f,1.8f);
             Rendering::drawDebugOverlay(world,debug,renderStats,assets.textureCount()+skin.textureCount()+fog.textureCount(),paused?0:ticks,paused?0:simMs,renderMs,GetFrameTime()*1000.f,layout.field,settings);
+            if(debug.overlay&&online&&lan.isHost()&&!paused){
+                const auto plans=lan.aiDebug(world);
+                if(!plans.empty()&&layout.field.width>=220&&layout.field.height>280){
+                    const int width=std::min(310,int(layout.field.width)-20);
+                    const int x=int(layout.field.x+layout.field.width)-width-10;
+                    const int y=int(layout.field.y)+(layout.field.width<640?232:10);
+                    const int count=std::min(int(plans.size()),std::max(0,(int(layout.field.y+layout.field.height)-y-42)/25));
+                    DrawRectangle(x,y,width,32+25*count,Fade(BLACK,.86f));
+                    DrawRectangleLines(x,y,width,32+25*count,DARKGRAY);
+                    UI::drawText("TEAM AI / HOST DEBUG",x+8,y+7,15,GOLD);
+                    for(int i=0;i<count;++i){const auto& entry=plans[i];const auto& plan=entry.second;
+                        const auto& unit=world.entity(world.playerState(entry.first).controlled());
+                        UI::drawText(TextFormat("AI %u | %s | HP %d | %u%s%s",entry.first,plan.task,unit.health,plan.waypoints,plan.routeComplete?"":"+ ",plan.stuck?"!":""),x+8,y+31+i*25,12,RAYWHITE);
+                    }
+                }
+            }
             if(paused){switch(UI::pauseMenu(skin,sw,sh,playtest,online&&!lan.singleplayer())){
                 case UI::PauseAction::Resume:paused=false;break;
                 case UI::PauseAction::Settings:settingsReturn=Screen::Game;settingsPage={};screen=Screen::Settings;break;
@@ -442,7 +455,7 @@ int GameApplication::run() {
 // Een fout bij het laden van assets wordt gelogd; daarna sluiten audio en venster.
 int GameApplication::execute() {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE|FLAG_VSYNC_HINT);
-    InitWindow(1280,800,"Annihilation Protocol v0.4.5");
+    InitWindow(1280,800,"Annihilation Protocol v0.4.6a");
     SetWindowMinSize(800,600);
     SetExitKey(KEY_NULL);
     SetTargetFPS(60);

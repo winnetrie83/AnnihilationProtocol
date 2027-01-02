@@ -7,7 +7,6 @@
 #include "game_events.hpp"
 #include "collision.hpp"
 #include "mask_catalog.hpp"
-#include "sight_map.hpp"
 #include "spatial_grid.hpp"
 #include <vector>
 #include <set>
@@ -85,6 +84,9 @@ public:
     const CombatUnit* nearbyTank() const;
     const CombatUnit* nearbySentry() const{return nearbySentry(localPlayer());}
     bool nearbyLoot() const { return nearbyLoot(localPlayer())>=0; }
+    int interactionLoot(PlayerId id) const {return players.contains(id)?nearbyLoot(players.at(id)):-1;}
+    EntityId interactionSentry(PlayerId id) const {const auto* u=players.contains(id)?nearbySentry(players.at(id)):nullptr;return u?u->id:0;}
+    EntityId interactionTank(PlayerId id) const {const auto* u=players.contains(id)?nearbyTank(players.at(id),true):nullptr;return u?u->id:0;}
     const char* interact();
     const char* deploySentry(float aim);
     const char* deployMine(float aim);
@@ -128,8 +130,6 @@ public:
     const std::vector<CombatSignal>& combatSignals() const {return signals;}
     bool clearShot(Vec from,Vec to,int targetSite=-1) const;
     bool concealed(Vec p) const;
-    const SightMap& sight() const;
-    std::vector<SightObserver> sightObservers(unsigned team) const;
     std::set<std::pair<int,int>> fadedPrefabLayers(std::uint8_t team) const;
     float surfaceSpeed(Vec p) const;
     bool slipperySurface(Vec p) const;
@@ -139,8 +139,6 @@ public:
     void clearEvents(){pendingEvents.clear();}
 private:
     const Physics::MaskCatalog* spriteMasks=nullptr; // GameAssets outlives World.
-    mutable SightMap sightMap;
-    mutable std::uint64_t sightRevision=0;
     MapData map,originalMap; int localSpawnSlot=1;
     PlayerId localPlayerId=1;
     Entities::Registry registry; Physics::SpatialGrid grid; Players::Roster players;

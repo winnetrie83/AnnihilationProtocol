@@ -164,7 +164,7 @@ void SpatialAudio::event(const Engine::Event& e,Vec listener,const Settings::Gam
 bool SpatialAudio::audibleUnit(const Battlefield::World& world,const UI::TacticalIntel& intel,
                                const Battlefield::CombatUnit& u){
     if(!u.present()||!u.alive())return false;
-    return u.team==world.team()||(!u.camouflaged&&intel.detects(u));
+    return u.team==world.team()||(!u.camouflaged&&intel.detects(u)&&!world.concealed(u.pos));
 }
 
 void SpatialAudio::updateFootstepsAndRockets(const Battlefield::World& world,const UI::TacticalIntel& intel,

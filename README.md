@@ -5,8 +5,8 @@
 Annihilation Protocol is een in ontwikkeling zijnde tank- en infanteriegame voor het vak C++ binnen de opleiding Elektronica-ICT aan Hogeschool PXL. Je bestuurt zelf een soldaat of voertuig, werkt samen met je team, verovert bouwplaatsen, beheert grondstoffen en probeert het vijandelijke team uit te schakelen. De ingebouwde map editor maakt het mogelijk om eigen speelvelden en herbruikbare objecten te ontwerpen.
 
 - **Auteur:** Timmy Verrept (Winnetrie)
-- **Huidige codeversie:** 0.4.5 (Fog of War & Buildings), toepasbaar op 0.4.4
-- **Mapformaat:** 20 | **LAN-protocol:** 67
+- **Huidige codeversie:** 0.4.6a (Match Map Selection Hotfix), toepasbaar op 0.4.6
+- **Mapformaat:** 20 | **LAN-protocol:** 69
 - **Repository:** [winnetrie83/AnnihilationProtocol](https://github.com/winnetrie83/AnnihilationProtocol)
 - **Ontwikkelstatus:** speelbaar prototype; verdere balans, tests en afwerking gepland.
 
@@ -55,7 +55,9 @@ Na 6 seconden continu vuren vanuit koude toestand bereikt de tank 100% hitte. Ee
 
 De vlammen vormen een smalle hete kern aan de loop en waaieren naar de uiteinden uit. Vlamtongen aan de buitenkant bewegen trager dan de kern. Rook en vonken volgen de straal.
 
-**Dekking**
+**Shroud, Fog of War en dekking**
+
+Shroud verbergt nog niet verkend terrein. Fog of War verduistert verkende gebieden buiten het huidige teamzicht. Beide volgen opnieuw het oorspronkelijke cirkelvormige zichtbereik uit 0.4.4, zonder extra schaduwen van huisjes, muren of barrières. De bestaande botsingen, fysieke blokkering van schoten en dakbedekking blijven onafhankelijk van deze mist werken.
 
 Daken bedekken projectielen, stralen en inslagen. Ook als een teamgenoot een dak laat vervagen, blijft het stuk van een straal onder de daktiles voor de speler buiten verborgen. Wie zelf onder het doorzichtige dak staat, ziet dat stuk wel.
 
@@ -116,13 +118,23 @@ Per doel loopt één timer. Extra Engineers versnellen de verovering niet. Vijan
 
 ### Fog of war en AI
 
-Je team deelt het zicht van alle levende eenheden en eigen gebouwen. Muren, barrières en afgewerkte gebouwen blokkeren het zicht. Door een open deur zie je een deel van de kamer. Loop je opzij, dan verschuift dat zicht mee. Ook vanuit een gebouw kun je alleen door de openingen naar buiten kijken. Een tweede kamer achter een binnenmuur blijft verborgen tot iemand er zicht op krijgt.
+Een team deelt zichtinformatie van zijn eigen eenheden en gebouwen. Niet-waargenomen vijanden worden niet live op de kaart getoond. De tactische kaart onthoudt eerder verkende informatie; wrakken verdwijnen na verloop van tijd. De huidige zichtberekening is radiaal, met aparte regels voor camouflage en concealment; het is geen volledig zichtlijnmodel door muren.
 
-Op het speelveld, de minimap en de tactische kaart verdwijnt een vijand zodra niemand in je team hem nog ziet. Verkend terrein blijft gedimd zichtbaar. De kaart onthoudt de laatst waargenomen toestand van objecten en wrakken. Camouflage behoudt haar kortere detectieafstand. Als een muur verdwijnt, verandert het zicht meteen, ook als je stilstaat.
+AI-tegenstanders draaien uitsluitend op de host. Elke bot krijgt één van zeven profielen en een onafhankelijk moeilijkheidsniveau (Easy, Normal, Hard of Expert). De host deelt de resulterende normale invoer en commando's met de clients; bots krijgen geen gratis middelen, extra HP, schade of zichtbereik.
 
-Bots gebruiken dezelfde zichtlijnen en kunnen een laatst bekende positie onderzoeken. Ook wanneer een bondgenoot een vijand ziet, controleert een schutter zelf of hij vrij zicht en een vrije schietlijn heeft. Een geluid kan een bot naar een plek lokken.
+| Profiel | Voorkeur |
+|---|---|
+| Infantry | Infanterie, verkenning en waar mogelijk Phantom |
+| Armor | Voertuigaankopen afgestemd op het bekende vijandelijke leger, bestaande eigen tanks en betaalbaarheid |
+| Defense | HQ-verdediging, hulp bij noodsignalen en escorte |
+| Balanced | Aanval, verkenning en teamtaken zonder uitgesproken specialisatie |
+| Aggressive | Actiever aanvallen en dichterbij vechten |
+| Engineer | Engineer-deployment, capture, reparatie, mijnen en lege sentries recupereren |
+| Economic | Loot, salvage, schaarse grondstoffen en economische bouwplaatsen |
 
-AI-tegenstanders draaien op de host. Er zijn zeven profielen: Infantry, Armor, Defense, Balanced, Aggressive, Engineer en Economic. Ze gebruiken dezelfde spelregels als mensen en kiezen doelen op basis van onder meer gezondheid, munitie, beschikbare middelen en waargenomen vijanden. Bots zonder team-engineer proberen er één te deployen zodra de normale kosten betaalbaar zijn; indien nodig keren bots terug naar hun HQ. Alleen bots met engineer als infanterieklasse kiezen capturedoelen. A*-routeplanning en lokale obstakelvermijding helpen bij navigatie. AI is nog in ontwikkeling en kan vastlopen of suboptimale keuzes maken.
+Easy reageert en plant langzamer; hogere niveaus herplannen vaker, voorspellen waargenomen beweging, verdelen teamtaken strikter en reageren sneller. De AI gebruikt gedeelde waarnemingen met tijdsbegrensd contactgeheugen. Per team worden taken verdeeld, één Engineer krijgt voorrang bij schaarse middelen, en constructiekeuze weegt onder andere voorraden, aanwezige gebouwen, beschadigde eenheden en HQ-noodsignalen mee. A* gebruikt fijnere navigatiecellen voor infanterie dan voor tanks, houdt rekening met bekende statische obstakels, plant omwegen naar bruikbare schietposities en combineert begrensde routezoekopdrachten met lokale botsingsvermijding. De bot kan normale lootinteractie, salvage, ontmanteling, reparatie, escorte, terugtrekken, munitiebevoorrading, tankkeuze, Mammoth-koepelwisseling en Microwave-afkoeling gebruiken. Autonome map-eenheden hebben eenvoudiger lokale uitwijking.
+
+De host kan met de bestaande Debug-toets (standaard F10) de actuele taken, HP, resterende routepunten en vastloopindicator van vriendelijke bots zien (alle bots wanneer fog uitgeschakeld is). Shroud, Fog of War, dakfade, kaartgeheugen en projectielrendering zijn ongewijzigd ten opzichte van 0.4.5a. De AI blijft een heuristisch systeem: nauwe doorgangen, dynamische blokkades, balans en tactische keuze kunnen nog verder worden verbeterd.
 
 ### Geluid en opstartscherm
 
@@ -184,7 +196,7 @@ De nummers staan lokaal in `assets/Annihilation Protocol Sounds/Music/` als ster
 
 ### Portable Windows-release (voor testers)
 
-Testers hebben **geen Qt Creator, compiler, CMake, raylib of internetverbinding** nodig voor singleplayer. Download de complete `AnnihilationProtocol_v0.4.5_Windows_x64_Portable.zip`, pak de volledige map uit en start `AnnihilationProtocol.exe`. De portable release is bedoeld voor 64-bit Windows 10/11. Voor LAN moet de speler zo nodig de Windows Firewall-toegang voor het vertrouwde privénetwerk toestaan. Alle spelers gebruiken protocol 67. De executable is niet digitaal ondertekend.
+Testers hebben **geen Qt Creator, compiler, CMake, raylib of internetverbinding** nodig voor singleplayer. Download de complete `AnnihilationProtocol_v0.4.6a_Windows_x64_Portable.zip`, pak de volledige map uit en start `AnnihilationProtocol.exe`. De portable release is bedoeld voor 64-bit Windows 10/11. Voor LAN moet de speler zo nodig de Windows Firewall-toegang voor het vertrouwde privénetwerk toestaan. Alle spelers gebruiken protocol 69. De executable is niet digitaal ondertekend.
 
 **Release maken (op de ontwikkel-pc, vanuit Windows CMD in de projecthoofdmap):**
 
@@ -243,7 +255,9 @@ Als de repository privé is, moet Git eerst toegang tot de repository hebben. Bi
 
 CMake kopieert `assets/` na het bouwen naar de uitvoermap. De ontwikkelbuild kent daarnaast de paden van de bronmap en kaarten. Kaarten worden in een ontwikkelomgeving opgeslagen in `maps/custom/`, herbruikbare objecten in `maps/objects/`; voor verpakte builds wordt zo nodig een schrijfbare app-data-map gebruikt.
 
-Pak de **bronupdate 0.4.5** uit in de hoofdmap van het volledige project 0.4.4, naast `CMakeLists.txt`. Overschrijf de meegeleverde bestanden. Laat CMake opnieuw configureren in Qt Creator en bouw de game. De update voegt nieuwe C++-bestanden toe. Je bestaande assets, kaarten, prefabs en instellingen blijven behouden. Voor testers maak je de portable ZIP in `dist/`. De host en alle clients gebruiken versie 0.4.5 met LAN-protocol 67. Kaartformaat 20 blijft behouden.
+Pak de **bronupdate 0.4.6a** uit over **0.4.6**, naast `CMakeLists.txt`. Overschrijf uitsluitend de meegeleverde bestanden, laat CMake opnieuw configureren en bouw de game. De AI-update 0.4.6 moet eerst op 0.4.5a worden toegepast. Alle assets, eigen kaarten, prefabs en instellingen blijven ongemoeid. De bronupdate bevat geen executable. Gebruik 0.4.6a op de host en clients; LAN-protocol 69 is ongewijzigd. Kaartformaat 20 blijft behouden.
+
+**Kaartselectie:** de lobby slaat in beide richtingen kaarten over die niet geschikt zijn voor een wedstrijd (onder meer minder dan twee teams met elk een HQ, of een onleesbaar bestand). De editor blijft deze kaarten bewaren en kan geldige trainingskaarten openen. De ingebouwde Team template blijft altijd beschikbaar.
 
 **Problemen oplossen:** controleer bij ontbrekende textures of de volledige assetmap aanwezig is; bouw daarna opnieuw. Als FetchContent faalt, controleer internettoegang/GitHub of installeer raylib 5.5 lokaal. Bij linkerfouten controleer de compilerkit en de CMake-cache. Bij Windows LAN-problemen controleer de firewall en hetzelfde protocolnummer op alle computers.
 
@@ -252,7 +266,7 @@ Pak de **bronupdate 0.4.5** uit in de hoofdmap van het volledige project 0.4.4, 
 1. Vul in het hoofdmenu je commander-naam in (maximaal tien toegelaten tekens).
 2. Kies **Host LAN / Singleplayer - Game**. Selecteer een geldige kaart. Een competitieve kaart heeft minstens twee verschillende teams met een HQ, maximaal vier teams.
 3. Voor lokaal spelen: activeer Singleplayer en voeg AI-spelers toe. Voor LAN: laat Singleplayer uitgeschakeld; andere spelers kiezen Join LAN Game.
-4. Kies teamkleuren, AI-profielen en beschikbare/gesloten slots. De host kan startgrondstoffen, fog of war en willekeurige of handmatige spawnverdeling kiezen.
+4. Kies teamkleuren, AI-profielen, AI-moeilijkheid per bot en beschikbare/gesloten slots. De host kan startgrondstoffen, fog of war en willekeurige of handmatige spawnverdeling kiezen.
 5. Clients installeren indien nodig de kaart via de Download Map-functie. Een checksum controleert de kaartinhoud. Alle teams moeten vertegenwoordigd zijn; spelers moeten klaar zijn voordat de match start.
 6. Kies bij deployment een infanterierol en, indien toegestaan en betaalbaar, een tank. Eenheden verschijnen nabij een veilig, vriendelijk HQ.
 7. Verzamel grondstoffen, verover bouwplatformen, bouw ondersteunende gebouwen en schakel het vijandelijke team uit.
@@ -324,17 +338,10 @@ De creator begint met vier lagen, met maximaal 64 logische lagen per object. Sel
 |---|---|
 | Floor (Ground) | Expliciete vloerlaag onder de spelers; geen collision |
 | Solid | Normale sprite-alpha-collision, zoals gewone blokkerende scenery |
-| Walk under | Niet-solid; altijd boven de spelers; optionele transparantie bij zicht op de ruimte onder het dak |
+| Walk under | Niet-solid; altijd boven de spelers; optionele transparantie wanneer een bevriend levend unit onder een onderdeel staat |
 | Interactive | Individuele collision en lootinstellingen per voorwerp; geen gedeelde visuele eigenschappen |
 
-Solid uitschakelen maakt een laag automatisch Walk under. Kies Floor voor een vloer die onder spelers getekend wordt. Layer opacity geldt voor de volledige laag.
-
-### Een gebouw met zicht door de deur maken
-
-1. Plaats de vloer op **Floor**. Plaats de muurtegels op **Solid** of teken de muren met **Barrier Layer** als je de muurtegels alleen als decoratie gebruikt. Volg ook de binnenmuren. De game houdt bij solide tegels rekening met de transparante delen van de afbeelding, rotatie en schaal.
-2. Laat een gat in de barrières en in alle solide lagen waar je de deur wilt. Een doorlopende barrière achter een deur blokkeert ook het zicht. Een pijl geeft de ingang aan.
-3. Gebruik voor het dak **Walk under** met **Fade under friendly units** aan. Zodra een teamgenoot door de ingang kan kijken, wordt de daklaag van dit gebouw voor 18% getekend, vermenigvuldigd met de ingestelde opacity. De mist schermt de blinde hoeken af. Andere gebouwen hebben hun eigen dak. Zonder deze optie blijft de daklaag afgeschermd.
-4. Test met een vijand binnen. Ga voor de deur staan en beweeg zijwaarts. De vijand verschijnt alleen als een teamgenoot hem kan zien. De pijl vervaagt als een zichtbare eenheid door de opening loopt.
+Solid uitschakelen maakt een laag automatisch Walk under; kies desgewenst expliciet Floor voor een vloer die onder spelers getekend wordt. Layer opacity geldt voor de volledige laag. Bij Walk under maakt Fade under friendly units de volledige laag van die ene prefabinstantie tijdelijk 45% zichtbaar (vermenigvuldigd met de ingestelde opacity). Andere instanties blijven ongewijzigd. Functionele HQ's, gebouwen en gevechtseenheden behouden hun bestaande gameplayregels. De bestaande zicht- en camouflagebehandeling blijft behouden.
 
 ### Assetbibliotheek en daken
 
@@ -356,7 +363,7 @@ Reguliere kaarten en objecten uit oudere versies behouden hun vorige instellinge
 
 Kies Barrier layer in de creator of map editor. Kies de vaste blokgrootte (8, 16, 32 of 64 wereldpixels), plaats blokjes met links en verwijder met rechts. Slepen plaatst alleen rasteruitgelijnde blokjes. Bij het loslaten worden aangrenzende en overlappende blokken per prefab samengevoegd tot een exacte verzameling niet-overlappende rechthoeken. Dat is één logische collisionlaag, geen grote rechthoek die gaten of deuren dichtmaakt. Barrières worden alleen in de editor getoond; ze blokkeren beweging en projectielen in de game.
 
-**Ingangen markeren:** selecteer in Props de categorie Entrances. Plaats de Entrance Marker op de rand van het dak (eventueel vrij plaatsen in plaats van grid snap) en draai de pijl naar binnen. Deze marker ligt altijd boven het dak, is niet solid en wordt met het custom object opgeslagen, verplaatst en geroteerd. Laat bij het tekenen van de barrières een echte doorgang vrij.
+**Ingangen markeren:** selecteer in Props de categorie Entrances. Plaats de Entrance Marker op de rand van het dak (eventueel vrij plaatsen in plaats van grid snap) en draai de pijl naar binnen. Deze marker ligt altijd boven het dak, is niet solid en wordt met het custom object opgeslagen, verplaatst en geroteerd. De marker opent zelf geen muur: laat bij het tekenen van de barrier grid een echte doorgang vrij.
 
 **Loot tijdens het spel:** een kapotgeschoten houten of metalen crate spat uiteen in korte materiaalspecifieke effecten en verdwijnt volledig. Handmatig openen toont een korte lid-animatie en levert de volledige ingestelde buit op, ook bij een explosieve kist. Gewone beschoten kisten laten salvage achter; exploderende kisten leveren geen grondstoffen of pickups. De bestaande respawn blijft gelden. Een crate zonder respawn blijft weg, een solid crate respawnt zodra de plek vrij is.
 
@@ -527,9 +534,11 @@ Status: **Aanwezig** = implementatie zichtbaar; **Deels** = verdere verificatie,
 
 Deze release breidt de reproduceerbare C++17-tests uit in [tests/headless_regression.cpp](tests/headless_regression.cpp). Start de tests vanuit de repository met `bash tests/run_headless.sh` (Linux) of `tests\run_headless.cmd` (Windows CMD met MinGW). Raylib is niet vereist voor deze tests; het project behoudt één eigen CMake-target.
 
-De headless tests voor 0.4.5 zijn geslaagd onder Linux. Ze controleren zicht door een deur, gedraaide muurtegels, dunne barrières, teamzicht, camouflage, vernietigde dekking, het geheugen van de kaart, het gedrag van bots, de looppositie, het richten met de Engineer, effecten per materiaal, rooksporen, bewegende en draaiende stralen, muurcontact, schade tijdens en na een salvo, de hitteopbouw, volledige afkoeling, uitstappen en opnieuw instappen, persoonlijke waarschuwingen voor lege wapens, de tien bestaande kaarten en prefabs, de HP van alle infanterieklassen, herstel van tanks en gebouwen, energieverbruik, laadtijden, verovering met een of twee Engineers, loot, AI en lokale TCP/UDP-synchronisatie. Alle 51 C++17-bronbestanden zijn afzonderlijk gecompileerd met de raylib 5.5-header. De editor geeft twee bestaande waarschuwingen voor inspringing.
+De headless tests voor 0.4.6 zijn geslaagd onder Linux, inclusief de onveranderde test voor Shroud, Fog of War zonder gebouwschaduwen, teamzicht en kaartgeheugen. Ze controleren ook de looppositie, het richten met de Engineer, effecten per materiaal, rooksporen, bewegende en draaiende stralen, muurcontact, schade tijdens en na een salvo, de hitteopbouw, volledige afkoeling, uitstappen en opnieuw instappen, persoonlijke waarschuwingen voor lege wapens, de tien bestaande kaarten en prefabs, de HP van alle infanterieklassen, herstel van tanks en gebouwen, energieverbruik, laadtijden, verovering met een of twee Engineers, loot, AI en lokale TCP/UDP-synchronisatie. Alle 52 C++17-bronbestanden zijn afzonderlijk gecompileerd met de raylib 5.5-header. De editor geeft twee bestaande waarschuwingen voor inspringing.
 
-Aanvullende ontwikkeltests met gesimuleerde tekenfuncties controleerden 56 combinaties voor het veroveringsgebied op zeven zoomstanden en 180 situaties met daken. Een gescripte scène met `house_test1` controleerde in 840 beelden of de vijand op de juiste momenten in beeld kwam en weer verdween. De test gebruikte de tekenfuncties van het spel en een softwarematige vervanging voor de grafische uitvoer van raylib. Bij de vorige update speelde een virtuele raylib 5.5-audiouitgang de 50 nieuwe geluidsfragmenten en de vier nieuwe ARGUS-meldingen af. De radiotests controleerden onder meer de ontvanger, wachtrij, prioriteit en volume. Deze tijdelijke controles vallen buiten het headless script. Eerdere tests controleerden het laden, de hittebalk en het afspelen van alle vijf nummers via een virtuele audio-uitgang. De geluidsbalans op luidsprekers, native rendering, de Windows-release en LAN tussen fysieke machines vragen een test op de doelhardware.
+Nieuwe AI-regressies omvatten Engineer-budget, reparatie door alle zeven profielen, schaarsteprioriteit, route rond een muur met volledige capture, veilige loot, salvage, sentry-recuperatie, uitwijken voor een schietpositie, tankhacking, Mammoth-koepelwisseling, Microwave-koeling, 1.800 ticks met twaalf bots en 720 gesynchroniseerde LAN-ticks met een Expert-bot.
+
+Aanvullende ontwikkeltests voor 0.4.5a met gesimuleerde tekenfuncties controleerden 56 combinaties voor het veroveringsgebied op zeven zoomstanden en 180 situaties met daken, met alle oorspronkelijke dakopaciteiten en effecten onder het dak. Bij een eerdere release speelde een virtuele raylib 5.5-audiouitgang de 50 nieuwe geluidsfragmenten en de vier nieuwe ARGUS-meldingen af. De radiotests controleerden onder meer de ontvanger, wachtrij, prioriteit en volume. Deze tijdelijke controles vallen buiten het headless script. Eerdere tests controleerden het laden, de hittebalk en het afspelen van alle vijf nummers via een virtuele audio-uitgang. De geluidsbalans op luidsprekers, native rendering, de Windows-release en LAN tussen fysieke machines vragen een test op de doelhardware.
 
 ### Praktische acceptatietest (nog uit te voeren op de doel-pc)
 
@@ -556,7 +565,7 @@ Aanvullende ontwikkeltests met gesimuleerde tekenfuncties controleerden 56 combi
 | Fog en botsingen | Verborgen vijanden niet live zichtbaar; muren/barrières blokkeren volgens regels |
 | Herstart/exit | Resources worden vrijgegeven; geen onverwachte crash |
 
-Bekende beperkingen: AI-navigatie en balans zijn voorlopig; native raylib-rendering, audio en Windows-LAN moeten op de doelhardware getest worden. Geen internetmatchmaking, dedicated server, automatische reconnect of late join. De README vormt geen garantie dat alle beoordelingsvereisten foutloos zijn. Voor de exacte geschiedenis zie [CHANGELOG.md](CHANGELOG.md).
+Bekende beperkingen: AI-navigatie gebruikt begrensde A* en heuristieken; complexe doorgangen, botsingsvermijding tussen voertuigen en balans blijven aandachtspunten; native raylib-rendering, audio en Windows-LAN moeten op de doelhardware getest worden. Geen internetmatchmaking, dedicated server, automatische reconnect of late join. De README vormt geen garantie dat alle beoordelingsvereisten foutloos zijn. Voor de exacte geschiedenis zie [CHANGELOG.md](CHANGELOG.md).
 
 ## Planning en credits
 

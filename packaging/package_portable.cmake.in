@@ -3,7 +3,7 @@
 cmake_minimum_required(VERSION 3.20)
 set(root "@CMAKE_CURRENT_SOURCE_DIR@")
 set(build "@CMAKE_CURRENT_BINARY_DIR@")
-set(version "@PROJECT_VERSION@")
+set(version "@AP_RELEASE_VERSION@")
 set(objdump "@CMAKE_OBJDUMP@")
 set(raylib_source "@raylib_SOURCE_DIR@")
 set(compiler "@CMAKE_CXX_COMPILER@")

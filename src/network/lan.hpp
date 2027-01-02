@@ -14,7 +14,7 @@ struct Request {
     int a=0,b=0;
     float aim=0;
 };
-struct Slot {unsigned id=0;std::uint8_t team=0;bool ready=false;int mapPercent=-1;std::string name;int pingMs=-1;int ai=0;bool locked=false;};
+struct Slot {unsigned id=0;std::uint8_t team=0;bool ready=false;int mapPercent=-1;std::string name;int pingMs=-1;int ai=0;bool locked=false;int difficulty=1;};
 struct MatchSettings { Economy::ResourceCost stock=Economy::initialStock; bool fog=true; bool randomSpawn=true; };
 struct ChatLine { std::string name,text; };
 // Host orders all commands and fixed simulation ticks; clients replay the same stream.
@@ -32,6 +32,8 @@ public:
     bool singleplayer()const{return solo;}
     bool setSlot(unsigned id,int type); // 0 open, -1 locked, 1..aiTypes AI personality
     bool cycleBotTeam(unsigned id);
+    bool cycleBotDifficulty(unsigned id);
+    std::vector<std::pair<unsigned,Battlefield::AIDebug>> aiDebug(const Battlefield::World& world)const;
     int slotType(unsigned id)const;
     unsigned freeSlots()const;
     bool colorAllowed(unsigned id,int color)const;
@@ -83,7 +85,9 @@ private:
     unsigned short portNumber=lanPort;
     std::array<int,Battlefield::maxPlayers+1> slotTypes{};
     std::array<std::uint8_t,Battlefield::maxPlayers+1> botTeams{};
-    std::vector<std::pair<unsigned,int>> matchBots;
+    std::array<int,Battlefield::maxPlayers+1> botDifficulty{};
+    struct MatchBot {unsigned id;int profile,difficulty;};
+    std::vector<MatchBot> matchBots;
     Battlefield::CommanderAI commanderAI;
 
     std::array<Peer,Battlefield::maxPlayers-1> peers;

@@ -1,5 +1,6 @@
 #include "lan_lobby.hpp"
 #include "map_file.hpp"
+#include "match_map_selection.hpp"
 #include "map_paths.hpp"
 #include "world_renderer.hpp"
 #include <algorithm>
@@ -27,8 +28,17 @@ void LanLobby::open(bool host,Network::Lan& lan,const std::string& commander){
     if(host){lan.setName(name);maps=Battlefield::MapFile(mapsPath()).list();lan.host(Battlefield::MapData::teamScenario());}
 }
 void LanLobby::chooseMap(Network::Lan& lan,int direction){
-    const int count=int(maps.size())+1,next=(mapIndex+direction+count)%count;
-    try{auto m=next?Battlefield::MapFile(mapsPath()).load(maps[next-1]):Battlefield::MapData::teamScenario();if(lan.setMap(m,next?maps[next-1]:"Team template")){mapIndex=next;feedback.clear();}else feedback=lan.message();}catch(const std::exception& e){feedback=e.what();}
+    int skipped=0;
+    auto choice=Battlefield::nextMatchMap(Battlefield::MapFile(mapsPath()),maps,mapIndex,direction,skipped);
+    if(!choice){
+        feedback=skipped?"No other match maps (need 2+ team HQs or valid files)":"No other maps found";
+        return;
+    }
+    const int next=choice->index;
+    if(lan.setMap(choice->map,next?maps[next-1]:"Team template")){
+        mapIndex=next;
+        feedback=skipped?std::to_string(skipped)+" editor-only or invalid map(s) skipped":"";
+    }else feedback=lan.message();
 }
 void LanLobby::refreshPreview(const Network::Lan& lan){
     const auto* map=lan.preview();if(!map){clearPreview();return;}
@@ -117,13 +127,26 @@ bool LanLobby::draw(Network::Lan& lan,Battlefield::World& world,const Skin& skin
     const auto& roster=lan.roster();auto own=std::find_if(roster.begin(),roster.end(),[&](const auto& s){return s.id==lan.localId();});const bool ready=own!=roster.end()&&own->ready,verified=own!=roster.end()&&own->mapPercent==100&&lan.preview();
     const float rowH=std::min(45.f,(center.height-76)/Battlefield::maxPlayers),cw=center.width-20;
     auto col=[&](float fraction){return center.x+10+cw*fraction;};
-    text("PLAYER",{col(.06f),top+43,cw*.28f,23},14,muted);text("COLOR",{col(.34f),top+43,cw*.20f,23},14,muted);text("PING",{col(.55f),top+43,cw*.10f,23},14,muted);text("MAP STATUS",{col(.65f),top+43,cw*.21f,23},14,muted);text("READY",{col(.87f),top+43,cw*.13f,23},14,muted);
+    text("PLAYER",{col(.06f),top+43,cw*.28f,23},14,muted);text("COLOR",{col(.34f),top+43,cw*.20f,23},14,muted);text("PING / AI LEVEL",{col(.55f),top+43,cw*.21f,23},12,muted);text("MAP",{col(.76f),top+43,cw*.10f,23},12,muted);text("READY",{col(.87f),top+43,cw*.13f,23},14,muted);
     for(int row=0;row<Battlefield::maxPlayers;++row){const float y=top+70+row*rowH;Rectangle r{center.x+9,y,center.width-18,rowH-2};skin.field(r);
         auto slot=std::find_if(roster.begin(),roster.end(),[&](const auto& s){return s.id==unsigned(row+1);});
         if(slot==roster.end()||slot->locked){text(TextFormat("%d   %s",row+1,slot!=roster.end()?"Locked":lan.singleplayer()?"Local slot":"Open slot"),{r.x+8,y,cw*.32f,r.height},15,muted);if(hosting){if(button(skin,{col(.34f),y+2,cw*.24f,r.height-4},slot==roster.end()?"LOCK":"UNLOCK",IconCount,Theme::button,free))lan.setSlot(row+1,slot==roster.end()?-1:0);if(button(skin,{col(.60f),y+2,cw*.36f,r.height-4},"ADD AI",IconCount,Theme::download,free))lan.setSlot(row+1,1);}continue;}
         const unsigned color=lan.colors()[slot->team];DrawRectangleRec({r.x,y,3,r.height},teamSwatches[color]);
         text(std::to_string(row+1),{col(.012f),y,cw*.04f,r.height},14,muted);
-        if(hosting&&slot->ai){text(TextFormat("%d",row+1),{r.x+5,y,cw*.04f,r.height},14,muted);if(button(skin,{col(.06f),y+2,cw*.26f,r.height-4},Battlefield::aiName(slot->ai),IconCount,Theme::button,free))lan.setSlot(slot->id,slot->ai%Battlefield::aiTypes+1);if(button(skin,{col(.34f),y+2,cw*.20f,r.height-4},colorName(color).c_str(),IconCount,Theme::download,free))lan.cycleBotTeam(slot->id);if(button(skin,{col(.58f),y+2,cw*.25f,r.height-4},"REMOVE",Cross,Theme::button,free))lan.setSlot(slot->id,0);skin.check({col(.90f),y+3,18,18},true);continue;}
+        if(slot->ai){
+            const auto profile=Battlefield::aiName(slot->ai),difficulty=Battlefield::aiDifficultyName(slot->difficulty);
+            const Rectangle pr{col(.06f),y+2,cw*.26f,r.height-4},tr{col(.34f),y+2,cw*.20f,r.height-4},
+                            dr{col(.56f),y+2,cw*.24f,r.height-4},rr{col(.82f),y+2,cw*.16f,r.height-4};
+            if(hosting){
+                if(button(skin,pr,profile,IconCount,Theme::button,free))lan.setSlot(slot->id,slot->ai%Battlefield::aiTypes+1);
+                if(button(skin,tr,colorName(color).c_str(),IconCount,Theme::download,free))lan.cycleBotTeam(slot->id);
+                if(button(skin,dr,difficulty,IconCount,Theme::button,free))lan.cycleBotDifficulty(slot->id);
+                if(button(skin,rr,"X",IconCount,Theme::warning,free))lan.setSlot(slot->id,0);
+            }else{
+                text(profile,pr,15);text(colorName(color),tr,14);text(difficulty,dr,14,cyan);skin.check(rr,true);
+            }
+            continue;
+        }
         std::string player=slot->name+(slot->id==1?" [H]":"")+(slot->id==lan.localId()?" (you)":"");text(player,{col(.06f),y,cw*.27f,r.height},17);
         Rectangle cr{col(.34f),y+3,cw*.20f,r.height-6};if(slot->id==lan.localId()&&button(skin,cr,"",IconCount,cyan,free))colorsOpen=true;
         const float sq=std::max(4.f,std::min(18.f,cr.height-4));swatch({cr.x+4,cr.y+(cr.height-sq)/2,sq,sq},color);text(colorName(color),{cr.x+sq+8,cr.y,cr.width-sq-10,cr.height},14);
@@ -154,7 +177,7 @@ bool LanLobby::draw(Network::Lan& lan,Battlefield::World& world,const Skin& skin
     if(button(skin,{actions.x+14+aw,ay,aw,49},hosting?"START MATCH":"HOST STARTS",Play,Theme::start,free&&hosting&&lan.canStart()))lan.start(world);
     if(button(skin,{actions.x+20+aw*2,ay,aw,49},"BACK",Left,muted,free)||(free&&IsKeyPressed(KEY_ESCAPE))){lan.close();return true;}
     text(feedback.empty()?(hosting?"All teams need players; everyone must be ready":lan.message()):feedback,{actions.x+9,ay+55,actions.width-18,32},14,muted,true);
-    skin.field({0,h-24,w,24});text(std::string(hosting?(lan.singleplayer()?"SINGLEPLAYER  |  LOCAL MATCH":"HOST  |  TCP 27643  |  ipconfig for local IP"):"CONNECTED  |  "+address+":27643"),{m,h-24,w*.60f,24},13,muted);text(TextFormat("LAN PROTOCOL %d  /  v0.4.5",Network::lanProtocol),{w*.66f,h-24,w*.34f-m,24},13,cyan,true);
+    skin.field({0,h-24,w,24});text(std::string(hosting?(lan.singleplayer()?"SINGLEPLAYER  |  LOCAL MATCH":"HOST  |  TCP 27643  |  ipconfig for local IP"):"CONNECTED  |  "+address+":27643"),{m,h-24,w*.60f,24},13,muted);text(TextFormat("LAN PROTOCOL %d  /  v0.4.6",Network::lanProtocol),{w*.66f,h-24,w*.34f-m,24},13,cyan,true);
     if(!free){if(settingsOpen)drawSettings(lan,skin,sw,sh);else if(colorsOpen)drawColors(lan,skin,sw,sh);}
     return false;
 }

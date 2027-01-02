@@ -2,6 +2,7 @@
 #include "bundled_maps.hpp"
 #include "asset_categories.hpp"
 #include "map_file.hpp"
+#include "match_map_selection.hpp"
 #include "world.hpp"
 #include "render_queue.hpp"
 #include "lan.hpp"
@@ -9,7 +10,6 @@
 #include "tactical_intel.hpp"
 #include <algorithm>
 #include <iostream>
-#include <memory>
 #include <filesystem>
 #include <fstream>
 #include <chrono>
@@ -216,130 +216,40 @@ void checkLayerFade(){
     require(w.concealed(w.playerPosition()),"existing walk-under concealment reused");
     std::cout<<"PASS whole-layer friendly-unit fade and independent prefab instances\n";
 }
-void checkSightMask(){
-    MapData map(24,24);Cell hq;hq.object=Object::MainBuilding;hq.team=0;map.setCell(16,16,hq);
+
+void checkBuildingFogRollback(){
+    MapData map(32,32);
+    map.addBarrier({360,0,2,1024});
     Cell wall;wall.object=tileObject(Terrain::Grass2);wall.walkMode=WalkMode::Block;
-    wall.offsetX=51;wall.offsetY=19;wall.sizePercent=150;
-    // A one-texel wall with a doorway left of centre, rotated with the sprite.
-    std::vector<unsigned char> alpha(8*8);
-    for(int x=0;x<8;++x)if(x<2||x>=4)alpha[2*8+x]=255;
-    auto mask=std::make_shared<Physics::SpriteMask>();mask->build(8,8,alpha);
-    Physics::MaskCatalog masks;masks.objects.at(int(wall.object))=mask;
-    World w(masks);
-    for(int turn=0;turn<4;++turn){
-        wall.rotation=turn;map.setCell(5,5,wall);w.loadMap(map);
-        const auto centre=map.position(5,5,wall);
-        auto point=[&](Vec p){
-            for(int i=0;i<turn;++i)p={-p.y,p.x};
-            return Vec{centre.x+p.x,centre.y+p.y};
-        };
-        for(float x:{-12.f,38.f}){
-            const auto from=point({x,-64}),to=point({x,64});
-            require(w.sight().clear(from,to)==(x<0)&&w.clearShot(from,to)==(x<0),
-                    "scaled, offset and rotated doorway mask matches physical fire");
-        }
-    }
-}
-void checkIndoorSight(){
-    World w;MapData map(24,24);
-    Cell hq;hq.object=Object::MainBuilding;hq.team=0;map.setCell(12,12,hq);
-    auto deploy=[&](){
-        w.loadMap(map);w.setInitialResources(Economy::sandboxStock);
-        require(!w.deployPlayer(1,Object::ShotgunSoldier),"deploy sight observer");
-    };
-    auto place=[&](Cell c,int px,int py){
-        c.offsetX=px%tile;c.offsetY=py%tile;
-        const int row=map.placeObject(px/tile,py/tile,c);
-        require(row>=0,"place sight fixture");return row;
-    };
-    deploy();
-    const auto spawn=w.playerPosition();
-    const int x=int(spawn.x),y=int(spawn.y);
-    const Vec open{float(x),float(y-128)},hidden{float(x+128),float(y-128)};
-    // A 40 px door in a 2 px wall, with a walkable floor and a fading roof.
-    map.addBarrier({0,y-64,x-20,2});
-    map.addBarrier({x+20,y-64,map.width()*tile-x-20,2});
-    Cell floor;floor.object=tileObject(Terrain::Grass2);floor.walkMode=WalkMode::OnTop;floor.solid=false;
-    place(floor,x,y-64);
-    Cell roof;roof.object=Object(roofObjectStart);roof.walkMode=WalkMode::Under;roof.solid=false;roof.seeThrough=true;
-    place(roof,x,y-128);place(roof,x+128,y-128);
-    Cell soldier;soldier.object=Object::RifleSoldier;soldier.team=1;place(soldier,x,y-128);
-    soldier.team=neutralTeam;place(soldier,x+192,y-128);
-    Cell crate;crate.object=Object::WoodCrate;crate.walkMode=WalkMode::OnTop;crate.solid=false;
-    // This tile's centre is visible through the door, but the offset crate is not.
-    const int cx=(x+84)/tile,cy=place(crate,x+84,y-204);
-    deploy();
-    require(w.concealed(open)&&w.concealed(hidden)&&w.clearShot(spawn,open)&&!w.clearShot(spawn,hidden),
-            "roof covers both positions, only the door admits shots");
-    require(w.sight().clear(spawn,open)&&!w.sight().clear(spawn,hidden),"thin wall casts a shadow beside the door");
-    UI::TacticalIntel intel;intel.update(w);
+    map.setCell(6,5,wall);
+    Cell roof;roof.object=Object(roofObjectStart);roof.walkMode=WalkMode::Under;
+    roof.seeThrough=true;roof.solid=false;map.placeObject(7,5,roof);
+    std::vector<CombatUnit> units{{Object::RifleSoldier,{300,320},0},
+                                  {Object::RifleSoldier,{450,320},1}};
+    for(auto& u:units)u.health=100;
+    UI::TacticalIntel intel;
     auto opacity=[&](Vec p){
         constexpr int step=UI::TacticalIntel::fogSpacing;
         return intel.fogAlpha().at(int(p.y/step)*intel.fogWidth()+int(p.x/step));
     };
-    // Change only the observations between snapshots. No simulation steps until reload.
-    auto soldierFor=[&](unsigned team)->CombatUnit&{
-        for(auto& u:w.units())if(u.team==team&&u.type==Object::RifleSoldier)return const_cast<CombatUnit&>(u);
-        throw std::runtime_error("missing sight test soldier");
-    };
-    auto& foe=soldierFor(1);auto& scout=soldierFor(neutralTeam);
-    require(intel.detects(foe)&&opacity(open)==0&&!intel.sees(hidden)&&opacity(hidden)==255,"doorway fog matches detection");
-    foe.camouflaged=true;require(!intel.detects(foe),"door does not cancel camouflage");foe.camouflaged=false;
-    CommanderAI bot;
-    require(bot.decide(w,1,5,1).input.fire,"bot fires through an open doorway");
-    foe.pos=hidden;intel.update(w);
-    require(!intel.detects(foe)&&!bot.decide(w,1,5,2).input.fire,"loss of sight stops fire before the next plan");
-    intel.cycleFog();
-    require(opacity(hidden)<255&&!intel.detects(foe),"explored map mode keeps enemies hidden");
-    intel.cycleFog();intel.update(w);
-    require(intel.detects(foe)&&!intel.actuallySees(hidden),"debug reveal bypasses display only");
-    intel.setFogEnabled(true);
-    require(opacity(hidden)==255&&intel.sees(map.position(cx,cy,Cell{}))&&intel.remembered(cx,cy).object==Object::None,
-            "debug reveal and a partly visible tile do not expose hidden objects");
-    scout.team=0;foe.camouflaged=true;intel.update(w);
-    require(intel.detects(foe)&&opacity(hidden)==0&&intel.remembered(cx,cy).object==Object::WoodCrate,
-            "nearby ally shares detection and object memory");
-    scout.team=neutralTeam;foe.health=0;
-    const_cast<Cell&>(w.at(cx,cy)).clearObject();intel.update(w);
-    require(!intel.sees(hidden)&&opacity(hidden)>0&&opacity(hidden)<255&&!intel.rememberedWrecks().count(foe.id)&&
-            intel.remembered(cx,cy).object==Object::WoodCrate,"old intelligence hides unseen wrecks and object changes");
-    scout.team=0;intel.update(w);
-    require(intel.rememberedWrecks().count(foe.id)&&intel.remembered(cx,cy).object==Object::None,
-            "renewed sight updates wrecks and object memory");
-
-    // Same tile as the floor above, now a destructible solid wall.
-    map=MapData(24,24);map.setCell(12,12,hq);
-    Cell wall=floor;wall.walkMode=WalkMode::Block;wall.solid=true;
-    const int wx=x/tile,wy=place(wall,x,y-96);
-    Cell station;station.object=Object::RadarStation;station.team=1;
-    const int sy=place(station,x,y-320),site=sy*map.width()+wx;
-    const Vec behind{float(x),float(y-180)},radar{float(x),float(y-320)};
-    deploy();intel.reset();intel.update(w);
-    require(!intel.sees(behind)&&opacity(behind)==255&&!intel.seesSite(radar,site),
-            "solid tile hides the ground and building behind it");
-    const auto before=intel.fogRevision();intel.update(w);
-    require(intel.fogRevision()==before,"unchanged sight reuses fog");
-    for(int i=0;i<95;++i)w.step({0,0,0,true},1.f/60.f);
-    intel.update(w);
-    require(w.at(wx,wy).object==Object::None&&intel.sees(behind)&&opacity(behind)==0&&intel.fogRevision()>before,
-            "destroying cover reveals the room without observer movement");
-    require(intel.seesSite(radar,site)&&!intel.sees(radar)&&intel.remembered(wx,sy).object==Object::RadarStation,
-            "a building is visible without revealing units inside its footprint");
-    // Two distant observers, then remove one without touching the map.
-    // Upload the abandoned region once and leave only dim terrain behind.
-    MapData field(32,32);
-    std::vector<CombatUnit> scouts{{Object::RifleSoldier,{200,200},0},{Object::RifleSoldier,{1800,1800},0}};
-    for(auto& u:scouts)u.health=100;
-    intel.update(field,scouts,0,0);
-    const auto old=scouts.back().pos;
-    require(opacity(old)==0,"distant scout reveals its surroundings");
-    scouts.pop_back();
-    intel.update(field,scouts,0,0);
-    require(intel.fogChanges().size()==2&&opacity(old)==160&&!intel.sees(old)&&opacity({200,200})==0,
-            "separate fog updates clear lost sight, keep exploration and preserve the other scout");
-    intel.update(MapData(8,8),{},1,0);
-    require(opacity({200,200})==255&&!intel.sees({200,200}),"resizing and switching teams resets fog memory");
-    std::cout<<"PASS rotated masks, doorway sight, thin walls, team scouting, camouflage, fog memory, AI and destroyed cover\n";
+    const Vec behind{450,320},unknown{1800,1800};
+    intel.update(map,units,0,0);
+    require(intel.sees(behind)&&intel.detects(units[1])&&opacity(behind)==0,
+            "wall and roof create no additional fog shadow");
+    require(!intel.sees(unknown)&&opacity(unknown)==255,"unexplored shroud is opaque");
+    require(intel.remembered(6,5).object==wall.object,"visible map object remembered");
+    units[0].pos={1300,1300};
+    intel.update(map,units,0,0);
+    require(!intel.sees(behind)&&!intel.detects(units[1])&&opacity(behind)==160,
+            "explored but unseen area returns to ordinary light fog");
+    units.push_back({Object::PistolSoldier,{460,320},0});
+    units.back().health=100;
+    intel.update(map,units,0,0);
+    require(intel.sees(behind)&&intel.detects(units[1])&&opacity(behind)==0,
+            "friendly scout shares current vision");
+    intel.reset();intel.update(map,{},0,0);
+    require(opacity(behind)==255,"new match resets exploration");
+    std::cout<<"PASS circular Shroud and Fog of War, no indoor shadows, team sight and exploration memory\n";
 }
 void checkExistingMaps(){
     unsigned count=0;
@@ -355,6 +265,33 @@ void checkExistingMaps(){
             }}
     }
     std::cout<<"Legacy map files tested: "<<count<<"\n";
+}
+void checkMatchMapSelection(const std::filesystem::path& root){
+    const auto folder=root/"selection";
+    MapFile files(folder);
+    MapData draft(24,24);
+    Cell h;h.object=Object::MainBuilding;h.team=0;draft.setCell(5,5,h);
+    files.save("a_draft",draft);
+    std::ofstream(folder/"b_corrupt.json")<<"invalid json";
+    files.save("c_match",MapData::teamScenario());
+    files.save("d_draft",MapData(24,24));
+    const auto names=files.list();
+    require(names.size()==4,"map selector finds all editor files");
+    int skipped=0;
+    auto forward=nextMatchMap(files,names,0,1,skipped);
+    require(forward&&forward->index==3&&skipped==2,"skip draft and corrupt map in forward direction");
+    auto backward=nextMatchMap(files,names,0,-1,skipped);
+    require(backward&&backward->index==3&&skipped==1,"skip draft in reverse direction");
+    auto wrap=nextMatchMap(files,names,3,1,skipped);
+    require(wrap&&wrap->index==0&&skipped==1,"wrap to template");
+    auto back=nextMatchMap(files,names,3,-1,skipped);
+    require(back&&back->index==0&&skipped==2,"reverse wrap to template");
+    require(!nextMatchMap(files,{"a_draft","b_corrupt","d_draft"},0,1,skipped)&&skipped==3,"all invalid keeps current template");
+    require(!nextMatchMap(files,{},0,1,skipped)&&skipped==0,"empty directory keeps template");
+    require(files.list()==names&&files.load("a_draft").spawnTeams().size()==1,"editor drafts untouched");
+    std::ifstream corrupt(folder/"b_corrupt.json");std::string bytes;std::getline(corrupt,bytes);
+    require(bytes=="invalid json","corrupt file unchanged");
+    std::cout<<"PASS lobby map selection skips invalid entries both ways, wraps and preserves drafts\n";
 }
 void checkWorld(){
     World w;const auto initial=w.controlled().id;
@@ -961,6 +898,192 @@ void checkHQElectronics(){
     require(recovered.deploy==Object::ShotgunSoldier,"AI buys engineer once emergency resources recover");
     std::cout<<"PASS HQ emergency electronics cap, restart after spending, unchanged plant income and AI engineer selection\n";
 }
+void runAIFrame(World& w,CommanderAI& ai,const std::vector<int>& profiles,unsigned tick){
+    std::vector<AIOrder> orders;
+    for(unsigned i=0;i<profiles.size();++i)orders.push_back(ai.decide(w,i+1,profiles[i],tick,int(i%4)));
+    std::vector<PlayerInput> inputs;
+    for(unsigned i=0;i<orders.size();++i){
+        auto& order=orders[i];const PlayerId id=i+1;
+        if(order.deploy!=Object::None)w.deployPlayer(id,order.deploy,order.vehicle);
+        if(order.build>=0)w.startConstruction(id,order.build);
+        for(auto action:order.actions)w.command(id,action.first,action.second);
+        inputs.push_back({id,order.input});
+    }
+    w.stepPlayers(inputs,1.f/60.f);
+}
+MapData aiFixture(){
+    MapData field(32,32);Cell h;h.object=Object::MainBuilding;h.team=0;field.setCell(12,16,h);
+    h.team=1;field.setCell(28,27,h);return field;
+}
+void checkTacticalAI(){
+    World w;CommanderAI ai;
+    auto field=aiFixture();
+    // Two bots sharing a team: the dedicated engineer gets the first purchase.
+    w.startLanMatch(field,{0,0,1},1);w.setInitialResources({500,100,10,100});
+    ai.registerBot(1,2,1);ai.registerBot(2,6,2);
+    auto armor=ai.decide(w,1,2,1);
+    require(armor.deploy==Object::RifleSoldier,"armor bot leaves the engineer budget intact");
+    require(!w.deployPlayer(1,armor.deploy),"deploy free team member");
+    const auto eng=ai.decide(w,2,6,2,2);
+    require(eng.deploy==Object::ShotgunSoldier&&!w.deployPlayer(2,eng.deploy),"dedicated engineer gets normal paid deployment");
+    require(w.resources(0,Economy::ResourceType::Electronics)==0,"only one engineer purchase");
+    // All seven profiles can operate the Engineer's repair tool.
+    for(int profile=1;profile<=aiTypes;++profile){
+        w.startLanMatch(field,{0,1},1);w.setInitialResources({500,100,50,100});ai.reset();
+        require(!w.deployPlayer(1,Object::ShotgunSoldier),"AI repair deploy");
+        auto& hq=const_cast<Cell&>(w.at(12,16));hq.structureHealth=2500;
+        for(unsigned tick=1;tick<=180;++tick)runAIFrame(w,ai,{profile},tick);
+        require(hq.structureHealth>2500,"each AI profile repairs damaged HQ with beam");
+    }
+    // Same physical placement for all difficulty settings. Scarce electronics
+    // are chosen before a less useful metal plant, and only one build per frame.
+    auto economy=field;Cell site;site.team=0;site.object=Object::ElectronicsPlatform;economy.setCell(12,10,site);
+    site.object=Object::MetalPlantPlatform;economy.setCell(14,10,site);
+    w.startLanMatch(economy,{0,0,1},1);w.setInitialResources({500,100,10,100});ai.reset();
+    require(!w.deployPlayer(1,Object::ShotgunSoldier)&&!w.deployPlayer(2,Object::RifleSoldier),"economy crew");
+    ai.registerBot(1,7,3);ai.registerBot(2,4,3);
+    auto construction=ai.decide(w,1,7,1,3);
+    require(construction.build==10*32+12,"prioritize electronics during shortage");
+    require(ai.decide(w,2,4,1,3).build==-1,"team construction throttled");
+    require(!w.startConstruction(1,construction.build),"pay for selected construction");
+    // Wall with a gap at either end: a visible neutral site is beyond the wall.
+    World probe;probe.startLanMatch(field,{0,1},1);require(!probe.deployPlayer(1,Object::ShotgunSoldier),"navigation fixture spawn");
+    const auto spawn=probe.playerPosition();
+    auto maze=field;site={};site.object=Object::ElectronicsPlatform;site.team=neutralTeam;
+    const int tx=int(spawn.x)/tile,ty=int(spawn.y-290)/tile;
+    site.offsetX=int(spawn.x)%tile;site.offsetY=int(spawn.y-290)%tile;maze.setCell(tx,ty,site);
+    maze.addBarrier({int(spawn.x)-90,int(spawn.y)-115,180,16});
+    w.startLanMatch(maze,{0,1},1);w.setInitialResources({500,100,50,100});ai.reset();
+    require(!w.deployPlayer(1,Object::ShotgunSoldier),"navigation engineer spawn");
+    bool detour=false,captured=false;
+    for(unsigned tick=1;tick<=60*65;++tick){
+        runAIFrame(w,ai,{6},tick);
+        const auto pos=w.playerPosition();if(std::abs(pos.x-spawn.x)>90)detour=true;
+        if(w.at(tx,ty).team==0){captured=true;break;}
+    }
+    if(!captured){auto d=ai.debug(1);std::cerr<<"AI route fixture: spawn "<<spawn.x<<","<<spawn.y<<" actual "<<w.playerPosition().x<<","<<w.playerPosition().y<<" task "<<d.task<<" goal "<<d.goal.x<<","<<d.goal.y<<" progress "<<w.at(tx,ty).captureProgress<<" route "<<d.waypoints<<" stuck "<<d.stuck<<"\n";}
+    require(detour&&captured,"AI navigates around wall and completes real engineer capture");
+    // Open a valuable crate instead of shooting it; explosive content survives.
+    auto lootMap=field;Cell loot;loot.object=Object::MetalCrate;loot.walkMode=WalkMode::OnTop;loot.solid=false;
+    loot.lootMode=LootMode::Both;loot.lootType=2;loot.lootAmount=60;loot.canExplode=true;
+    const int lx=int(spawn.x)/tile,ly=int(spawn.y-55)/tile;
+    loot.offsetX=int(spawn.x)%tile;loot.offsetY=int(spawn.y-55)%tile;lootMap.placeObject(lx,ly,loot);
+    w.startLanMatch(lootMap,{0,1},1);w.setInitialResources({500,100,10,100});ai.reset();
+    require(!w.deployPlayer(1,Object::ShotgunSoldier),"economic loot fixture");
+    for(unsigned tick=1;tick<=600;++tick)runAIFrame(w,ai,{7},tick);
+    require(w.resources(0,Economy::ResourceType::Electronics)>=60,"AI safely opens explosive loot and collects resources");
+    // A break-only non-explosive crate yields salvage that a bot must walk to.
+    auto breakMap=field;loot.lootMode=LootMode::Break;loot.canExplode=false;
+    breakMap.placeObject(lx,ly,loot);
+    w.startLanMatch(breakMap,{0,1},1);w.setInitialResources({500,100,10,100});ai.reset();
+    require(!w.deployPlayer(1,Object::ShotgunSoldier),"break loot fixture");
+    for(unsigned tick=1;tick<=900;++tick)runAIFrame(w,ai,{7},tick);
+    require(w.resources(0,Economy::ResourceType::Electronics)>=60&&w.salvage().empty(),"AI breaks safe loot and collects salvage");
+    // A dry allied sentry is recovered via the real Engineer interaction.
+    auto sentryMap=field;Cell sentry;sentry.object=Object::SentryGun;sentry.team=0;
+    sentry.offsetX=int(spawn.x)%tile;sentry.offsetY=int(spawn.y-65)%tile;
+    sentryMap.placeObject(int(spawn.x)/tile,int(spawn.y-65)/tile,sentry);
+    w.startLanMatch(sentryMap,{0,1},1);w.setInitialResources({500,100,10,100});ai.reset();
+    require(!w.deployPlayer(1,Object::ShotgunSoldier),"sentry recovery fixture");
+    EntityId dryId=0;
+    for(const auto& u:w.units())if(u.type==Object::SentryGun){dryId=u.id;auto& mutableUnit=const_cast<CombatUnit&>(u);mutableUnit.ammo=Weapons::Ammunition(Weapons::AmmoSpec{0,0,1.f});}
+    require(dryId!=0,"dry sentry exists");
+    for(unsigned tick=1;tick<=300;++tick)runAIFrame(w,ai,{6},tick);
+    require(!w.entity(dryId).alive()&&w.resources(0,Economy::ResourceType::Metal)==112,"Engineer recovers spent sentry once");
+    // When a known enemy structure is in range but behind a wall,
+    // find a firing position instead of shooting into the wall or freezing.
+    auto flank=field;Cell hostile;hostile.team=1;hostile.object=Object::Hospital;
+    const int fx=int(spawn.x)/tile,fy=int(spawn.y-270)/tile;
+    hostile.offsetX=int(spawn.x)%tile;hostile.offsetY=int(spawn.y-270)%tile;
+    flank.setCell(fx,fy,hostile);flank.addBarrier({int(spawn.x)-75,int(spawn.y)-115,150,16});
+    w.startLanMatch(flank,{0,1},1);w.setInitialResources({500,100,50,100});ai.reset();
+    require(!w.deployPlayer(1,Object::RifleSoldier),"flanking fixture");
+    const int hp=w.at(fx,fy).structureHealth;
+    // Withhold electronics so the bot keeps its existing combat class.
+    w.setInitialResources({500,100,0,0});
+    for(unsigned tick=1;tick<=900;++tick){runAIFrame(w,ai,{5},tick);if(w.at(fx,fy).structureHealth<hp)break;}
+    if(w.at(fx,fy).structureHealth==hp){auto d=ai.debug(1);std::cerr<<"flank "<<d.task<<" pos "<<w.playerPosition().x<<","<<w.playerPosition().y<<" goal "<<d.goal.x<<","<<d.goal.y<<" wp "<<d.waypoints<<"\n";}
+    require(w.at(fx,fy).structureHealth<hp,"AI repositions to fire around cover");
+    // A standalone Engineer can hack an observed, unoccupied enemy tank.
+    auto hackMap=field;Cell parked;parked.team=1;parked.object=Object::LightTank;parked.unmanned=true;
+    parked.offsetX=int(spawn.x)%tile;parked.offsetY=int(spawn.y-100)%tile;
+    hackMap.setCell(int(spawn.x)/tile,int(spawn.y-100)/tile,parked);
+    w.startLanMatch(hackMap,{0,1},1);w.setInitialResources({500,100,10,100});ai.reset();
+    require(!w.deployPlayer(1,Object::ShotgunSoldier),"hack fixture");
+    for(unsigned tick=1;tick<=600&&!w.inTank();++tick)runAIFrame(w,ai,{6},tick);
+    require(w.inTank()&&w.controlled().type==Object::LightTank&&w.controlled().team==0,"Engineer bot hacks an enemy parked tank");
+    // Mounted specialist AI must choose the secondary weapon and avoid heat lock.
+    for(Object vehicle:{Object::MammothTank,Object::MicrowaveTank}){
+        World tankProbe;tankProbe.startLanMatch(field,{0,0,1},1);tankProbe.setInitialResources({2000,500,500,500});
+        require(!tankProbe.deployPlayer(1,Object::PistolSoldier,vehicle),"tank fixture spawn");
+        auto pos=tankProbe.playerPosition();auto combatMap=field;Cell target;target.team=1;
+        target.object=vehicle==Object::MammothTank?Object::RifleSoldier:Object::Hospital;
+        int x=int(pos.x)/tile,y=int(pos.y-210)/tile;target.offsetX=int(pos.x)%tile;target.offsetY=int(pos.y-210)%tile;
+        combatMap.setCell(x,y,target);
+        w.startLanMatch(combatMap,{0,0,1},1);w.setInitialResources({2000,500,500,500});ai.reset();
+        require(!w.deployPlayer(1,Object::PistolSoldier,vehicle)&&!w.deployPlayer(2,Object::ShotgunSoldier),"specialist AI and allied Engineer");
+        if(vehicle==Object::MammothTank)for(const auto& u:w.units())if(u.team==1&&u.type==Object::RifleSoldier)const_cast<CombatUnit&>(u).health=2000;
+        bool secondaryFired=false;float maxHeat=0;unsigned shots=0;
+        for(unsigned tick=1;tick<=600;++tick){
+            runAIFrame(w,ai,{5},tick);
+            if(!w.inTank())break;
+            const auto& u=w.controlled();maxHeat=std::max(maxHeat,u.microwave.heat);
+            secondaryFired|=u.secondary.ammo.loaded()<u.secondary.ammo.capacity();
+            shots=w.shotCount();
+        }
+        if(vehicle==Object::MammothTank)require(secondaryFired,"AI selects and fires Mammoth secondary turret");
+        else require(shots>=10&&maxHeat>=.5f&&maxHeat<.85f&&!w.controlled().microwave.overheated,"AI Microwave uses cooling bursts without lock");
+    }
+    // Twelve actual bots, two teams, all personalities/difficulties; verify
+    // continuous movement, legal deployments, resource balance and survival.
+    auto large=MapData::teamScenario();std::vector<std::uint8_t> teams;std::vector<int> profiles;
+    for(int i=0;i<12;++i){teams.push_back(i%2);profiles.push_back(i%aiTypes+1);}
+    w.startLanMatch(large,teams,1);w.setInitialResources({1500,500,200,500});ai.reset();
+    for(unsigned i=0;i<profiles.size();++i)ai.registerBot(i+1,profiles[i],i%4);
+    unsigned active=0,steps=0;
+    for(unsigned tick=1;tick<=1800;++tick){
+        runAIFrame(w,ai,profiles,tick);
+        if(tick==120)for(PlayerId p=1;p<=12;++p)if(!w.needsDeployment(p))++active;
+        if(tick%300==0)for(PlayerId p=1;p<=12;++p){
+            const auto& u=w.entity(w.playerState(p).controlled());
+            require(std::isfinite(u.pos.x)&&std::isfinite(u.pos.y),"12-bot match finite coordinates");
+            if(u.alive()&&u.moving)++steps;
+        }
+        w.clearEvents();
+    }
+    require(active==12&&steps>=12,"12-bot stress match deploys and moves");
+    for(unsigned t=0;t<2;++t)for(unsigned r=0;r<4;++r)require(w.resources(t,Economy::ResourceType(r))>=0,"AI spends only actual team resources");
+    std::cout<<"PASS tactical AI engineer allocation, 7 repair profiles, scarce economy, wall detour/capture, safe loot, salvage, sentry, flank, hacking, specialist combat and 1800 ticks with 12 bots\n";
+}
+void checkBotLan(){
+    using namespace Network;
+    World a,b;Lan host,client;
+    require(host.host(MapData::teamScenario(),28750),"host AI LAN");
+    auto settings=host.settings();settings.randomSpawn=false;host.setSettings(settings);
+    require(host.setSlot(3,7)&&host.cycleBotDifficulty(3)&&host.cycleBotDifficulty(3),"configure Expert Economic AI");
+    require(host.cycleBotTeam(3),"bot on host team");
+    require(client.join("127.0.0.1",28750),"join AI LAN");
+    auto pump=[&]{host.poll(a,.01f);client.poll(b,.01f);std::this_thread::sleep_for(std::chrono::milliseconds(2));};
+    for(int i=0;i<400&&client.state()!=Lan::State::ClientLobby;++i)pump();
+    for(int i=0;i<20;++i)pump();
+    bool configured=false;for(auto& slot:client.roster())if(slot.id==3&&slot.ai==7&&slot.difficulty==3)configured=true;
+    require(configured,"client receives AI personality and difficulty");
+    host.setReady(true);client.setReady(true);
+    for(int i=0;i<400&&!host.canStart();++i)pump();
+    require(host.canStart()&&host.start(a),"AI LAN starts");
+    for(int i=0;i<400&&!client.inMatch();++i)pump();
+    require(client.inMatch(),"AI LAN client match");
+    host.request({Request::Deploy,int(Object::RifleSoldier),int(Object::None),0});
+    client.request({Request::Deploy,int(Object::RifleSoldier),int(Object::None),0});
+    for(int i=0;i<720;++i){host.advance(a,1.f/60.f);pump();client.advance(b,0.f);}
+    for(int i=0;i<50&&a.metrics().ticks!=b.metrics().ticks;++i){pump();client.advance(b,0.f);}
+    require(client.inMatch()&&a.metrics().ticks==b.metrics().ticks&&a.metrics().ticks>=700,"bot orders synchronize via host lockstep");
+    const auto& u=a.entity(a.playerState(3).controlled());const auto& v=b.entity(b.playerState(3).controlled());
+    require(u.alive()&&u.pos.x==v.pos.x&&u.pos.y==v.pos.y&&u.health==v.health,"AI exact client state");
+    require(!host.aiDebug(a).empty()&&client.aiDebug(b).empty(),"AI debug visible on host only");
+    std::cout<<"PASS protocol 69 Expert bot lobby settings and 720 synchronized ticks\n";
+}
+
 void checkPolish(const std::filesystem::path& root){
     require(objectCategory(int(Object::EntranceMarker))==AssetCategory::Entrances&&!isTileObject(Object::EntranceMarker),"entrance marker category");
     for(const char* name:{"credits","metal","electronics","oil","entrance_marker"})
@@ -1194,7 +1317,7 @@ int main(){
     const auto root=std::filesystem::temp_directory_path()/("ap_regression_"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     try{
         std::filesystem::create_directories(root);
-        checkBundledMapSeed(root);checkMaps(root);checkLayeredCreator(root);checkBarrierLayer(root);checkLayerFade();checkSightMask();checkIndoorSight();checkExistingMaps();checkWorld();checkLoot(root);checkExplosiveLoot();checkInfantryHealth();checkWeaponFeedback();checkMicrowave();checkMovingBeams();checkWeaponOrigins();checkCombatEffects();checkEngineerRepair();checkEngineerCapture();checkHQElectronics();checkPolish(root);checkDestruction();checkLan(root);
+        checkBundledMapSeed(root);checkMaps(root);checkLayeredCreator(root);checkBarrierLayer(root);checkLayerFade();checkBuildingFogRollback();checkExistingMaps();checkMatchMapSelection(root);checkWorld();checkLoot(root);checkExplosiveLoot();checkInfantryHealth();checkWeaponFeedback();checkMicrowave();checkMovingBeams();checkWeaponOrigins();checkCombatEffects();checkEngineerRepair();checkEngineerCapture();checkHQElectronics();checkTacticalAI();checkPolish(root);checkDestruction();checkLan(root);checkBotLan();
         std::filesystem::remove_all(root);std::cout<<"ALL HEADLESS REGRESSIONS PASSED\n";return 0;
     }catch(const std::exception& e){std::cerr<<"FAIL: "<<e.what()<<"\n";std::filesystem::remove_all(root);return 1;}
 }

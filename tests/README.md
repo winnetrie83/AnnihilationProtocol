@@ -1,4 +1,4 @@
-# Headless regression tests – Annihilation Protocol 0.4.5
+# Headless regression tests – Annihilation Protocol 0.4.6a
 
 Run from the root of the full project (including its original maps).
 
@@ -7,14 +7,12 @@ Run from the root of the full project (including its original maps).
 
 Tests compile only the map, simulation and networking code and require C++17,
 not raylib. Temporary builds and map files are removed. The local networking
-test uses UDP discovery port 27644 and TCP port 28749; close other copies of
+test uses UDP discovery port 27644 and TCP ports 28749 and 28750; close other copies of
 the game first. Firewall or sandbox restrictions can prevent socket tests.
 
 ## Verified in the development environment
 
-- Compare sight and projectile paths against a rotated, offset, scaled sprite with a one-texel wall and an off-centre gap.
-- Observe a doorway in a two-pixel barrier from both sides. Check the fog mask, camouflage, shared spotting, bot firing, last-known objects, unseen wrecks, debug reveal and the effect of removing cover without moving.
-- Remove one of two distant scouts, then shrink the map and change teams. Check the old area returns to explored fog and the new team starts with no inherited information.
+- Circular team vision crosses buildings and barriers as in 0.4.4; test opaque Shroud, normal light Fog of War, object memory, shared sight and reset. Physical collision and roof effect coverage remain separately tested.
 
 - Real infantry and tank magazines reach zero. The first attempted shot on an empty weapon produces one personal warning. Reloads and the final successful shot do not.
 - Check the muzzle on all five infantry classes, the mirrored barrels of the Mammoth, Engineer reticle alignment, the 160 px repair limit and a 2 px wall at point-blank range.
@@ -55,14 +53,22 @@ the game first. Firewall or sandbox restrictions can prevent socket tests.
 Native graphics/audio, Windows build and discovery between physical machines
 are not verified by these tests. The CMD script is provided for target-PC testing.
 
-Extract the 0.4.5 source update over the full 0.4.4 project and rerun CMake. Preserve the existing assets and maps. All peers must use LAN protocol 67.
+Extract the 0.4.6a source update over the full 0.4.6 project. Keep the original assets and maps. All clients should run the same game version on protocol 69.
 
-## Building visibility on the target PC
+## Match map selection
 
-1. Use a building with two rooms, a fading roof and a real doorway. Keep allied observers away. Verify a stationary enemy is visible through the opening, disappears behind the corner and remains hidden on both maps.
-2. Cross the threshold. Verify the entrance marker fades, the player remains visible and the inner wall blocks the next room. A shot under the roof should still be clipped for an outside viewer.
-3. Let an ally enter the second room. Check shared vision, then move them out. Only previously explored scenery should remain dimly visible. Destroy a wall and check sight opens without moving.
-4. In a LAN game, repeat with teammates on different clients and with a hostile bot. Check that the bot stops firing as soon as its line is blocked. Repeat with a different sensor range and a camouflaged target.
+- Cycle past an invalid draft and a corrupt file in either direction, wrap to the built-in template, handle empty and invalid-only lists, and preserve the original files.
+
+## Tactical AI scenarios
+
+- Team Engineer allocation with one affordable Engineer, and actual paid deployment.
+- All seven profiles repair a damaged friendly HQ. Construction prioritizes scarce Electronics and coordinates build orders.
+- AI navigates around a wall and completes a full capture; repositions to fire around cover.
+- Economic AI opens explosive loot safely, breaks non-explosive loot and collects salvage; Engineer recuperates a dry allied sentry and hacks an unmanned enemy tank. Mammoth switches and fires the secondary turret; Microwave fires in cooling bursts without overheat lock.
+- Twelve bots, two teams, all four difficulty levels and seven profiles over 1,800 ticks; finite movement and nonnegative resources.
+- Expert Economic bot configuration reaches the client; 720 synchronized match ticks with bot orders and host-only debug.
+
+Target-PC checks: create a singleplayer match with all four levels, observe friendly tasks via Debug, compare capture and path choices on different custom maps, check movement around narrow doors for infantry and wide passages for tanks, watch Mammoth and Microwave combat, and repeat with a physical LAN client. With fog enabled, host debug must not display enemy AI data. Compare roof transparency, Shroud and Fog of War with 0.4.5a unchanged.
 
 ## Engineer and combat effects on the target PC
 

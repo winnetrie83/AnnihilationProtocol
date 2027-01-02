@@ -97,7 +97,6 @@ void World::resetBattlefield(){
     players.clear();
     registry.clear();
     map=originalMap;
-    sightRevision=0;
     grid.reset(map.width()*tile,map.height()*tile);
     indexBarriers();
     for(auto& stock:teamResources)stock.reset();

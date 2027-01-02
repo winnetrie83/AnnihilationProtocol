@@ -37,13 +37,7 @@ void MapData::setCell(int x, int y, Cell cell) {
     if(y>=rows){cell.terrain=Terrain::Grass;cell.prefabTerrain=false;cell.terrainPrefabId=0;cell.terrainUnderlay=Terrain::Grass;cell.terrainRotation=cell.terrainUnderlayRotation=0;}
     if(!cell.occupied()){cell.prefabId=0;cell.drawOrder=-1;}
     else if(cell.drawOrder<0)cell.drawOrder=y/rows;
-    auto& previous=cells.at(index(x,y));
-    // Capture progress, health and loot timers do not change the silhouette.
-    if(previous.object!=cell.object||previous.offsetX!=cell.offsetX||previous.offsetY!=cell.offsetY||
-       previous.rotation!=cell.rotation||previous.sizePercent!=cell.sizePercent||
-       previous.movementMode()!=cell.movementMode()||previous.seeThrough!=cell.seeThrough||
-       (previous.buildRemaining>0)!=(cell.buildRemaining>0))++geometryVersion;
-    previous=cell;
+    cells.at(index(x, y)) = cell;
 }
 
 void MapData::ensureLayers(int count){if(count<1||count>maxObjectLayers)throw std::runtime_error("Object layer limit");if(count>layers())cells.resize(std::size_t(columns)*rows*count);}
@@ -74,7 +68,6 @@ void MapData::addBarrier(BarrierBlock b){
     if(!barrierBlocks.empty()){const auto& a=barrierBlocks.back();if(a.x==b.x&&a.y==b.y&&a.w==b.w&&a.h==b.h&&a.prefabId==b.prefabId)return;}
     if(barrierBlocks.size()>=maxBarrierBlocks)throw std::runtime_error("Barrier limit reached");
     barrierBlocks.push_back(b);
-    ++geometryVersion;
 }
 void MapData::eraseBarrier(BarrierBlock b,int prefabFilter){
     // Cut out only the brush area; keep the unaffected portions of each rectangle.
@@ -84,7 +77,6 @@ void MapData::eraseBarrier(BarrierBlock b,int prefabFilter){
         auto keep=[&](int x,int y,int w,int h){if(w>0&&h>0)result.push_back({x,y,w,h,a.prefabId});};
         keep(a.x,a.y,a.w,t-a.y);keep(a.x,d,a.w,a.y+a.h-d);keep(a.x,t,l-a.x,d-t);keep(r,t,a.x+a.w-r,d-t);
     }if(result.size()>maxBarrierBlocks)throw std::runtime_error("Barrier limit reached");barrierBlocks.swap(result);
-    ++geometryVersion;
 }
 // A single logical barrier layer is stored as the exact union of rectangular runs.
 // Adjacent/overlapping blocks merge; holes and door openings are never filled.
@@ -130,7 +122,6 @@ void MapData::mergeBarriers(int prefabFilter){
     }
     if(merged.size()>maxBarrierBlocks)throw std::runtime_error("Barrier layer too complex");
     barrierBlocks.swap(merged);
-    ++geometryVersion;
 }
 void MapData::paintBarrierBlock(int x,int y,int step,bool erase,int prefabId){
     if(step<1||step>64||tile%step||x<0||y<0||x>=width()*tile||y>=height()*tile)

@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
-project(AnnihilationProtocol VERSION 0.4.5 LANGUAGES C CXX)
+project(AnnihilationProtocol VERSION 0.4.6 LANGUAGES C CXX)
+set(AP_RELEASE_VERSION "0.4.6a")
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -88,6 +89,7 @@ add_executable(AnnihilationProtocol
     src/map/map_data.hpp
     src/map/map_file.cpp
     src/map/map_file.hpp
+    src/map/match_map_selection.hpp
     src/map/map_paths.hpp
     src/map/bundled_maps.hpp
     src/editor/map_editor.cpp
@@ -118,7 +120,6 @@ add_executable(AnnihilationProtocol
     src/settings/keyboard_layout.cpp
     src/settings/game_settings.hpp
     src/settings/game_settings.cpp
-    src/ui/fog_shadows.hpp
     src/ui/tactical_intel.hpp
     src/rendering/fog_overlay.hpp
     src/ui/scroll_region.hpp
@@ -141,11 +142,11 @@ add_executable(AnnihilationProtocol
     src/tanks/mammoth_tank.cpp
     src/tanks/mammoth_tank.hpp
     src/world/combat_units.hpp
+    src/world/ai_navigation.cpp
+    src/world/ai_team.cpp
     src/world/commander_ai.cpp
     src/world/commander_ai.hpp
     src/world/vision.hpp
-    src/world/sight_map.cpp
-    src/world/sight_map.hpp
     src/world/combat_units.cpp
     src/world/area_beams.cpp
     src/world/player_interaction.cpp

@@ -88,29 +88,25 @@ void World::stepUnits(float dt){
         }
         if(u.unmanned)continue;
         float closest=sightRange(u);Vec target{};bool found=false;EntityId bestId=0;int targetSite=-1;
-        const auto& view=sight();
         grid.visit(u.pos,closest,[&](EntityId id) {
             const auto& other=registry.at(id);
             if(!other.present()||!other.alive()||other.team==u.team||other.team==neutralTeam)return;
             ++counters.targetChecks;
-            const float d=distance(u.pos,other.pos);
-            if(d>closest||(d==closest&&(!found||id>=bestId)))return;
-            if(!visible(other,u)||!view.clear(u.pos,other.pos))return;
-            if(spec.speed==0&&!clearShot(u.pos,other.pos))return;
-            closest=d;
-            target=other.pos;
-            found=true;
-            bestId=id;
+            if(concealed(other.pos)||!visible(other,u)||(spec.speed==0&&!clearShot(u.pos,other.pos)))return;
+            float d=distance(u.pos,other.pos);
+            if(d<closest||(found&&d==closest&&id<bestId)) {
+                closest=d;
+                target=other.pos;
+                found=true;
+                bestId=id;
+            }
         });
         // When no enemy unit is nearby, AI may attack an operational enemy structure.
         if(!found)for(int index:structureCells){
             const auto* c=structureCell(index);
             if(!c||!isFunctionalStructure(c->object)||c->team==u.team||c->structureHealth<=0)continue;
             const Vec p{float(index%map.width()*tile+c->offsetX),float(map.physicalY(index/map.width())*tile+c->offsetY)};
-            const float d=distance(u.pos,p);
-            if(d>=closest||!view.clear(u.pos,p,-1,index))continue;
-            if(spec.speed==0&&!clearShot(u.pos,p,index))continue;
-            closest=d;target=p;found=true;targetSite=index;
+            const float d=distance(u.pos,p);if(d<closest&&(spec.speed!=0||clearShot(u.pos,p,index))){closest=d;target=p;found=true;targetSite=index;}
         }
         if(!found) {
             if(isStealth(u.type)) {
@@ -122,16 +118,20 @@ void World::stepUnits(float dt){
         u.camouflaged=false;u.stillness=0;
         const float oldMain=u.aim-u.heading, oldSecondary=u.secondary.aim-u.heading;
 
-        if(spec.speed>0&&closest>spec.range*.72f) {
+        if(spec.speed>0&&(closest>spec.range*.72f||!clearShot(u.pos,target,targetSite))) {
             float angle=bearing(u.pos,target);
             auto dir=AnnihilationProtocol::forward(angle);
             const float moveSpeed=spec.speed*surfaceSpeed(u.pos)*(isTank(u.type)?vehicleSpeedMultiplier(u.team):1.f);
             Vec next{u.pos.x+dir.x*moveSpeed*dt,u.pos.y+dir.y*moveSpeed*dt};
-            if(blockedUnit(u,next,angle)){
-                for(float offset:{45.f,-45.f,90.f,-90.f}){
+            const bool lineBlocked=!clearShot(u.pos,target,targetSite);
+            const Vec probe{u.pos.x+dir.x*std::max(18.f,u.radius()),u.pos.y+dir.y*std::max(18.f,u.radius())};
+            if(blockedUnit(u,next,angle)||blockedUnit(u,probe,angle)||lineBlocked){
+                const float sideSign=u.id%2?1.f:-1.f;
+                for(float offset:{45.f*sideSign,-45.f*sideSign,90.f*sideSign,-90.f*sideSign,135.f*sideSign,-135.f*sideSign}){
                     const float alternative=angle+offset;const auto side=AnnihilationProtocol::forward(alternative);
                     Vec candidate{u.pos.x+side.x*moveSpeed*dt,u.pos.y+side.y*moveSpeed*dt};
-                    if(!blockedUnit(u,candidate,alternative)){next=candidate;angle=alternative;break;}
+                    const Vec ahead{u.pos.x+side.x*std::max(18.f,u.radius()),u.pos.y+side.y*std::max(18.f,u.radius())};
+                    if(!blockedUnit(u,candidate,alternative)&&!blockedUnit(u,ahead,alternative)){next=candidate;angle=alternative;break;}
                 }
             }
             auto old=u.pos;const float oldHeading=u.heading;
@@ -144,8 +144,6 @@ void World::stepUnits(float dt){
             }else if(!blockedUnit(u,next,angle)){u.pos=next;u.heading=angle;u.aim=angle;}
             u.moving=distance(old,u.pos)>.01f;
             advanceTracks(u,old,oldHeading);grid.move(u.id,old,u.pos);
-            // Do not fire on the last tick of a turn around a blind corner.
-            if(u.moving&&!view.clear(u.pos,target,-1,targetSite))continue;
         }
         if(isTank(u.type)){
             using namespace Vehicles;
@@ -154,7 +152,7 @@ void World::stepUnits(float dt){
             const float desired=bearing(main,target);
             u.aim=Weapons::turnToward(u.aim,desired,turretSpeed(type)*dt);
             u.mainRotating=std::abs(std::remainder(u.aim-u.heading-oldMain,360.f))>.01f;
-            if(clearShot(main,target,targetSite)&&(bestId?distance(main,target):closest)<=spec.range&&std::abs(std::remainder(desired-u.aim,360.f))<5.f)fireTankWeapon(u,TurretSlot::Main,spec.interval,spec.shotSpeed,spec.range,spec.damage/(type==TankType::Mammoth?2:1));
+            if((type!=TankType::Microwave||u.microwave.heat<.73f)&&clearShot(main,target,targetSite)&&(bestId?distance(main,target):closest)<=spec.range&&std::abs(std::remainder(desired-u.aim,360.f))<5.f)fireTankWeapon(u,TurretSlot::Main,spec.interval,spec.shotSpeed,spec.range,spec.damage/(type==TankType::Mammoth?2:1));
             if(type==TankType::Mammoth) {
                 auto front=turretPosition(u.pos,u.heading,u.size,type,TurretSlot::Secondary);
                 const float magAim=bearing(front,target);

@@ -1,3 +1,25 @@
+## 0.4.6a - Match Map Selection Hotfix
+
+- Skip editor-only and unreadable maps in both directions instead of getting stuck on the first invalid map. Preserve every file and keep the built-in template available.
+- Add regression tests for forward/reverse cycling, wraparound, invalid-only and empty map lists. AI, fog, shroud, protocol 69 and map format 20 unchanged.
+- Apply over 0.4.6.
+
+## 0.4.6 - Tactical AI Overhaul
+
+- Shared team intelligence, cached clearance-based A* routes, local detours, firing-position search, route recovery and contact memory.
+- Coordinate Engineer deployment and spending, construction priorities, capture assignments, repairs, escort, loot collection, salvage and spent friendly sentry recovery using the normal game rules.
+- Vary tank purchases with observed threats and available resources; improve targeting, retreat, support, Mammoth turret selection and Microwave heat management.
+- Seven profiles with four independent difficulty levels; host-only task debug without rival intelligence when fog is enabled.
+- Apply over 0.4.5a. LAN protocol 69; map format 20 unchanged. Shroud, Fog of War, roof rendering and user maps/assets unchanged.
+- Expanded headless AI and LAN regression scenarios; native Windows and graphical verification remain target-PC checks.
+
+## 0.4.5a - Building Visibility Hotfix
+
+- Restore 0.4.4 circular team vision, Shroud and Fog of War; buildings and walls no longer cast special fog shadows. Retain physical collisions and projectile obstruction.
+- Restore 45% roof fade only when a friendly living unit is under the matching roof layer, and the original entrance markers, concealment, minimap, audio and AI perception.
+- Preserve the existing projectile, beam and impact cover rules and all combat and audio changes through 0.4.4.
+- Apply over 0.4.5. Use LAN protocol 68 on all peers. Map format 20 is unchanged. The three indoor sight files are inactive and may be deleted.
+
 ## 0.4.5 - Fog of War & Buildings
 
 - Block vision at walls, barriers and completed structures. Respect openings in rotated and scaled tile masks and recalculate sight when cover changes.
