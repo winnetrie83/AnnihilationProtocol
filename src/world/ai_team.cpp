@@ -36,7 +36,7 @@ float CommanderAI::structurePriority(const World& w,const Intel& in,unsigned tea
     case Object::MainBuilding:score=w.hasHQ(team)?45:300;break;
     case Object::MetalProcessingPlant:score=90+std::clamp(60-metal,0,60)*1.6f;break;
     case Object::ElectronicsPlant:score=95+std::clamp(50-electronics,0,50)*2.5f;break;
-    case Object::OilRefinery:score=80+std::clamp(40-oil,0,40)*1.8f+tanks*5;break;
+    case Object::OilRefinery:score=80+std::clamp(50-oil,0,50)*1.9f+tanks*8;break;
     case Object::VehicleRepairCenter:score=60+tanks*12+hurtTanks*35;break;
     case Object::Hospital:score=60+infantry*7+hurtFoot*30;break;
     case Object::RadarStation:score=count?60:110;break;
@@ -46,9 +46,10 @@ float CommanderAI::structurePriority(const World& w,const Intel& in,unsigned tea
     return score-count*30;
 }
 Object CommanderAI::chooseVehicle(const World& w,const Intel& in,unsigned team,PlayerId id,bool reserveEngineer)const{
-    int armor=0,infantry=0,owned=0;
-    for(const auto& c:in.contacts)if(c.current&&!c.neutral&&!c.unmanned){if(isTank(c.type))++armor;else ++infantry;}
+    int armor=0,infantry=0,owned=0,structures=0;
+    for(const auto& c:in.contacts)if(c.current&&!c.neutral&&!c.unmanned){if(armoredTarget(c.type)||c.type==Object::CombatRobot)++armor;else ++infantry;}
     for(const auto& u:w.units())if(u.team==team&&u.alive()&&isTank(u.type))++owned;
+    for(int i:in.knownStructures){const auto& c=in.sites[i].cell;if(in.sites[i].current&&isFunctionalStructure(c.object)&&c.team!=team&&c.team!=neutralTeam)++structures;}
     Object best=Object::None;float bestScore=-10000;
     for(auto option:Players::vehicles){
         const auto v=option.type;if(v==Object::None)continue;
@@ -59,11 +60,17 @@ Object CommanderAI::chooseVehicle(const World& w,const Intel& in,unsigned team,P
         switch(v){
         case Object::LightTank:score+=owned==0?25:5;break;
         case Object::MediumTank:score+=20;break;
-        case Object::HeavyTank:score+=armor*16;break;
-        case Object::MammothTank:score+=armor*12+infantry*5+15;break;
-        case Object::FlamethrowerTank:score+=infantry*18-armor*9;break;
-        case Object::MicrowaveTank:score+=armor*11+infantry*3;break;
+        case Object::HeavyTank:score+=armor*14+structures*12;break;
+        case Object::MammothTank:score+=armor*12+infantry*5+structures*10+15;break;
+        case Object::FlamethrowerTank:score+=infantry*30-armor*12-structures*5;break;
+        case Object::MicrowaveTank:score+=armor*26+infantry*11-structures*8;break;
         default:break;
+        }
+        // Avoid exhausting a scarce resource for a marginal upgrade.
+        for(std::size_t r=0;r<cost.size();++r){
+            const auto resource=Economy::ResourceType(r);
+            const int left=w.resources(team,resource)-cost[r];
+            if(cost[r]>0&&w.incomeRate(team,resource)<.5f)score-=std::max(0,20-left)*.9f;
         }
         for(const auto& u:w.units())if(u.team==team&&u.alive()&&u.type==v)score-=27;
         // Stable variety when several affordable options have comparable utility.

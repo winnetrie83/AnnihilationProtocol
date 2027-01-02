@@ -55,11 +55,12 @@ const char* World::deployPlayer(PlayerId id,Object type,Object vehicle){
     // A free voluntary class change must not create another salvageable sentry.
     if(newLife){
         p.sentry=true;
+        p.mines=3;
         p.repairEnergy=Players::repairEnergyMax;
         p.repairRechargeDelay=0;
         p.repairDepleted=false;
     }
-    p.mines=3;p.repairSelected=false;p.interruptRepair();
+    p.repairSelected=false;p.interruptRepair();
     for(int i=0;i<5;++i)p.ammo[i]=Weapons::Ammunition(unitSpec(Object(int(Object::PistolSoldier)+i)).projectile);
     notify(Engine::EventType::PlayerDeployed,replacement.pos,p.team,id,unsigned(mounted?vehicle:type));
     return nullptr;
@@ -71,6 +72,18 @@ void World::collectResource(PlayerId player,Vec position,Economy::ResourceType t
     stock.add(type,amount);
     if(stock.amount(type)>before)
         notify(Engine::EventType::SalvageCollected,position,team,player,unsigned(type));
+}
+float World::incomeRate(std::uint8_t team,Economy::ResourceType type) const {
+    if(team>=neutralTeam)return 0.f;
+    switch(type){
+        case Economy::ResourceType::Credits:return structureStacks(team,Object::MainBuilding)*structureSpec(Object::MainBuilding).income;
+        case Economy::ResourceType::Metal:return structureStacks(team,Object::MetalProcessingPlant)*structureSpec(Object::MetalProcessingPlant).income;
+        case Economy::ResourceType::Fuel:return structureStacks(team,Object::OilRefinery)*structureSpec(Object::OilRefinery).income;
+        case Economy::ResourceType::Electronics:
+            if(const int plants=structureStacks(team,Object::ElectronicsPlant);plants>0)return plants*structureSpec(Object::ElectronicsPlant).income;
+            return hasHQ(team)&&resources(team,type)<Players::engineerElectronicsCost? hqEmergencyElectronicsRate:0.f;
+        default:return 0.f;
+    }
 }
 void World::stepResources(float dt){
     for(PlayerId id=1;id<=Players::Roster::capacity;++id){
@@ -97,8 +110,8 @@ void World::stepResources(float dt){
     for(std::uint8_t team=0;team<teamResources.size();++team){
         const int headquarters=structureStacks(team,Object::MainBuilding);
         const int plants=structureStacks(team,Object::ElectronicsPlant);
-        passiveIncome[team][Economy::index(Economy::ResourceType::Credits)] += headquarters*structureSpec(Object::MainBuilding).income*dt;
-        passiveIncome[team][Economy::index(Economy::ResourceType::Metal)] += structureStacks(team,Object::MetalProcessingPlant)*structureSpec(Object::MetalProcessingPlant).income*dt;
+        passiveIncome[team][Economy::index(Economy::ResourceType::Credits)] += incomeRate(team,Economy::ResourceType::Credits)*dt;
+        passiveIncome[team][Economy::index(Economy::ResourceType::Metal)] += incomeRate(team,Economy::ResourceType::Metal)*dt;
 
         // A team with a working HQ can recover enough electronics for an
         // engineer even when the map has no accessible loot or electronics plant.
@@ -106,7 +119,7 @@ void World::stepResources(float dt){
         // cannot replace a plant or accumulate unlimited emergency stock.
         auto& electronicsIncome=passiveIncome[team][Economy::index(Economy::ResourceType::Electronics)];
         if(plants>0){
-            electronicsIncome+=plants*structureSpec(Object::ElectronicsPlant).income*dt;
+            electronicsIncome+=incomeRate(team,Economy::ResourceType::Electronics)*dt;
         }else{
             const int missing=Players::engineerElectronicsCost-
                 teamResources[team].amount(Economy::ResourceType::Electronics);
@@ -114,7 +127,7 @@ void World::stepResources(float dt){
                 electronicsIncome=std::min(float(missing),electronicsIncome+hqEmergencyElectronicsRate*dt);
             else electronicsIncome=0.f;
         }
-        passiveIncome[team][Economy::index(Economy::ResourceType::Fuel)] += structureStacks(team,Object::OilRefinery)*structureSpec(Object::OilRefinery).income*dt;
+        passiveIncome[team][Economy::index(Economy::ResourceType::Fuel)] += incomeRate(team,Economy::ResourceType::Fuel)*dt;
         for(std::size_t i=0;i<passiveIncome[team].size();++i){
             const int whole=int(passiveIncome[team][i]);
             if(whole<=0) continue;

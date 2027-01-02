@@ -42,6 +42,11 @@ Vec World::playerAimOrigin() const {
 }
 bool World::fireTankWeapon(CombatUnit& u,TurretSlot slot,float interval,float speed,float range,int damage) {
     const auto type=tankTypeFor(u.type);const auto layout=turretLayout(type,slot);
+    // A completely empty cannon must not jam the other Mammoth barrel.
+    if(slot==TurretSlot::Main&&type==TankType::Mammoth&&u.nextMainAmmo().empty()){
+        const auto& other=u.nextBarrel==0?u.rightBarrel:u.ammo;
+        if(!other.empty())u.nextBarrel=1-u.nextBarrel;
+    }
     auto& ammo=slot==TurretSlot::Main?u.nextMainAmmo():u.secondary.ammo;
     auto& cooldown=slot==TurretSlot::Main?u.cooldown:u.secondary.cooldown;
     const float aim=slot==TurretSlot::Main?u.aim:u.secondary.aim;
@@ -90,11 +95,11 @@ void World::stepMounted(Players::PlayerState& player,Input input,PassengerInput 
         if(secondarySelected(player)&&input.aimChanged){u.secondary.targetAim=input.aim;u.secondary.turning=true;}
         if(u.crew.passenger()&&passenger.aimChanged&&std::isfinite(passenger.aim)){u.secondary.targetAim=passenger.aim;u.secondary.turning=true;}
         if(selected&&u.secondary.turning){
-            u.secondary.aim=Weapons::turnToward(u.secondary.aim,u.secondary.targetAim,420.f*dt);
+            u.secondary.aim=Weapons::turnToward(u.secondary.aim,u.secondary.targetAim,420.f*u.turretMultiplier()*dt);
             if(std::abs(std::remainder(u.secondary.targetAim-u.secondary.aim,360.f))<.01f)u.secondary.turning=false;
         }
     }
-    if(!secondarySelected(player))u.aim=Weapons::turnToward(u.aim,input.aim,turretSpeed(type)*dt);
+    if(!secondarySelected(player))u.aim=Weapons::turnToward(u.aim,input.aim,turretSpeed(type)*u.turretMultiplier()*dt);
     else u.aim=std::remainder(u.aim+delta,360.f);
     u.mainRotating=std::abs(std::remainder(u.aim-u.heading-oldMain,360.f))>.01f;
     u.secondaryRotating=u.type==Object::MammothTank&&std::abs(std::remainder(u.secondary.aim-u.heading-oldSecondary,360.f))>.01f;

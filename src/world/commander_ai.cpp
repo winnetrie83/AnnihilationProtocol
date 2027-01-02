@@ -80,8 +80,8 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick,in
     const bool secondary=u.type==Object::MammothTank&&(p.passenger||u.crew.driverSlot()==Vehicles::TurretSlot::Secondary);
     const float reach=secondary?Vehicles::magRange:range(u);
     const bool low=u.health<unitSpec(u.type).health*.28f;
-    const auto& ammo=secondary?u.secondary.ammo:u.nextMainAmmo();
-    const bool empty=ammo.empty()&&(u.type!=Object::MammothTank||p.passenger||(u.nextMainAmmo().empty()&&u.secondary.ammo.empty()));
+    const auto& ammo=secondary?u.secondary.ammo:u.usableMainAmmo();
+    const bool empty=ammo.empty()&&(u.type!=Object::MammothTank||p.passenger||(u.mainWeaponsEmpty()&&u.secondary.ammo.empty()));
     const bool enemyNear=std::any_of(in.contacts.begin(),in.contacts.end(),[&](const auto& c){return c.current&&!c.neutral&&!c.unmanned&&dist(c.pos,u.pos)<350.f;});
     if(low)b.recovering=true;else if(u.health>=unitSpec(u.type).health*.70f)b.recovering=false;
     const bool needsRecovery=b.recovering;
@@ -100,6 +100,8 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick,in
             if(k==Defend)for(unsigned j=1;j<bots.size();++j)if(j!=id&&profiles[j]&&w.hasPlayer(j)&&w.playerState(j).team==p.team&&w.entity(w.playerState(j).controlled()).alive()&&bots[j].kind==Defend&&dist(bots[j].goal,pos)<160)score-=50;
             if(k==Capture||k==Mount||k==OpenLoot||k==Dismantle||k==Escort||k==Repair||k==CollectSalvage)
                 for(unsigned j=1;j<bots.size();++j)if(j!=id&&profiles[j]&&w.hasPlayer(j)&&w.playerState(j).team==p.team&&w.entity(w.playerState(j).controlled()).alive()&&bots[j].kind==k&&bots[j].objective==s&&bots[j].target==e&&dist(bots[j].goal,pos)<100)score-=difficulty==0?35:100;
+            if(k==Attack&&e)for(unsigned j=1;j<bots.size();++j)
+                if(j!=id&&profiles[j]&&w.hasPlayer(j)&&w.playerState(j).team==p.team&&bots[j].kind==Attack&&bots[j].target==e&&w.entity(w.playerState(j).controlled()).alive())score-=10.f;
             if(k==Attack&&captureRole&&b.kind==Capture&&dist(b.goal,u.pos)<captureRange&&dist(pos,u.pos)>reach)score-=90;
             if(score>best){best=score;goal=pos;kind=k;site=s;enemy=e;}};
         // Allied distress is a team radio report, enemy noise is only an approximate nearby sector.
@@ -111,7 +113,7 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick,in
         for(auto& c:in.contacts){
             if(c.current&&c.unmanned&&isTank(c.type)&&c.health>unitSpec(c.type).health*.3f&&!p.vehicle&&canDriveVehicles(u.type)&&(c.neutral||canHackVehicles(u.type))){offer(captureRole?(c.neutral?105:145):armored?150:115,c.pos,Mount,-1,c.id);continue;}
             if(c.neutral){if(captureRole&&c.current&&isDefenseTurret(c.type)&&(!p.vehicle||!enemyNear))offer(economic?155:105,c.pos,Capture,-1,c.id);continue;}
-            if(c.current){float score=150+(aggressive?45:0)-(economic?48:0);if(isTank(c.type)&&!isTank(u.type)&&!isAntiTank(u.type))score-=35;if(c.health<unitSpec(c.type).health*.25f)score+=18;if(c.unmanned)score-=60;
+            if(c.current){float score=150+(aggressive?45:0)-(economic?48:0)+targetPreference(u.type,c.type);if(isTank(c.type)&&!isTank(u.type)&&!isAntiTank(u.type))score-=35;if(c.health<unitSpec(c.type).health*.25f)score+=18;if(c.unmanned)score-=60;
                 for(const auto& report:w.combatSignals())if(report.distress&&report.team==p.team&&tick-report.tick<240&&dist(report.pos,c.pos)<480){score+=report.headquarters?95:35;break;}
                 offer(score,c.pos,Attack,-1,c.id);}
             else offer(85-(tick-c.seen)*.10f,c.pos,Investigate,-1,c.id);
@@ -124,10 +126,10 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick,in
                 if(p.vehicle)score-=45;
                 if(c.capturingTeam==p.team)score+=55+50*c.captureProgress;
                 offer(score,pos,Capture,i);}}
-            if(isFunctionalStructure(c.object)&&c.team!=p.team&&c.team!=neutralTeam)offer(s.current?(aggressive?145:108)+(c.object==Object::MainBuilding?30:0):65,pos,s.current?Attack:Investigate,i);
+            if(isFunctionalStructure(c.object)&&c.team!=p.team&&c.team!=neutralTeam)offer(s.current?(aggressive?145:108)+(c.object==Object::MainBuilding?30:0)+targetPreference(u.type,c.object):65,pos,s.current?Attack:Investigate,i);
         }
         if(!p.vehicle&&canDriveVehicles(u.type)&&!enemyNear&&!captureRole)for(auto& ally:w.units())if(ally.team==p.team&&ally.alive()&&ally.present()&&isTank(ally.type)&&ally.unmanned&&ally.health>unitSpec(ally.type).health*.3f&&!ally.nextMainAmmo().empty())offer(armored?145:105,ally.pos,Mount,-1,ally.id);
-        if(canRepair)for(auto& ally:w.units())if(ally.team==p.team&&ally.alive()&&ally.present()&&!isPlayableClass(ally.type)&&ally.health<unitSpec(ally.type).health*.8f)offer(120+(engineer?30:0)+70*(1.f-float(ally.health)/unitSpec(ally.type).health),ally.pos,Repair,-1,ally.id);
+        if(canRepair)for(auto& ally:w.units())if(ally.team==p.team&&ally.alive()&&ally.present()&&!isPlayableClass(ally.type)&&ally.health<unitSpec(ally.type).health*.8f)offer(120+(engineer?30:0)+(ally.criticalDamage()?45:0)+70*(1.f-float(ally.health)/unitSpec(ally.type).health),ally.pos,Repair,-1,ally.id);
         for(auto& drop:w.salvage())if(in.sees(drop.pos))offer((economic?125:80)+std::min(50,drop.amount)+(w.resources(p.team,drop.type)<25?45:0),drop.pos,CollectSalvage);
         if(!enemyNear)for(int i:in.knownLoot){const auto& saved=in.sites[i];const auto& c=saved.cell;if(!saved.current||!c.configuredLoot())continue;
             const auto resource=Economy::ResourceType(c.lootType);
@@ -176,6 +178,8 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick,in
     }
     const float d=dist(u.pos,target);bool clear=(attack||repair)&&d<=sightRange(u)&&w.clearShot(u.pos,target,b.objective);
     float stop=b.kind==Capture?(p.vehicle?145.f:100.f):b.kind==Mount?45.f:b.kind==Return?240.f:repair?105.f:attack?reach*(aggressive?.55f:.76f):25.f;
+    if(attack&&u.type==Object::FlamethrowerTank)stop=reach*.57f;
+    if(attack&&u.type==Object::MicrowaveTank)stop=reach*.59f;
     if(b.kind==CollectSalvage)stop=std::max(5.f,u.radius()+7.f);
     if(b.kind==OpenLoot&&b.objective>=0)stop=Physics::anchorExtent(w.objectCollider(in.sites[b.objective].cell,b.objective%in.width,b.objective/in.width))+u.radius()+15.f;
     if(b.kind==Dismantle||b.kind==Mount){
@@ -220,7 +224,7 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick,in
     float aim=move;
     const Vec origin=p.vehicle?Vehicles::turretPosition(u.pos,u.heading,u.size,tankTypeFor(u.type),secondary?Vehicles::TurretSlot::Secondary:Vehicles::TurretSlot::Main):u.pos;
     if(attack||repair)aim=p.vehicle?angle(origin,aimTarget):infantryAim(u,aimTarget);
-    if(attack&&b.kind!=BreakLoot&&clear&&d<reach*.48f&&!aggressive&&!moving){move=angle(target,u.pos);moving=true;}
+    if(attack&&b.kind!=BreakLoot&&clear&&d<reach*.48f&&!aggressive&&!moving&&u.type!=Object::FlamethrowerTank){move=angle(target,u.pos);moving=true;}
     else if(attack&&b.kind!=BreakLoot&&clear&&!p.vehicle&&!moving&&d<reach*.8f&&((tick/90+id)%3==0)){move=aim+((tick/180+id)%2?90.f:-90.f);moving=true;}
     b.tryingMove=moving;
     if(p.vehicle&&!p.passenger){float turn=std::remainder(move-u.heading,360.f);order.input.turn=moving?std::clamp(turn/22.f,-1.f,1.f):0;order.input.throttle=moving&&std::abs(turn)<40?1.f:0.f;if(b.stuck>=2&&tick%120<22)order.input.throttle=-.65f;}
@@ -234,7 +238,7 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick,in
         if(!p.vehicle&&p.sentry&&isAssault(u.type)&&d<220&&tick%60==id%60)order.actions.push_back({Action::Sentry,aim});}
     if(u.type==Object::MammothTank&&attack&&!p.passenger&&!u.crew.passenger()&&tick%30==id%30){
         const bool closeInfantry=d<Vehicles::magRange*.9f&&b.target&&std::any_of(in.contacts.begin(),in.contacts.end(),[&](const auto& c){return c.id==b.target&&!isTank(c.type);});
-        const bool preferSecondary=(closeInfantry||u.nextMainAmmo().empty())&&!u.secondary.ammo.empty();
+        const bool preferSecondary=(closeInfantry||u.mainWeaponsEmpty())&&!u.secondary.ammo.empty();
         if(preferSecondary!=secondary){order.actions.push_back({preferSecondary?Action::SecondaryTurret:Action::MainTurret,aim});order.input.fire=false;}
     }
     // A capturing Engineer can defend the capture circle without leaving it.

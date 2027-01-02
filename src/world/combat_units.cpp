@@ -30,7 +30,7 @@ void World::spawnUnits(){
 void World::checkEmptyTrigger(Players::PlayerState& player,bool fire){
     const auto& u=active(player);
     const bool repair=!player.vehicle&&isEngineer(u.type)&&player.repairSelected;
-    const auto& ammo=secondarySelected(player)?u.secondary.ammo:u.nextMainAmmo();
+    const auto& ammo=secondarySelected(player)?u.secondary.ammo:u.usableMainAmmo();
     const bool empty=fire&&!repair&&u.ejectionTime<=0.f&&ammo.empty();
     if(empty&&!player.emptyTrigger)
         notify(Engine::EventType::OutOfAmmo,u.pos,player.team,player.id);
@@ -54,6 +54,27 @@ void World::stepMicrowaveHeat(float dt){
         }
     }
 }
+void World::stepCombatStatus(float dt){
+    for(auto& u:registry.all()){
+        if(!u.alive()||!u.present()){
+            u.burnRemaining=u.burnClock=u.suppression=u.disruption=0.f;u.burnOwner=0;u.burnTeam=neutralTeam;
+            continue;
+        }
+        u.suppression=std::max(0.f,u.suppression-dt);
+        u.disruption=std::max(0.f,u.disruption-dt);
+        if(u.burnRemaining<=0.f)continue;
+        if(u.team==u.burnTeam){u.burnRemaining=u.burnClock=0.f;continue;}
+        const float burning=std::min(dt,u.burnRemaining);
+        u.burnRemaining=std::max(0.f,u.burnRemaining-burning);
+        u.burnClock+=burning;
+        // Renewing the duration must not reset the clock or stack damage.
+        while(u.alive()&&u.burnClock+.00001f>=burnInterval){
+            u.burnClock=std::max(0.f,u.burnClock-burnInterval);
+            damageUnit(u,burnDamage,u.burnOwner,Weapons::ProjectileType::Flame);
+        }
+        if(u.burnRemaining<=0.f||!u.alive()){u.burnClock=0.f;u.burnOwner=0;u.burnTeam=neutralTeam;}
+    }
+}
 bool World::fireInfantry(CombatUnit& u,const Vec* target){
     const auto& spec=unitSpec(u.type);if(u.cooldown>0||!u.ammo.canFire())return false;
     const Vec pos=infantryMuzzle(u);
@@ -66,7 +87,7 @@ bool World::fireInfantry(CombatUnit& u,const Vec* target){
     bool clipped=false;
     u.ammo.consume();u.cooldown=spec.interval/(isDefenseTurret(u.type)?energyMultiplier(u.team):1.f);u.camouflaged=false;u.stillness=0;
     for(int i=0;i<spec.pellets;++i) {
-        float spread=(i-(spec.pellets-1)*.5f)*7.f+Weapons::nextSpread(u.spreadSeed,Weapons::spreadDegrees(spec.projectile,u.moving));
+        float spread=(i-(spec.pellets-1)*.5f)*7.f+Weapons::nextSpread(u.spreadSeed,Weapons::spreadDegrees(spec.projectile,u.moving)*u.spreadMultiplier());
         Shot shot{pos,direction+spread,spec.range/spec.shotSpeed,spec.shotSpeed,u.team,spec.damage,
                   u.controller!=0,spec.projectile,u.id,u.controller?u.controller:u.creditOwner};
         if(!launchShot(shot,u.pos)){flash=shot.pos;clipped=true;}
@@ -87,14 +108,16 @@ void World::stepUnits(float dt){
             u.secondary.cooldown=std::max(0.f,u.secondary.cooldown-dt);
         }
         if(u.unmanned)continue;
-        float closest=sightRange(u);Vec target{};bool found=false;EntityId bestId=0;int targetSite=-1;
-        grid.visit(u.pos,closest,[&](EntityId id) {
+        const float sensor=sightRange(u);float closest=sensor,bestScore=-1e9f;Vec target{};bool found=false;EntityId bestId=0;int targetSite=-1;
+        grid.visit(u.pos,sensor,[&](EntityId id) {
             const auto& other=registry.at(id);
             if(!other.present()||!other.alive()||other.team==u.team||other.team==neutralTeam)return;
             ++counters.targetChecks;
             if(concealed(other.pos)||!visible(other,u)||(spec.speed==0&&!clearShot(u.pos,other.pos)))return;
             float d=distance(u.pos,other.pos);
-            if(d<closest||(found&&d==closest&&id<bestId)) {
+            const float score=targetPreference(u.type,other.type)-d*.2f;
+            if(d<=sensor&&(score>bestScore||(found&&score==bestScore&&id<bestId))) {
+                bestScore=score;
                 closest=d;
                 target=other.pos;
                 found=true;
@@ -150,22 +173,23 @@ void World::stepUnits(float dt){
             auto type=tankTypeFor(u.type);
             auto main=turretPosition(u.pos,u.heading,u.size,type,TurretSlot::Main);
             const float desired=bearing(main,target);
-            u.aim=Weapons::turnToward(u.aim,desired,turretSpeed(type)*dt);
+            u.aim=Weapons::turnToward(u.aim,desired,turretSpeed(type)*u.turretMultiplier()*dt);
             u.mainRotating=std::abs(std::remainder(u.aim-u.heading-oldMain,360.f))>.01f;
             if((type!=TankType::Microwave||u.microwave.heat<.73f)&&clearShot(main,target,targetSite)&&(bestId?distance(main,target):closest)<=spec.range&&std::abs(std::remainder(desired-u.aim,360.f))<5.f)fireTankWeapon(u,TurretSlot::Main,spec.interval,spec.shotSpeed,spec.range,spec.damage/(type==TankType::Mammoth?2:1));
             if(type==TankType::Mammoth) {
                 auto front=turretPosition(u.pos,u.heading,u.size,type,TurretSlot::Secondary);
                 const float magAim=bearing(front,target);
-                u.secondary.aim=Weapons::turnToward(u.secondary.aim,magAim,420.f*dt);
+                u.secondary.aim=Weapons::turnToward(u.secondary.aim,magAim,420.f*u.turretMultiplier()*dt);
                 u.secondaryRotating=std::abs(std::remainder(u.secondary.aim-u.heading-oldSecondary,360.f))>.01f;
                 if(clearShot(front,target,targetSite)&&(bestId?distance(front,target):closest)<=magRange&&std::abs(std::remainder(magAim-u.secondary.aim,360.f))<5.f)fireTankWeapon(u,TurretSlot::Secondary,magInterval,magSpeed,magRange,magDamage);
             }
             continue;
         }
         const float aim=spec.speed==0?bearing(u.pos,target):infantryAim(u,target);
-        if(spec.speed==0||!blockedUnit(u,u.pos,aim))u.aim=aim;
+        if(spec.speed==0)u.aim=u.disruption>0.f?Weapons::turnToward(u.aim,aim,300.f*u.turretMultiplier()*dt):aim;
+        else if(!blockedUnit(u,u.pos,aim))u.aim=aim;
         if(spec.speed==0)u.mainRotating=std::abs(std::remainder(u.aim-u.heading-oldMain,360.f))>.01f;
-        if(closest<=spec.range&&clearShot(u.pos,target,targetSite))fireInfantry(u,&target);
+        if(closest<=spec.range&&clearShot(u.pos,target,targetSite)&&(!u.disruption||std::abs(std::remainder(aim-u.aim,360.f))<7.f))fireInfantry(u,&target);
     }
 }
 }

@@ -22,8 +22,8 @@ inline constexpr std::array<VehicleOption,7> vehicles{{
     {Battlefield::Object::LightTank,{50,10,0,5}},
     {Battlefield::Object::MediumTank,{75,20,5,10}},
     {Battlefield::Object::HeavyTank,{125,40,10,15}},
-    {Battlefield::Object::MammothTank,{200,60,25,25}},
-    {Battlefield::Object::FlamethrowerTank,{110,25,5,20}},
+    {Battlefield::Object::MammothTank,{220,60,25,25}},
+    {Battlefield::Object::FlamethrowerTank,{95,25,5,20}},
     {Battlefield::Object::MicrowaveTank,{170,45,30,15}}
 }};
 inline constexpr Economy::ResourceCost vehicleCost(Battlefield::Object type){
@@ -35,6 +35,16 @@ inline constexpr Economy::ResourceCost deploymentCost(Battlefield::Object type,B
     if(cost[0]<0||v[0]<0)return {-1,0,0,0};
     for(std::size_t i=0;i<cost.size();++i)cost[i]+=v[i];
     return cost;
+}
+// Only an exhausted weapon bank can buy a replacement magazine/reserve.
+// Resource-specific types preserve the value of refineries and metal plants.
+inline constexpr Economy::ResourceCost resupplyCost(Battlefield::Object type,bool secondary=false){
+    using Battlefield::Object;
+    if(secondary)return {15,2,0,0};
+    if(type==Object::FlamethrowerTank)return {20,0,0,5};
+    if(type==Object::MicrowaveTank)return {0,0,0,0};
+    if(Battlefield::isTank(type))return {20,2,0,0};
+    return {10,0,0,0};
 }
 inline constexpr float respawnDelay=3.f, deathScreenDelay=2.5f;
 struct MatchStats { unsigned kills=0,deaths=0,damage=0,vehiclesDestroyed=0,vehiclesCaptured=0; };

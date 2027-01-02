@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
-project(AnnihilationProtocol VERSION 0.4.6 LANGUAGES C CXX)
-set(AP_RELEASE_VERSION "0.4.6a")
+project(AnnihilationProtocol VERSION 0.5.0 LANGUAGES C CXX)
+set(AP_RELEASE_VERSION "0.5.0")
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -142,6 +142,7 @@ add_executable(AnnihilationProtocol
     src/tanks/mammoth_tank.cpp
     src/tanks/mammoth_tank.hpp
     src/world/combat_units.hpp
+    src/world/combat_balance.hpp
     src/world/ai_navigation.cpp
     src/world/ai_team.cpp
     src/world/commander_ai.cpp

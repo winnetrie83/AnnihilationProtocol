@@ -5,8 +5,8 @@
 Annihilation Protocol is een in ontwikkeling zijnde tank- en infanteriegame voor het vak C++ binnen de opleiding Elektronica-ICT aan Hogeschool PXL. Je bestuurt zelf een soldaat of voertuig, werkt samen met je team, verovert bouwplaatsen, beheert grondstoffen en probeert het vijandelijke team uit te schakelen. De ingebouwde map editor maakt het mogelijk om eigen speelvelden en herbruikbare objecten te ontwerpen.
 
 - **Auteur:** Timmy Verrept (Winnetrie)
-- **Huidige codeversie:** 0.4.6a (Match Map Selection Hotfix), toepasbaar op 0.4.6
-- **Mapformaat:** 20 | **LAN-protocol:** 69
+- **Huidige codeversie:** 0.5.0 (Combat, Tactics & Economy), toepasbaar op 0.4.6a
+- **Mapformaat:** 20 | **LAN-protocol:** 70
 - **Repository:** [winnetrie83/AnnihilationProtocol](https://github.com/winnetrie83/AnnihilationProtocol)
 - **Ontwikkelstatus:** speelbaar prototype; verdere balans, tests en afwerking gepland.
 
@@ -95,7 +95,7 @@ Er zijn maximaal **12 deelnemers** (mensen en AI samen), verdeeld over **2–4 t
 |---|---|
 | Main Building / HQ | Deployment en respawn binnen 300 wereldpixels; 5 Credits/s; kleine Electronics-noodvoorraad per team |
 | Radar Station | Toegang tot minimap en tactische kaart |
-| Oil Refinery | 2 Oil/s; +10% voertuigsnelheid |
+| Oil Refinery | 2.5 Oil/s; +10% voertuigsnelheid |
 | Vehicle Repair Center | Passieve reparatie van voertuigen, extra lokaal effect |
 | Hospital | Passieve genezing van infanterie, extra lokaal effect |
 | Electronics Plant | 2 Electronics/s |
@@ -115,6 +115,24 @@ Alleen een levende Engineer te voet kan een bouwplatform of neutrale vaste verde
 Per doel loopt één timer. Extra Engineers versnellen de verovering niet. Vijandelijke infanterie in de zone pauzeert de voortgang. Als de laatste Engineer vertrekt en niemand het gebied betwist, loopt de voortgang terug. Vernietig een voltooid vijandelijk gebouw om het platform opnieuw te kunnen veroveren. De simulatie controleert eigendom, kosten en bouwstatus. Een team zonder operationeel HQ kan zich niet opnieuw inzetten. Voor uitschakeling tellen ook de resterende eenheden mee.
 
 **Noodvoorraad voor engineers:** de klasse blijft 50 Credits en 10 Electronics kosten. Heeft een team een operationeel HQ maar geen actieve Electronics Plant, dan ontvangt het één Electronics per vijf seconden zolang de teamvoorraad lager dan 10 is. De productie is per team (niet per HQ), stopt bij de prijs van een engineer en begint opnieuw na uitgaven. Een Electronics Plant produceert normaal 2 Electronics/s per actief exemplaar, zonder deze noodlimiet. Hierdoor kan een team zelfs vanuit nul Electronics herstellen; het kan geen onbeperkte Electronics met alleen een HQ opbouwen.
+
+### Gevechtsbalans en statuseffecten (0.5.0)
+
+De deployment toont HP, snelheid, pantser, bereik, schietinterval en schade per projectiel/pellet/puls tegen een Rifle Soldier, Heavy Tank en operationeel gebouw. De getoonde schade is vóór afstandsverzwakking.
+
+| Specialist | Infanterie | Zwaar pantser | Gebouw |
+|---|---:|---:|---:|
+| Flamethrower | 34 | 4 | 4 |
+| Microwave | 24 | 30 | 2 |
+
+De Microwave behoudt aan het einde van zijn bereik 40% van de pulssterkte. De bestaande hittecyclus en beperkte brandstofmunitie van de Flamethrower zijn behouden. Het kanon van de Light Tank heeft minder gebouwschade dan zwaardere tanks. Bazooka en kanonnen bevoordelen gepantserde doelen; de tabel en het werkelijke schadepad delen dezelfde regels.
+
+- Brand bij een getroffen infanterist: 0,9 s, 4 HP per 0,3 s; nieuwe treffers verlengen het effect, ze stapelen geen afzonderlijke timers.
+- Suppression: 0,7 s na treffers van Rifle, MAG of Gatling op infanterie; spreiding +35%.
+- Microwave disruption op tanks en verdedigingstorens: 0,8 s; draaiende koepels zijn 20% trager.
+- Kritieke tanks bij 25% HP of minder rijden 25% trager. Reparatie boven de drempel herstelt snelheid. Rook, vuur en vonken maken de condities zichtbaar; de HUD toont relevante status.
+- Startvoorraad per team: 130 Credits, 30 Metal, 25 Electronics, 25 Oil. De HUD toont ook productie per seconde. Flamethrower kost 95 Credits, Mammoth 220, naast hun overige grondstoffen. HQ-bevoorrading kost 20 Credits + 5 Oil voor de Flamethrower, 20 Credits + 2 Metal per lege gangbare tankmunitiebank, 15 Credits + 2 Metal voor de Mammoth MAG en 10 Credits voor infanterie. Elke betaalde bank wordt afzonderlijk gevuld; de Microwave blijft munitievrij. Het opnieuw selecteren van een klasse vult de mijnen niet gratis aan.
+- Specialistische bots wegen het type bekende vijand hoger mee, proberen hun passende afstand te houden, prioriteren kritiek beschadigde voertuigen bij reparatie en wegen eigen voorraden en bestaande eenheden mee bij aankopen. Ze krijgen geen extra zicht of middelen.
 
 ### Fog of war en AI
 
@@ -196,7 +214,7 @@ De nummers staan lokaal in `assets/Annihilation Protocol Sounds/Music/` als ster
 
 ### Portable Windows-release (voor testers)
 
-Testers hebben **geen Qt Creator, compiler, CMake, raylib of internetverbinding** nodig voor singleplayer. Download de complete `AnnihilationProtocol_v0.4.6a_Windows_x64_Portable.zip`, pak de volledige map uit en start `AnnihilationProtocol.exe`. De portable release is bedoeld voor 64-bit Windows 10/11. Voor LAN moet de speler zo nodig de Windows Firewall-toegang voor het vertrouwde privénetwerk toestaan. Alle spelers gebruiken protocol 69. De executable is niet digitaal ondertekend.
+Testers hebben **geen Qt Creator, compiler, CMake, raylib of internetverbinding** nodig voor singleplayer. Als een volledige portable release beschikbaar is, pak de volledige map uit en start `AnnihilationProtocol.exe`. De portable release is bedoeld voor 64-bit Windows 10/11. Voor LAN moet de speler zo nodig de Windows Firewall-toegang voor het vertrouwde privénetwerk toestaan. Alle spelers gebruiken protocol 70. De executable is niet digitaal ondertekend.
 
 **Release maken (op de ontwikkel-pc, vanuit Windows CMD in de projecthoofdmap):**
 
@@ -255,7 +273,7 @@ Als de repository privé is, moet Git eerst toegang tot de repository hebben. Bi
 
 CMake kopieert `assets/` na het bouwen naar de uitvoermap. De ontwikkelbuild kent daarnaast de paden van de bronmap en kaarten. Kaarten worden in een ontwikkelomgeving opgeslagen in `maps/custom/`, herbruikbare objecten in `maps/objects/`; voor verpakte builds wordt zo nodig een schrijfbare app-data-map gebruikt.
 
-Pak de **bronupdate 0.4.6a** uit over **0.4.6**, naast `CMakeLists.txt`. Overschrijf uitsluitend de meegeleverde bestanden, laat CMake opnieuw configureren en bouw de game. De AI-update 0.4.6 moet eerst op 0.4.5a worden toegepast. Alle assets, eigen kaarten, prefabs en instellingen blijven ongemoeid. De bronupdate bevat geen executable. Gebruik 0.4.6a op de host en clients; LAN-protocol 69 is ongewijzigd. Kaartformaat 20 blijft behouden.
+Pak de **bronupdate 0.5.0** uit over **0.4.6a**, naast `CMakeLists.txt`. Overschrijf uitsluitend de meegeleverde bestanden, laat CMake opnieuw configureren en bouw de game. Alle assets, eigen kaarten, prefabs en instellingen blijven ongemoeid. De bronupdate bevat geen executable. Gebruik 0.5.0 op de host en alle clients; LAN-protocol is verhoogd naar 70. Kaartformaat 20 blijft behouden.
 
 **Kaartselectie:** de lobby slaat in beide richtingen kaarten over die niet geschikt zijn voor een wedstrijd (onder meer minder dan twee teams met elk een HQ, of een onleesbaar bestand). De editor blijft deze kaarten bewaren en kan geldige trainingskaarten openen. De ingebouwde Team template blijft altijd beschikbaar.
 
@@ -534,9 +552,11 @@ Status: **Aanwezig** = implementatie zichtbaar; **Deels** = verdere verificatie,
 
 Deze release breidt de reproduceerbare C++17-tests uit in [tests/headless_regression.cpp](tests/headless_regression.cpp). Start de tests vanuit de repository met `bash tests/run_headless.sh` (Linux) of `tests\run_headless.cmd` (Windows CMD met MinGW). Raylib is niet vereist voor deze tests; het project behoudt één eigen CMake-target.
 
-De headless tests voor 0.4.6 zijn geslaagd onder Linux, inclusief de onveranderde test voor Shroud, Fog of War zonder gebouwschaduwen, teamzicht en kaartgeheugen. Ze controleren ook de looppositie, het richten met de Engineer, effecten per materiaal, rooksporen, bewegende en draaiende stralen, muurcontact, schade tijdens en na een salvo, de hitteopbouw, volledige afkoeling, uitstappen en opnieuw instappen, persoonlijke waarschuwingen voor lege wapens, de tien bestaande kaarten en prefabs, de HP van alle infanterieklassen, herstel van tanks en gebouwen, energieverbruik, laadtijden, verovering met een of twee Engineers, loot, AI en lokale TCP/UDP-synchronisatie. Alle 52 C++17-bronbestanden zijn afzonderlijk gecompileerd met de raylib 5.5-header. De editor geeft twee bestaande waarschuwingen voor inspringing.
+De headless tests voor 0.5.0 zijn geslaagd onder Linux, inclusief de onveranderde test voor Shroud, Fog of War zonder gebouwschaduwen, teamzicht en kaartgeheugen. Ze controleren ook de looppositie, het richten met de Engineer, effecten per materiaal, rooksporen, bewegende en draaiende stralen, muurcontact, schade tijdens en na een salvo, de hitteopbouw, volledige afkoeling, uitstappen en opnieuw instappen, persoonlijke waarschuwingen voor lege wapens, de tien bestaande kaarten en prefabs, de HP van alle infanterieklassen, herstel van tanks en gebouwen, energieverbruik, laadtijden, verovering met een of twee Engineers, loot, AI en lokale TCP/UDP-synchronisatie. Alle 52 C++17-bronbestanden zijn afzonderlijk gecompileerd met de raylib 5.5-header. De editor geeft twee bestaande waarschuwingen voor inspringing.
 
-Nieuwe AI-regressies omvatten Engineer-budget, reparatie door alle zeven profielen, schaarsteprioriteit, route rond een muur met volledige capture, veilige loot, salvage, sentry-recuperatie, uitwijken voor een schietpositie, tankhacking, Mammoth-koepelwisseling, Microwave-koeling, 1.800 ticks met twaalf bots en 720 gesynchroniseerde LAN-ticks met een Expert-bot.
+De AI-regressies omvatten Engineer-budget, reparatie door alle zeven profielen, schaarsteprioriteit, route rond een muur met volledige capture, veilige loot, salvage, sentry-recuperatie, uitwijken voor een schietpositie, tankhacking, Mammoth-koepelwisseling, Microwave-koeling, 1.800 ticks met twaalf bots en 720 gesynchroniseerde LAN-ticks met een Expert-bot.
+
+De nieuwe 0.5.0-regressies controleren specialistische schade en doelkeuze, muurdekking, brandduur en schade-attributie, suppression, disruption, kritieke mobiliteit, productie, atomaire bevoorrading, afzonderlijke Mammoth-munitiebanken, behoud van mijnen en LAN-synchronisatie van statuseffecten.
 
 Aanvullende ontwikkeltests voor 0.4.5a met gesimuleerde tekenfuncties controleerden 56 combinaties voor het veroveringsgebied op zeven zoomstanden en 180 situaties met daken, met alle oorspronkelijke dakopaciteiten en effecten onder het dak. Bij een eerdere release speelde een virtuele raylib 5.5-audiouitgang de 50 nieuwe geluidsfragmenten en de vier nieuwe ARGUS-meldingen af. De radiotests controleerden onder meer de ontvanger, wachtrij, prioriteit en volume. Deze tijdelijke controles vallen buiten het headless script. Eerdere tests controleerden het laden, de hittebalk en het afspelen van alle vijf nummers via een virtuele audio-uitgang. De geluidsbalans op luidsprekers, native rendering, de Windows-release en LAN tussen fysieke machines vragen een test op de doelhardware.
 

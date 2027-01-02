@@ -61,6 +61,7 @@ std::uint64_t stateDigest(const World& world){
     }
     for(const auto& u:world.units()){
         if(u.type==Object::MicrowaveTank){real(u.microwave.heat);mix(u.microwave.overheated);}
+        real(u.burnRemaining);real(u.burnClock);real(u.suppression);real(u.disruption);mix(u.burnOwner);mix(u.burnTeam);
         mix(u.id);mix(u.linkGroup);mix(int(u.type));mix(u.team);mix(u.health);mix(u.deploymentPlaceholder);mix(u.dispersed);real(u.wreckAge);real(u.ejectionTime);vec(u.ejectionVelocity);vec(u.pos);vec(u.surfaceVelocity);real(u.heading);real(u.aim);real(u.cooldown);real(u.size);mix(u.controller);mix(u.aboard);mix(u.unmanned);mix(u.crew.driver());mix(u.crew.passenger());mix(int(u.crew.driverSlot()));mix(u.spreadSeed);mix(u.nextBarrel);ammo(u.ammo);ammo(u.rightBarrel);ammo(u.secondary.ammo);real(u.secondary.aim);real(u.secondary.targetAim);real(u.secondary.cooldown);mix(u.secondary.turning);real(u.passiveRepair);real(u.captureProgress);mix(u.capturingTeam);real(u.stillness);mix(u.camouflaged);
     }
     const auto& map=world.mapData();mix(map.width());mix(map.height());

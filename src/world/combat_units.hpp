@@ -2,6 +2,7 @@
 #include "map_data.hpp"
 #include "projectile.hpp"
 #include "weapon_balance.hpp"
+#include "combat_balance.hpp"
 #include "ammunition.hpp"
 #include "microwave_heat.hpp"
 #include "turret_layout.hpp"
@@ -43,8 +44,8 @@ inline constexpr std::array<UnitSpec,17> unitSpecs{{
     {"towerDefense_tile181","towerDefense_tile205", 0,510,1.6f,380,26,{18,40}, 420,125,1, .5f,.5f,60.f/128.f, Weapons::ProjectileType::TurretRocket},
     {"barricadeMetal","specialBarrel3_outline", 0,230,.22f,580,12,{0,64*(1.f-Vehicles::specialBarrelMount)}, 120,10,1, .50f,.34f,Vehicles::specialBarrelMount, Weapons::ProjectileType::Gatling, .50f},
     {"robot1_gun","", 90,270,.35f,560,12,spriteMuzzle(49,31), 145,18,1, .6f,0,0, Weapons::ProjectileType::Rifle},
-    {"tankBody_darkLarge_outline","specialBarrel7_outline", 200,180,.12f,Weapons::flameSpeed,23,{}, 460,14,1, 52.f/76.f,.50f,.80f, Weapons::ProjectileType::Flame,.5f,{200,150,.12f,180.f,"Flamethrower tank"}},
-    {"heavy_{color}_outline","specialBarrel5_outline", 135,Weapons::microwaveRange,.16f,Weapons::microwaveSpeed,32,{}, 700,12,1, 52.f/76.f,.56f,.80f, Weapons::ProjectileType::Microwave,.5f,{135,95,.16f,Weapons::microwaveRange,"Microwave tank"}},
+    {"tankBody_darkLarge_outline","specialBarrel7_outline", 200,180,.12f,Weapons::flameSpeed,23,{}, 460,flameDamage,1, 52.f/76.f,.50f,.80f, Weapons::ProjectileType::Flame,.5f,{200,150,.12f,180.f,"Flamethrower tank"}},
+    {"heavy_{color}_outline","specialBarrel5_outline", 135,Weapons::microwaveRange,.16f,Weapons::microwaveSpeed,32,{}, 700,microwaveDamage,1, 52.f/76.f,.56f,.80f, Weapons::ProjectileType::Microwave,.5f,{135,95,.16f,Weapons::microwaveRange,"Microwave tank"}},
 }};
 inline const UnitSpec& unitSpec(Object type) { return unitSpecs.at(unitIndex(type)); }
 inline constexpr Vehicles::TankType tankTypeFor(Object object) {
@@ -105,6 +106,11 @@ struct CombatUnit {
     float rightRecoil=0.f;
     Weapons::Ammunition& nextMainAmmo() { return type==Object::MammothTank&&nextBarrel==1?rightBarrel:ammo; }
     const Weapons::Ammunition& nextMainAmmo() const { return type==Object::MammothTank&&nextBarrel==1?rightBarrel:ammo; }
+    bool mainWeaponsEmpty() const {return ammo.empty()&&(type!=Object::MammothTank||rightBarrel.empty());}
+    const Weapons::Ammunition& usableMainAmmo() const {
+        if(type==Object::MammothTank&&nextMainAmmo().empty())return nextBarrel==0?rightBarrel:ammo;
+        return nextMainAmmo();
+    }
     void updateMainAmmo(float dt) { ammo.update(dt); if(type==Object::MammothTank)rightBarrel.update(dt); }
     // Wreck lifetime is simulation time; keep entity IDs stable for player references.
     static constexpr float wreckHold=25.f, wreckFade=5.f;
@@ -126,6 +132,21 @@ struct CombatUnit {
         if(isDefenseTurret(type)||isTank(type))return 0.f;
         const float hold=infantryWreckHold,fade=infantryWreckFade;
         return std::clamp((hold+fade-wreckAge)/fade,0.f,1.f);
+    }
+    // Replicated transient combat status, reset with the entity on deployment.
+    float burnRemaining=0.f,burnClock=0.f,suppression=0.f,disruption=0.f;
+    Entities::PlayerId burnOwner=0;
+    std::uint8_t burnTeam=neutralTeam;
+    bool criticalDamage() const {return isTank(type)&&alive()&&health*4<=unitSpec(type).health;}
+    float movementMultiplier() const {return criticalDamage()?.75f:1.f;}
+    float turretMultiplier() const {return disruption>0.f?.8f:1.f;}
+    float spreadMultiplier() const {return suppression>0.f?1.35f:1.f;}
+    const char* statusLabel() const {
+        if(burnRemaining>0.f)return "BURNING";
+        if(disruption>0.f)return "DISRUPTED";
+        if(criticalDamage())return "CRITICAL DAMAGE";
+        if(suppression>0.f)return "SUPPRESSED";
+        return "";
     }
     bool alive() const { return health>0; }
     bool present() const { return aboard==0&&!deploymentPlaceholder; }

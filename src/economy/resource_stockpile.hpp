@@ -10,7 +10,7 @@ inline constexpr std::array<const char*,resourceCount> names{{"Credits","Metal",
 inline constexpr std::array<const char*,resourceCount> shortNames{{"CR","ME","EL","OIL"}};
 constexpr std::size_t index(ResourceType t){return static_cast<std::size_t>(t);}
 using ResourceCost=std::array<int,resourceCount>;
-inline constexpr ResourceCost initialStock{{100,20,25,20}};
+inline constexpr ResourceCost initialStock{{130,30,25,25}};
 inline constexpr ResourceCost sandboxStock{{10000,10000,10000,10000}};
 inline bool free(const ResourceCost& cost){for(int n:cost)if(n!=0)return false;return true;}
 inline std::string costLabel(const ResourceCost& cost){
@@ -28,7 +28,7 @@ public:
     }
     bool spend(const ResourceCost& cost){if(!canAfford(cost))return false;for(std::size_t i=0;i<stock.size();++i)stock[i]-=cost[i];return true;}
     void add(ResourceType type,int value){if(index(type)>=resourceCount||value<=0)return;auto& n=stock[index(type)];n+=std::min(value,999999-n);}
-    void resetTo(const ResourceCost& values){stock=values;}
+    void resetTo(const ResourceCost& values){for(std::size_t i=0;i<stock.size();++i)stock[i]=std::clamp(values[i],0,999999);}
     void reset(bool sandbox=false){stock=sandbox?sandboxStock:initialStock;}
 private:
     ResourceCost stock=initialStock;

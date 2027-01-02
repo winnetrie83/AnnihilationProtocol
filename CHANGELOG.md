@@ -1,3 +1,22 @@
+## 0.5.0 - Combat, Tactics & Economy
+- Cumulative source update for 0.4.6a, combining the planned 0.4.7–0.5.0 development phases.
+- LAN protocol 70; all peers must upgrade. Map format 20, custom maps, assets, Shroud, Fog of War and roof composition are unchanged.
+- Complete headless regression suite and 52 C++17 translation units checked. Native graphics, Windows packaging and physical LAN still need target-PC validation.
+
+### 0.4.9 phase - Economy and team tactics
+- Starting stock 130/30/25/25, oil production 2.5/s, resource income HUD, specialist vehicle pricing and role-aware AI purchases.
+- Resource-specific paid resupply, separate Mammoth weapon banks, alternate functioning barrel when the other is empty, no free mine-kit refill on redeployment.
+- Existing HQ emergency electronics and engineer-only capture remain unchanged.
+
+### 0.4.8 phase - Vehicle condition and combat effects
+- Non-stacking burn, infantry suppression, microwave disruption, critical vehicle mobility, repair recovery, attached smoke/fire/sparks and HUD condition labels.
+- Deterministic simulation and LAN state checks for status effects. Existing roof composition remains intact.
+
+### 0.4.7 phase - Combat balance and deployment data
+- Flame pulses 34 infantry / 4 armor / 4 buildings; microwave 24 / 30 / 2 before falloff. Microwave retains 40% beam strength at maximum range.
+- Shared target-specific damage rules, light cannon building damage, role-aware AI target priority and range choices.
+- Deployment statistics use the same combat and vehicle specifications.
+
 ## 0.4.6a - Match Map Selection Hotfix
 
 - Skip editor-only and unreadable maps in both directions instead of getting stuck on the first invalid map. Preserve every file and keep the built-in template available.

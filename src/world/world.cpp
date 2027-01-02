@@ -21,19 +21,7 @@ Engine::ImpactMaterial impactMaterial(Object type){
     if(isStructure(type)||isTileObject(type))return Material::Stone;
     return Material::Other;
 }
-int damageAgainst(Weapons::ProjectileType type,Object target,int damage){
-    const bool armored=isTank(target)||isDefenseTurret(target)||target==Object::HeavyRobot;
-    if(type==Weapons::ProjectileType::Flame)return armored?std::max(1,damage/4):damage;
-    if(type==Weapons::ProjectileType::Microwave)return armored?damage+damage/2:std::max(1,damage*2/3);
-    if(type==Weapons::ProjectileType::BazookaRocket)return armored?damage+damage/2:std::max(1,damage/2);
-    if(type==Weapons::ProjectileType::CannonShell)return armored?damage:std::max(1,damage*3/4);
-    if(!armored)return damage;
-    if(type==Weapons::ProjectileType::Pistol||type==Weapons::ProjectileType::ShotgunPellet||type==Weapons::ProjectileType::Rifle){
-        return std::max(1,damage/(target==Object::HeavyTank||target==Object::MicrowaveTank||target==Object::MammothTank?8:(target==Object::MediumTank||target==Object::FlamethrowerTank)?6:4));
-    }
-    if(type==Weapons::ProjectileType::Mag||type==Weapons::ProjectileType::Gatling)return std::max(1,damage/(target==Object::HeavyTank||target==Object::MicrowaveTank||target==Object::MammothTank?4:2));
-    return damage;
-}
+
 
 }
 // Vereiste 25: 25. member initialization in constructors
@@ -405,14 +393,24 @@ World::ShotHit World::traceShot(const Shot& shot,Vec from,Vec to){
 }
 void World::damageHit(const Shot& shot,EntityId target,int object,float strength){
     if(object>=0){const auto& cell=at(object%map.width(),object/map.width());int amount=shot.damage;
-        if(isFunctionalStructure(cell.object)&&!Weapons::explosive(shot.type))amount=std::max(1,amount/3);
+        if(isFunctionalStructure(cell.object))amount=buildingDamage(shot.type,amount,shot.source?registry.at(shot.source).type:Object::None);
         amount=int(std::lround(amount*strength));
         if(amount>0)damageObject(object,amount,shot.team);
     }
     else if(target) {
         auto& u=registry.at(target);
-        const int amount=int(std::lround(damageAgainst(shot.type,u.type,shot.damage)*strength));
-        if(amount>0)damageUnit(u,amount,shot.owner,shot.type,shot.heading);
+        const int amount=int(std::lround(unitDamage(shot.type,u.type,shot.damage)*strength));
+        if(amount>0){
+            damageUnit(u,amount,shot.owner,shot.type,shot.heading);
+            if(u.alive()){
+                if(shot.type==Weapons::ProjectileType::Flame&&isPlayableClass(u.type)){
+                    if(u.burnRemaining<=0.f)u.burnClock=0.f;
+                    u.burnRemaining=burnDuration;u.burnOwner=shot.owner;u.burnTeam=shot.team;
+                }
+                if(suppressingWeapon(shot.type)&&isPlayableClass(u.type))u.suppression=suppressionDuration;
+                if(shot.type==Weapons::ProjectileType::Microwave&&(isTank(u.type)||isDefenseTurret(u.type)))u.disruption=disruptionDuration;
+            }
+        }
     }
 }
 bool World::advanceShot(Shot& shot,Vec from,Vec to){
@@ -443,7 +441,7 @@ bool World::advanceShot(Shot& shot,Vec from,Vec to){
                     }
                 }
                 const int amount=std::max(1,int(shot.damage*.5f*(1.f-gap/splash)));
-                damageUnit(u,damageAgainst(shot.type,u.type,amount),shot.owner,shot.type,shot.heading);
+                damageUnit(u,unitDamage(shot.type,u.type,amount),shot.owner,shot.type,shot.heading);
             });
         }
         return false;
@@ -494,6 +492,7 @@ void World::stepPlayers(const std::vector<PlayerInput>& inputs,float dt,Passenge
         return input;
     };
     beams.clear();
+    stepCombatStatus(dt);
     for(auto& u:registry.all()){
         u.ageWreck(dt);
         u.recoil=std::max(0.f,u.recoil-dt);

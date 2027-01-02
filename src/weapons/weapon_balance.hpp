@@ -10,7 +10,7 @@ inline constexpr float flameSpeed=310.f, microwaveSpeed=720.f, microwaveRange=52
 inline constexpr float flameDuration=.14f, microwaveDuration=.18f;
 inline float beamStrength(ProjectileType t,float distance,float range){
     if(t!=ProjectileType::Microwave||range<=0)return 1.f;
-    return std::clamp(1.f-distance/range,0.f,1.f);
+    return std::clamp(1.f-.60f*distance/range,.40f,1.f);
 }
 inline float laneFraction(int i){return (2.f*i+1.f)/beamRays-1.f;}
 inline float laneHeading(const Shot& s,int i){

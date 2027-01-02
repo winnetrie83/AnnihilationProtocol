@@ -42,7 +42,7 @@ void Tank::step(const Battlefield::World& world,Battlefield::CombatUnit& unit,In
     const bool turned=!world.blockedUnit(unit,unit.pos,heading);
     if(turned)unit.heading=heading;
     auto dir=AnnihilationProtocol::forward(unit.heading);
-    float speed=std::clamp(input.throttle,-1.f,1.f)*s.speed*world.vehicleSpeedMultiplier(unit.team);
+    float speed=std::clamp(input.throttle,-1.f,1.f)*s.speed*world.vehicleSpeedMultiplier(unit.team)*unit.movementMultiplier();
     auto movement=world.surfaceMotion(unit,{dir.x*speed,dir.y*speed},dt);
     Vec p{unit.pos.x+movement.x,unit.pos.y};if(!world.blockedUnit(unit,p,unit.heading))unit.pos.x=p.x;else unit.surfaceVelocity.x=0;
     p={unit.pos.x,unit.pos.y+movement.y};if(!world.blockedUnit(unit,p,unit.heading))unit.pos.y=p.y;else unit.surfaceVelocity.y=0;

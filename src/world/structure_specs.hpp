@@ -6,7 +6,7 @@ struct StructureSpec {int health; float buildSeconds, captureSeconds; Economy::R
 // All provisional balance values in one place. A tick of passive income/healing is one second.
 inline constexpr std::array<StructureSpec,8> structureSpecs{{
     {600,10,36,{75,0,10,0},5,0,0,0}, // Radar
-    {750,12,36,{80,10,0,0},5,2,.10f,0}, // Oil (existing Fuel resource)
+    {750,12,36,{80,10,0,0},5,2.5f,.10f,0}, // Oil (existing Fuel resource)
     {850,15,42,{100,20,0,0},5,0,.01f,180}, // Vehicle repair
     {700,12,36,{80,0,10,0},5,0,.01f,180}, // Hospital
     {650,10,36,{65,10,0,0},5,2,0,0}, // Electronics

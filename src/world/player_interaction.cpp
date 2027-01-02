@@ -120,16 +120,27 @@ const char* World::reloadWeapon(Players::PlayerState& player) {
         return u.microwave.overheated?"Overheated - wait for full cooldown":"Unlimited beam - release fire to cool";
     if(!player.vehicle&&isEngineer(u.type)&&player.repairSelected)return "Repair energy recharges automatically";
     const bool atHQ=structuresInRange(player.team,Object::MainBuilding,u.pos,spawnRadius)>0;
-    if(atHQ&&u.nextMainAmmo().empty()&&(!player.vehicle||!player.passenger)){
-        const Economy::ResourceCost cost=player.vehicle?Economy::ResourceCost{20,2,0,0}:Economy::ResourceCost{10,0,0,0};
-        if(!teamResources[player.team].spend(cost)){
-            notify(Engine::EventType::InsufficientResources,u.pos,player.team,player.id);
-            return "HQ resupply: insufficient resources";
+    const bool secondary=secondarySelected(player);
+    // Pay only for the selected, exhausted weapon bank. A MAG passenger can
+    // resupply their own weapon but cannot refill the driver's cannons.
+    if(atHQ){
+        const bool twin=u.type==Object::MammothTank&&!secondary;
+        const bool left=!secondary&&u.ammo.empty();
+        const bool right=twin&&u.rightBarrel.empty();
+        const bool mag=secondary&&u.secondary.ammo.empty();
+        if(left||right||mag){
+            auto cost=Players::resupplyCost(u.type,secondary);
+            if(left&&right)for(auto& n:cost)n*=2;
+            if(!teamResources[player.team].spend(cost)){
+                notify(Engine::EventType::InsufficientResources,u.pos,player.team,player.id);
+                return "HQ resupply: insufficient resources";
+            }
+            if(left)u.ammo=unitAmmo(u.type);
+            if(right)u.rightBarrel=Vehicles::mainAmmo(Vehicles::TankType::Mammoth);
+            if(mag)u.secondary.ammo=Weapons::Ammunition(Vehicles::magAmmo);
+            notify(Engine::EventType::HQResupplied,u.pos,player.team,player.id);
+            return "HQ ammunition resupplied";
         }
-        u.ammo=player.vehicle?Vehicles::mainAmmo(tankTypeFor(u.type)):Weapons::Ammunition(unitSpec(u.type).projectile);
-        if(u.type==Object::MammothTank){u.rightBarrel=Vehicles::mainAmmo(Vehicles::TankType::Mammoth);u.secondary.ammo=Weapons::Ammunition(Vehicles::magAmmo);}
-        notify(Engine::EventType::HQResupplied,u.pos,player.team,player.id);
-        return "HQ ammunition resupplied";
     }
     if(u.type==Object::MammothTank&&!secondarySelected(player)){
         const bool left=u.ammo.startReload(),right=u.rightBarrel.startReload();

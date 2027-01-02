@@ -1,4 +1,4 @@
-# Headless regression tests – Annihilation Protocol 0.4.6a
+# Headless regression tests – Annihilation Protocol 0.5.0
 
 Run from the root of the full project (including its original maps).
 
@@ -53,7 +53,16 @@ the game first. Firewall or sandbox restrictions can prevent socket tests.
 Native graphics/audio, Windows build and discovery between physical machines
 are not verified by these tests. The CMD script is provided for target-PC testing.
 
-Extract the 0.4.6a source update over the full 0.4.6 project. Keep the original assets and maps. All clients should run the same game version on protocol 69.
+Extract the 0.5.0 source update over the full 0.4.6a project. Keep the original assets and maps. All clients should run the same game version on protocol 70.
+
+## Combat and economy changes in 0.5.0
+
+- Actual flame and microwave impacts against infantry, armor and buildings; microwave range strength and wall obstruction.
+- Damage-over-time attribution, status expiry, suppression and disruption multipliers, critical tank movement and repair recovery.
+- Production rates, exact resource accounting, insufficient-fuel resupply, separate Mammoth main/secondary ammunition banks, firing an available cannon and preservation of the mine kit on redeployment.
+- Specialist AI selection with two visible enemy target types and synchronized LAN status effects.
+
+Target-PC checks: compare the deployment statistics and income HUD with actual combat; inspect attached smoke, fire and sparks under roofs, verify the HUD at different screen sizes and test the new costs in an extended match.
 
 ## Match map selection
 

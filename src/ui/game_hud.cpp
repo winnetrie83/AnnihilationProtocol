@@ -86,7 +86,7 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
         const Rectangle r{resourceX+i*resourceW,top.y+6,resourceW,42};resourceAreas[i]=r;
         Skin::icon(assets.resourceIcons[i],{r.x+3,r.y+5,23,23},WHITE);
         Skin::label(TextFormat("%d",world.resources(world.team(),type)),{r.x+29,r.y+2,r.width-30,24},18,GOLD);
-        Skin::label(Economy::shortNames[i],{r.x+29,r.y+26,r.width-30,14},11,muted);
+        Skin::label(TextFormat("%s +%.1f/s",Economy::shortNames[i],world.incomeRate(world.team(),type)),{r.x+29,r.y+26,r.width-30,14},11,muted);
     }
     actions.pause=skin.button(online?"Menu":"Pause",{pauseX,top.y+9,98,36},!paused);
     // The map is always confined to the sidebar. Compact equipment rows at short heights.
@@ -164,7 +164,8 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
     const float bx=bottom.x+12, by=bottom.y+7, cw=(bottom.width-40)/3;
     const Rectangle healthArea{bx,by,cw-10,15};
     Skin::icon(assets.healthIcon,{bx,by,15,15});
-    Skin::label("HEALTH",{bx+20,by,cw-30,15},13,accent);
+    const char* condition=world.controlled().statusLabel();
+    Skin::label(alive&&*condition?condition:"HEALTH",{bx+20,by,cw-30,15},13,alive&&*condition?ORANGE:accent);
     Skin::label(TextFormat("%d / %d HP",world.playerHealth(),world.maxPlayerHealth()),{bx,by+16,cw-10,25},22);
     const float hp=float(world.playerHealth())/std::max(1,world.maxPlayerHealth());
     skin.bar({bx,by+45,cw-12,13},hp,hp<=.35f);
@@ -196,7 +197,7 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
         const bool charging=player.repairEnergy<Players::repairEnergyMax&&player.repairRechargeDelay<=0.f;
         const bool twinMain=world.inMammoth()&&!world.secondarySelected();
         Skin::icon(repair?assets.abilityIcon:assets.projectileTextures[std::size_t(projectile)],{ax,by,15,15});
-        Skin::label(repair?"REPAIR ENERGY":twinMain?"NEXT BARREL / RESERVE":"AMMUNITION  /  RESERVE",{ax+20,by,cw-30,15},13,accent);
+        Skin::label(repair?"REPAIR ENERGY":twinMain?"ACTIVE BARREL / RESERVE":"AMMUNITION  /  RESERVE",{ax+20,by,cw-30,15},13,accent);
         if(repair){
             Skin::label(TextFormat("%d / %d",int(player.repairEnergy),int(Players::repairEnergyMax)),
                         {ax,by+16,cw-10,25},22,player.repairReady()?RAYWHITE:GOLD);
@@ -245,7 +246,7 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
             Skin::tooltip(alive&&world.localPlayer().repairReady()?"Operational":"Waiting for repair energy",statusArea);
         }else{
             const auto& ammo=world.playerAmmo();
-            Skin::tooltip(world.inMammoth()&&!world.secondarySelected()?"Next barrel ammunition; left and right reload bars":"Loaded rounds and reserve ammunition",ammoArea);
+            Skin::tooltip(world.inMammoth()&&!world.secondarySelected()?"Next usable barrel ammunition; left and right reload bars":"Loaded rounds and reserve ammunition",ammoArea);
             Skin::tooltip(ammo.reloading()?"Reloading":!alive||ammo.empty()?"Unavailable":"Operational",statusArea);
         }
         for(std::size_t i=0;i<Economy::resourceCount;++i)

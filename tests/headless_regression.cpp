@@ -554,7 +554,7 @@ void checkMovingBeams(){
         enemy.offsetX=x%tile;enemy.offsetY=y%tile;target.setCell(x/tile,y/tile,enemy);
         deploy(target);
         for(int i=0;i<160;++i)w.step({0,0,90,i<100},dt);
-        const unsigned damage=microwave?16:3; // Original falloff and armour at this distance
+        const unsigned damage=microwave?28:4; // New falloff and armour at this distance
         require(w.shotCount()==pulses&&w.playerState(1).stats.damage==pulses*damage,"one damage tick per pulse");
     }
     // The released tail must not keep damaging a driver who has left the beam.
@@ -571,6 +571,124 @@ void checkMovingBeams(){
     for(int i=0;i<40;++i)w.stepPlayers({{2,{1,0,0,false}}},dt);
     require(target.pos.y<w.playerPosition().y-90.f&&target.health==health,"detached tail does not hit a departed target");
     std::cout<<"PASS moving microwave and flame streams, wall clipping, ammo and damage cadence\n";
+}
+void checkCombatBalance(){
+    using P=Weapons::ProjectileType;
+    require(unitSpec(Object::FlamethrowerTank).damage==34&&unitDamage(P::Flame,Object::RifleSoldier,34)==34&&unitDamage(P::Flame,Object::HeavyTank,34)==4,"Flame specialist balance");
+    require(unitSpec(Object::MicrowaveTank).damage==30&&unitDamage(P::Microwave,Object::RifleSoldier,30)==24&&unitDamage(P::Microwave,Object::HeavyTank,30)==30&&unitDamage(P::Microwave,Object::CombatRobot,30)==30,"Microwave specialist balance");
+    require(buildingDamage(P::Microwave,30)==2&&buildingDamage(P::Flame,34)==4&&buildingDamage(P::CannonShell,55,Object::LightTank)==41,"separate building damage");
+    require(std::abs(Weapons::beamStrength(P::Microwave,260,520)-.7f)<.001f&&std::abs(Weapons::beamStrength(P::Microwave,520,520)-.4f)<.001f,"microwave remains effective at range");
+    World w,probe;
+    auto map=MapData::teamScenario();
+    constexpr float dt=1.f/60.f;
+    auto prepare=[&](Object vehicle,Object target,int distance,bool wall=false){
+        probe.startLanMatch(map,{0,1},1);probe.setInitialResources(Economy::sandboxStock);
+        require(!probe.deployPlayer(1,vehicle==Object::None?Object::RifleSoldier:Object::PistolSoldier,vehicle),"specialist fixture spawn");
+        auto p=probe.playerPosition();
+        const int wx=int(p.x)+distance,wy=int(p.y);
+        auto field=map;Cell c;c.object=target;c.team=1;c.offsetX=wx%tile;c.offsetY=wy%tile;
+        if(isTank(target))c.unmanned=true;
+        field.setCell(wx/tile,wy/tile,c);
+        if(wall)field.addBarrier({int(p.x)+70,int(p.y)-50,8,100});
+        w.startLanMatch(field,{0,1},1);w.setInitialResources(Economy::sandboxStock);
+        require(!w.deployPlayer(1,vehicle==Object::None?Object::RifleSoldier:Object::PistolSoldier,vehicle),"specialist actor deployment");
+        EntityId id=0;
+        for(const auto& u:w.units())if(u.team==1&&u.type==target&&u.present()){
+            id=u.id;
+            if(!isTank(target))const_cast<CombatUnit&>(u).controller=maxPlayers+1; // motionless test target
+        }
+        if(isCombatUnit(target))require(id!=0,"target exists");
+        for(int i=0;i<30;++i)w.step({0,0,90,false},dt);
+        return std::pair<EntityId,int>{id,(wy/tile)*field.width()+wx/tile};
+    };
+    auto singlePulse=[&](float aim=90.f){w.step({0,0,aim,true},dt);};
+    auto settle=[&](int count){for(int i=0;i<count;++i)w.step({0,0,90,false},dt);};
+    auto [inf,infSite]=prepare(Object::FlamethrowerTank,Object::RifleSoldier,138);
+    const int initial=w.entity(inf).health;
+    singlePulse();
+    for(int i=0;i<60&&w.entity(inf).burnRemaining==0;++i)settle(1);
+    require(w.entity(inf).burnRemaining>0&&w.entity(inf).health==initial-34,"real flame hit applies burn exactly once");
+    settle(80);
+    require(w.entity(inf).burnRemaining==0&&w.entity(inf).health==initial-46&&w.playerState(1).stats.damage==46,"burn expires, three ticks credited to shooter");
+    auto [blocked,blockedSite]=prepare(Object::FlamethrowerTank,Object::RifleSoldier,138,true);
+    singlePulse();settle(100);
+    require(w.entity(blocked).health==initial&&w.entity(blocked).burnRemaining==0,"wall blocks flame damage and status");
+    auto [armor,armorSite]=prepare(Object::MicrowaveTank,Object::HeavyTank,138);
+    singlePulse();
+    for(int i=0;i<60&&w.entity(armor).disruption==0;++i)settle(1);
+    const int closeDamage=unitSpec(Object::HeavyTank).health-w.entity(armor).health;
+    require(closeDamage>=25&&w.entity(armor).disruption>0&&w.entity(armor).turretMultiplier()==.8f,"actual microwave hit disrupts turret");
+    settle(65);require(w.entity(armor).disruption==0&&w.entity(armor).turretMultiplier()==1.f,"disruption expires");
+    auto [far,farSite]=prepare(Object::MicrowaveTank,Object::HeavyTank,460);
+    singlePulse();settle(75);
+    const int farDamage=unitSpec(Object::HeavyTank).health-w.entity(far).health;
+    require(farDamage>=12&&farDamage<closeDamage,"microwave retains damage near max range");
+    auto [micInf,micInfSite]=prepare(Object::MicrowaveTank,Object::RifleSoldier,138);
+    singlePulse();settle(70);
+    require(initial-w.entity(micInf).health>=20&&w.entity(micInf).burnRemaining==0,"microwave effective against infantry without burn");
+    auto [building,site]=prepare(Object::MicrowaveTank,Object::Hospital,220);
+    const int bh=w.at(site%map.width(),site/map.width()).structureHealth;
+    singlePulse();settle(70);
+    const int bd=bh-w.at(site%map.width(),site/map.width()).structureHealth;
+    require(bd>=1&&bd<=2,"actual microwave beam weak against building");
+    auto [suppressed,suppressedSite]=prepare(Object::None,Object::PistolSoldier,110);
+    const float aim=infantryAim(w.controlled(),w.entity(suppressed).pos);
+    singlePulse(aim);
+    for(int i=0;i<30&&w.entity(suppressed).suppression==0;++i)settle(1);
+    require(w.entity(suppressed).suppression>0&&w.entity(suppressed).spreadMultiplier()==1.35f,"rifle hit suppresses infantry");
+    settle(60);require(w.entity(suppressed).suppression==0&&w.entity(suppressed).spreadMultiplier()==1.f,"suppression expires");
+    // Actual movement speed at critical health and when repaired above threshold.
+    auto movement=[&](bool critical){
+        w.startLanMatch(map,{0,1},1);w.setInitialResources(Economy::sandboxStock);
+        require(!w.deployPlayer(1,Object::PistolSoldier,Object::HeavyTank),"movement fixture");
+        auto& u=const_cast<CombatUnit&>(w.controlled());
+        if(critical)u.health=unitSpec(u.type).health/4;
+        const auto start=u.pos;for(int i=0;i<60;++i)w.step({1,0,0,false},dt);
+        return std::hypot(u.pos.x-start.x,u.pos.y-start.y);
+    };
+    const float normal=movement(false),critical=movement(true);
+    require(normal>50&&std::abs(critical/normal-.75f)<.03f,"critical tank travels 25% slower");
+    auto& repaired=const_cast<CombatUnit&>(w.controlled());repaired.health+=1;
+    require(!repaired.criticalDamage()&&repaired.movementMultiplier()==1.f,"speed recovers above critical threshold");
+    std::cout<<"PASS specialist damage against infantry/armor/buildings, range, real burn, disruption, suppression, cover and critical mobility\n";
+}
+void checkEconomicBalance(){
+    using R=Economy::ResourceType;
+    auto field=MapData::teamScenario();Cell c;c.team=0;
+    c.object=Object::ElectronicsPlant;field.setCell(7,8,c);
+    c.object=Object::MetalProcessingPlant;field.setCell(12,8,c);
+    c.object=Object::OilRefinery;field.setCell(17,8,c);
+    World w;w.startLanMatch(field,{0,1},1);w.setInitialResources({0,0,0,0});
+    require(w.incomeRate(0,R::Credits)==5.f&&w.incomeRate(0,R::Metal)==3.f&&w.incomeRate(0,R::Electronics)==2.f&&w.incomeRate(0,R::Fuel)==2.5f,"displayed income rates");
+    for(int i=0;i<121;++i)w.step({},1.f/60.f);
+    require(w.resources(0,R::Credits)==10&&w.resources(0,R::Metal)==6&&w.resources(0,R::Electronics)==4&&w.resources(0,R::Fuel)==5,"resource income matches rates");
+    require(w.incomeRate(1,R::Electronics)==hqEmergencyElectronicsRate,"emergency reserve unchanged");
+    require(Players::vehicleCost(Object::FlamethrowerTank)[0]==95&&Players::vehicleCost(Object::MammothTank)[0]==220,"specialist vehicle prices");
+    // Resource-specific resupply is atomic and never replenishes an unselected gun.
+    w.startLanMatch(MapData::teamScenario(),{0,1},1);w.setInitialResources(Economy::sandboxStock);
+    require(!w.deployPlayer(1,Object::PistolSoldier,Object::FlamethrowerTank),"fuel fixture");
+    auto& flame=const_cast<CombatUnit&>(w.controlled());
+    flame.ammo=Weapons::Ammunition(Weapons::AmmoSpec{0,0,1.f});
+    w.setInitialResources({20,20,20,4});
+    w.reloadWeapon();require(flame.ammo.empty()&&w.resources(0)==20&&w.resources(0,R::Fuel)==4,"fuel shortage has no partial debit");
+    w.setInitialResources({20,20,20,5});w.reloadWeapon();
+    require(flame.ammo.loaded()==50&&w.resources(0)==0&&w.resources(0,R::Fuel)==0&&w.resources(0,R::Metal)==20,"flame spends oil not metal for resupply");
+    w.startLanMatch(MapData::teamScenario(),{0,1},1);w.setInitialResources(Economy::sandboxStock);
+    require(!w.deployPlayer(1,Object::PistolSoldier,Object::MammothTank),"Mammoth ammo fixture");
+    auto& mammoth=const_cast<CombatUnit&>(w.controlled());
+    mammoth.secondary.ammo=Weapons::Ammunition(Weapons::AmmoSpec{0,0,1.f});
+    const int left=mammoth.ammo.loaded(),right=mammoth.rightBarrel.loaded();
+    w.selectTurret(Vehicles::TurretSlot::Secondary);w.setInitialResources({15,2,0,0});w.reloadWeapon();
+    require(!mammoth.secondary.ammo.empty()&&mammoth.ammo.loaded()==left&&mammoth.rightBarrel.loaded()==right&&w.resources(0)==0&&w.resources(0,R::Metal)==0,"paid MAG resupply independent of main guns");
+    w.selectTurret(Vehicles::TurretSlot::Main);mammoth.ammo=Weapons::Ammunition(Weapons::AmmoSpec{0,0,1.f});mammoth.nextBarrel=0;
+    const auto oldShots=w.shotCount();w.step({0,0,0,true},1.f/60.f);
+    require(w.shotCount()==oldShots+1&&mammoth.ammo.empty(),"empty cannon does not jam remaining barrel");
+    mammoth.nextBarrel=0;require(!w.playerAmmo().empty(),"HUD uses next functioning cannon");
+    w.startLanMatch(MapData::teamScenario(),{0,1},1);w.setInitialResources(Economy::sandboxStock);
+    require(!w.deployPlayer(1,Object::ShotgunSoldier),"engineer mine fixture");
+    require(std::string(w.deployMine(0.f))=="Anti-tank mine deployed"&&w.mineCount()==2,"mine spent");
+    require(!w.deployPlayer(1,Object::RifleSoldier)&&!w.deployPlayer(1,Object::ShotgunSoldier)&&w.mineCount()==2,"redeployment does not replenish mine kit");
+    std::cout<<"PASS economic balance, production rates, atomic oil resupply, independent Mammoth weapon banks and mine-kit preservation\n";
 }
 void checkWeaponOrigins(){
     constexpr float dt=1.f/60.f;
@@ -918,6 +1036,23 @@ MapData aiFixture(){
 void checkTacticalAI(){
     World w;CommanderAI ai;
     auto field=aiFixture();
+    for(const auto specialist:{Object::FlamethrowerTank,Object::MicrowaveTank}){
+        World probe;probe.startLanMatch(field,{0,0,1},1);probe.setInitialResources(Economy::sandboxStock);
+        require(!probe.deployPlayer(1,Object::PistolSoldier,specialist),"AI role fixture");
+        auto pos=probe.playerPosition();
+        auto targets=field;
+        auto place=[&](Object type,int dx,int dy){
+            int x=int(pos.x)+dx,y=int(pos.y)+dy;Cell c;c.object=type;c.team=1;c.offsetX=x%tile;c.offsetY=y%tile;targets.setCell(x/tile,y/tile,c);
+        };
+        place(Object::RifleSoldier,155,0);place(Object::HeavyTank,0,-155);
+        w.startLanMatch(targets,{0,0,1},1);w.setInitialResources(Economy::sandboxStock);
+        require(!w.deployPlayer(1,Object::PistolSoldier,specialist)&&!w.deployPlayer(2,Object::ShotgunSoldier),"AI specialist and engineer deployed");
+        ai.reset();
+        ai.decide(w,1,2,1,3);
+        auto target=ai.debug(1).target;
+        require(target!=0&&w.entity(target).type==(specialist==Object::FlamethrowerTank?Object::RifleSoldier:Object::HeavyTank),"AI selects specialist target with two visible choices");
+    }
+    ai.reset();
     // Two bots sharing a team: the dedicated engineer gets the first purchase.
     w.startLanMatch(field,{0,0,1},1);w.setInitialResources({500,100,10,100});
     ai.registerBot(1,2,1);ai.registerBot(2,6,2);
@@ -1017,12 +1152,15 @@ void checkTacticalAI(){
         World tankProbe;tankProbe.startLanMatch(field,{0,0,1},1);tankProbe.setInitialResources({2000,500,500,500});
         require(!tankProbe.deployPlayer(1,Object::PistolSoldier,vehicle),"tank fixture spawn");
         auto pos=tankProbe.playerPosition();auto combatMap=field;Cell target;target.team=1;
-        target.object=vehicle==Object::MammothTank?Object::RifleSoldier:Object::Hospital;
+        target.object=vehicle==Object::MammothTank?Object::RifleSoldier:Object::HeavyTank;
         int x=int(pos.x)/tile,y=int(pos.y-210)/tile;target.offsetX=int(pos.x)%tile;target.offsetY=int(pos.y-210)%tile;
         combatMap.setCell(x,y,target);
         w.startLanMatch(combatMap,{0,0,1},1);w.setInitialResources({2000,500,500,500});ai.reset();
         require(!w.deployPlayer(1,Object::PistolSoldier,vehicle)&&!w.deployPlayer(2,Object::ShotgunSoldier),"specialist AI and allied Engineer");
-        if(vehicle==Object::MammothTank)for(const auto& u:w.units())if(u.team==1&&u.type==Object::RifleSoldier)const_cast<CombatUnit&>(u).health=2000;
+        for(const auto& u:w.units())if(u.team==1&&u.type==target.object){
+            auto& fixture=const_cast<CombatUnit&>(u);fixture.health=2000;
+            if(vehicle==Object::MicrowaveTank)fixture.controller=maxPlayers+1; // stationary instrumented target
+        }
         bool secondaryFired=false;float maxHeat=0;unsigned shots=0;
         for(unsigned tick=1;tick<=600;++tick){
             runAIFrame(w,ai,{5},tick);
@@ -1081,7 +1219,7 @@ void checkBotLan(){
     const auto& u=a.entity(a.playerState(3).controlled());const auto& v=b.entity(b.playerState(3).controlled());
     require(u.alive()&&u.pos.x==v.pos.x&&u.pos.y==v.pos.y&&u.health==v.health,"AI exact client state");
     require(!host.aiDebug(a).empty()&&client.aiDebug(b).empty(),"AI debug visible on host only");
-    std::cout<<"PASS protocol 69 Expert bot lobby settings and 720 synchronized ticks\n";
+    std::cout<<"PASS protocol 70 Expert bot lobby settings and 720 synchronized ticks\n";
 }
 
 void checkPolish(const std::filesystem::path& root){
@@ -1310,6 +1448,18 @@ void checkLan(const std::filesystem::path& root){
     const auto& remote=b.entity(b.playerState(1).vehicle);
     require(a.controlled().microwave.overheated&&remote.microwave.overheated&&
             remote.microwave.heat==a.controlled().microwave.heat,"microwave lock and heat synchronized");
+    const auto victimId=a.playerState(2).controlled();
+    const int victimHp=a.entity(victimId).health;
+    require(victimHp>12,"LAN status fixture remains alive");
+    for(auto peer:{&a,&b}){
+        auto& victim=const_cast<CombatUnit&>(peer->entity(victimId));
+        victim.burnRemaining=burnDuration;victim.burnClock=0;victim.burnOwner=1;victim.burnTeam=a.team();victim.suppression=suppressionDuration;
+        const_cast<CombatUnit&>(peer->entity(peer->playerState(1).controlled())).disruption=disruptionDuration;
+    }
+    host.updateInput({});
+    for(int i=0;i<75;++i){host.advance(a,1.f/60.f);pump();client.advance(b,0.f);}
+    for(int i=0;i<50&&a.metrics().ticks!=b.metrics().ticks;++i){pump();client.advance(b,0.f);}
+    require(client.inMatch()&&a.metrics().ticks==b.metrics().ticks&&a.entity(victimId).health==victimHp-12&&a.entity(victimId).health==b.entity(victimId).health&&a.entity(victimId).burnRemaining==0&&b.entity(victimId).suppression==0&&a.controlled().disruption==0&&remote.disruption==0,"LAN status ticks and expiry synchronized");
     std::cout<<"PASS UDP discovery, TCP lobby, protocol "<<Network::lanProtocol<<" map download and synchronized match\n";
 }
 }
@@ -1317,7 +1467,7 @@ int main(){
     const auto root=std::filesystem::temp_directory_path()/("ap_regression_"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     try{
         std::filesystem::create_directories(root);
-        checkBundledMapSeed(root);checkMaps(root);checkLayeredCreator(root);checkBarrierLayer(root);checkLayerFade();checkBuildingFogRollback();checkExistingMaps();checkMatchMapSelection(root);checkWorld();checkLoot(root);checkExplosiveLoot();checkInfantryHealth();checkWeaponFeedback();checkMicrowave();checkMovingBeams();checkWeaponOrigins();checkCombatEffects();checkEngineerRepair();checkEngineerCapture();checkHQElectronics();checkTacticalAI();checkPolish(root);checkDestruction();checkLan(root);checkBotLan();
+        checkBundledMapSeed(root);checkMaps(root);checkLayeredCreator(root);checkBarrierLayer(root);checkLayerFade();checkBuildingFogRollback();checkExistingMaps();checkMatchMapSelection(root);checkWorld();checkLoot(root);checkExplosiveLoot();checkInfantryHealth();checkWeaponFeedback();checkMicrowave();checkMovingBeams();checkCombatBalance();checkEconomicBalance();checkWeaponOrigins();checkCombatEffects();checkEngineerRepair();checkEngineerCapture();checkHQElectronics();checkTacticalAI();checkPolish(root);checkDestruction();checkLan(root);checkBotLan();
         std::filesystem::remove_all(root);std::cout<<"ALL HEADLESS REGRESSIONS PASSED\n";return 0;
     }catch(const std::exception& e){std::cerr<<"FAIL: "<<e.what()<<"\n";std::filesystem::remove_all(root);return 1;}
 }

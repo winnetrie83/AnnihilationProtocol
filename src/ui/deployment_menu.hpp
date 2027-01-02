@@ -24,7 +24,7 @@ struct DeploymentMenu {
     // The caller routes purchases through World directly or through the LAN host.
     template<class Purchase> DeploymentAction draw(const Battlefield::World& world,const Rendering::GameAssets& assets,const Skin& skin,int sw,int sh,bool optional,Purchase purchase){
         using namespace Battlefield;
-        const float w=std::min(780.f,float(sw-32)),h=std::min(510.f,float(sh-32));
+        const float w=std::min(860.f,float(sw-32)),h=std::min(600.f,float(sh-32));
         const float x=(sw-w)/2,y=(sh-h)/2,half=(w-48)/2;
         skin.panel({x,y,w,h});
         Skin::label("DEPLOYMENT CENTER",{x+16,y+10,w-32,32},26,RAYWHITE,true);
@@ -37,7 +37,7 @@ struct DeploymentMenu {
         }
         Skin::label("INFANTRY",{x+16,y+77,half,23},18,GOLD);
         Skin::label("OPTIONAL VEHICLE",{x+32+half,y+77,half,23},18,GOLD);
-        const float row=std::min(36.f,(h-280)/float(Players::vehicles.size())-3.f);
+        const float row=std::min(36.f,(h-318)/float(Players::vehicles.size())-3.f);
         for(int i=0;i<5;++i){
             const auto& c=Players::classes[i];const Rectangle r{x+16,y+104+i*(row+3),half,row};
             const std::string label=std::string(roleName(c.type))+" | "+Economy::costLabel(c.cost);
@@ -55,11 +55,27 @@ struct DeploymentMenu {
         const auto& v=Players::vehicles[vehicle];const auto& spec=unitSpec(choice.type);
         const float details=y+104+Players::vehicles.size()*(row+3)+4;
         const auto portrait=[&](Object type,float left){const auto t=assets.unitBody(type,player.team);if(t.id){const float scale=48.f/std::max(t.width,t.height);DrawTexturePro(t,{0,0,float(t.width),float(t.height)},{left+24,details+26,t.width*scale,t.height*scale},{t.width*scale/2,t.height*scale/2},0,WHITE);}};
-        portrait(choice.type,x+16);
-        Skin::label(TextFormat("%s | %d HP | %.0f speed",choice.weapon,spec.health,spec.speed),{x+70,details,half-54,22},15);
-        Skin::label(driver?"Can drive vehicles":"Cannot drive vehicles",{x+70,details+23,half-54,22},15,driver?LIME:LIGHTGRAY);
-        if(vehicle){portrait(v.type,x+32+half);const auto& stats=Vehicles::model(tankTypeFor(v.type)).stats();Skin::label(TextFormat("%d HP | %.0f speed",unitSpec(v.type).health,stats.speed),{x+86+half,details,half-54,22},15);Skin::label(TextFormat("Range %.0f | Damage %d",stats.range,unitSpec(v.type).damage),{x+86+half,details+23,half-54,22},15);}
-        else Skin::label("Deploy as infantry",{x+32+half,details,half,22},15,LIGHTGRAY);
+        // Per-hit figures use the same balance helpers as actual simulation.
+        // Falloff, pellets, reloads and the Mammoth's secondary gun remain separate.
+        auto weaponDetails=[&](Object type,float left){
+            const auto& s=unitSpec(type);
+            const bool twin=type==Object::MammothTank;
+            const int damage=s.damage/(twin?2:1);
+            const float range=isTank(type)?s.driver.range:s.range;
+            const float cadence=isTank(type)?s.driver.fireInterval:s.interval;
+            portrait(type,left);
+            const float tx=left+54,tw=half-54;
+            Skin::label(TextFormat("HP %d | Speed %.0f | Armor %s",s.health,isTank(type)?s.driver.speed:s.speed,armorLabel(type)),{tx,details,tw,20},14);
+            Skin::label(TextFormat("Range %.0f | %.2f s / hit",range,cadence),{tx,details+20,tw,20},14);
+            Skin::label(TextFormat("Dmg: INF %d | ARM %d | BLD %d",
+                unitDamage(s.projectile,Object::RifleSoldier,damage),
+                unitDamage(s.projectile,Object::HeavyTank,damage),
+                buildingDamage(s.projectile,damage,type)),{left,details+43,half,20},14);
+            Skin::label(twin?"Per main shell; MAG separate":s.pellets>1?TextFormat("Per pellet (%d pellets / shot)",s.pellets):Weapons::areaBeam(s.projectile)?"Per pulse at close range":"Per projectile",{left,details+63,half,17},13,LIGHTGRAY);
+        };
+        weaponDetails(choice.type,x+16);
+        if(vehicle)weaponDetails(v.type,x+32+half);
+        else Skin::label(driver?"On foot; can drive vehicles":"On foot; cannot drive vehicles",{x+32+half,details,half,22},15,LIGHTGRAY);
         const auto total=Players::deploymentCost(choice.type,v.type);const bool affordable=world.canAfford(player.team,total);
         Skin::label(("Total: "+Economy::costLabel(total)).c_str(),{x+16,y+h-118,w-32,25},20,affordable?GOLD:RED,true);
         const bool valid=world.hasHQ(player.team)&&!world.teamEliminated(player.team)&&(world.needsDeployment(player.id)||world.canRedeploy(player.id));

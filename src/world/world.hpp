@@ -65,8 +65,9 @@ public:
     bool hasHQ(std::uint8_t team) const {return teamHasStructure(team,Object::MainBuilding);}
     void startLanMatch(const MapData& newMap,const std::vector<std::uint8_t>& teams,PlayerId localId);
     PlayerId localId() const{return localPlayerId;}
-    void setInitialResources(const Economy::ResourceCost& stock){for(auto& pile:teamResources)pile.resetTo(stock);}
+    void setInitialResources(const Economy::ResourceCost& stock){for(auto& pile:teamResources)pile.resetTo(stock);for(auto& income:passiveIncome)income.fill(0.f);}
     int resources(std::uint8_t team,Economy::ResourceType type=Economy::ResourceType::Credits) const {return team<teamResources.size()?teamResources[team].amount(type):0;}
+    float incomeRate(std::uint8_t team,Economy::ResourceType type) const;
     bool canAfford(std::uint8_t team,const Economy::ResourceCost& cost) const {return team<teamResources.size()&&teamResources[team].canAfford(cost); }
     bool repairSelected() const { return !inTank() && isEngineer(controlled().type) && localPlayer().repairSelected; }
     const std::vector<RepairBeam>& repairBeams() const {return beams;}
@@ -101,7 +102,7 @@ public:
     Vec playerAimOrigin() const;
     const Weapons::Ammunition& passengerAmmo() const{return controlled().secondary.ammo;}
     const Weapons::Ammunition& mainTankAmmo() const{return controlled().nextMainAmmo();}
-    const Weapons::Ammunition& playerAmmo() const{return secondarySelected()?passengerAmmo():controlled().nextMainAmmo();}
+    const Weapons::Ammunition& playerAmmo() const{return secondarySelected()?passengerAmmo():controlled().usableMainAmmo();}
     const char* reloadWeapon();
     bool hasSentry() const{return localPlayer().sentry;}
     int mineCount() const{return localPlayer().mines;}
@@ -235,6 +236,7 @@ private:
     void stepShots(float dt); void stepMines(float dt); void stepUnits(float dt);
     void checkEmptyTrigger(Players::PlayerState& player,bool fire);
     void stepMicrowaveHeat(float dt);
+    void stepCombatStatus(float dt);
     void stepInfantry(Players::PlayerState& player,Input input,float dt);
     void stepMounted(Players::PlayerState& player,Input input,PassengerInput passenger,float dt);
     bool fireTankWeapon(CombatUnit& unit,Vehicles::TurretSlot slot,float interval,float speed,float range,int damage);
