@@ -1,5 +1,6 @@
 #pragma once
 #include "lan.hpp"
+#include "match_map_selection.hpp"
 #include "ui_skin.hpp"
 #include "game_assets.hpp"
 namespace UI {
@@ -29,7 +30,9 @@ private:
     std::array<std::uint8_t,14> draftColors{};
     void clearPreview();
     void refreshPreview(const Network::Lan& lan);
-    void chooseMap(Network::Lan& lan,int direction);
+    Battlefield::MatchMapSearch search;
+    void chooseMap(int direction);
+    void finishMapSearch(Network::Lan& lan);
     void drawSettings(Network::Lan& lan,const Skin& skin,int sw,int sh);
     void drawColors(Network::Lan& lan,const Skin& skin,int sw,int sh);
     void section(const Skin& skin,Rectangle r,const char* text,Icon icon,int size)const;

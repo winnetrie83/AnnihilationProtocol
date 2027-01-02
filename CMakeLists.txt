@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
-project(AnnihilationProtocol VERSION 0.5.1 LANGUAGES C CXX)
-set(AP_RELEASE_VERSION "0.5.1")
+project(AnnihilationProtocol VERSION 0.5.2 LANGUAGES C CXX)
+set(AP_RELEASE_VERSION "0.5.2")
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -165,7 +165,8 @@ add_executable(AnnihilationProtocol
 target_include_directories(AnnihilationProtocol PRIVATE
     src/application src/common src/rendering src/tanks src/ui src/weapons src/world src/map src/editor src/entities src/players src/engine src/physics src/infantry src/resources src/settings src/economy src/network
 )
-target_link_libraries(AnnihilationProtocol PRIVATE raylib)
+find_package(Threads REQUIRED)
+target_link_libraries(AnnihilationProtocol PRIVATE raylib Threads::Threads)
 if(WIN32)
     target_link_libraries(AnnihilationProtocol PRIVATE user32 ws2_32 iphlpapi)
 endif()

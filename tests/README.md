@@ -1,4 +1,4 @@
-# Headless regression tests – Annihilation Protocol 0.5.1
+# Headless regression tests – Annihilation Protocol 0.5.2
 
 Run from the root of the full project (including its original maps).
 
@@ -53,7 +53,19 @@ the game first. Firewall or sandbox restrictions can prevent socket tests.
 Native graphics/audio, Windows build and discovery between physical machines
 are not verified by these tests. The CMD script is provided for target-PC testing.
 
-Extract the 0.5.1 source update over the full 0.5.0 project. Keep the original assets and maps. All clients should run the same game version on protocol 71.
+Extract the 0.5.2 update over 0.5.1 with the requirements update. Keep the original assets and maps. All clients should run the same game version on protocol 71.
+
+## 0.5.2 checks
+
+The automated suite verifies independent registry and map copies, nested previews, exception unwinding, invalid palettes, concurrent request rejection, selection in both directions, template wrap, deleted or invalid files and repeated cancellation and destruction.
+
+Manual acceptance on Windows with two PCs
+
+1. Host a lobby with several maps including an editor draft and a large playable map. Join from the second PC.
+2. Browse forward and backward. While loading, check that chat and drawing continue and that starting the match or requesting another map is disabled.
+3. Return to the menu during loading and reopen the lobby. Confirm the template is selected and no earlier result is applied.
+4. Choose different team colors. Compare the preview, HUD, unit colors and team assignments on both machines. Start a game and exit normally.
+5. Check terrain reset, object deletion and moving a building over its previous position. Try an invalid destination and verify that the original remains intact. Use a disposable map.
 
 ## New 0.5.1 regression coverage
 - Real moving/sprinting Phantom remains cloaked; only successful fire reveals, ten-second reactivation and dry trigger verified.

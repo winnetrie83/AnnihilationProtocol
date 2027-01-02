@@ -10,6 +10,16 @@ namespace Entities {
 // entries bewaart de eenheden in invoegvolgorde. all geeft de simulatie leestoegang zonder de vector te kopiëren.
 class Registry {
 public:
+    Registry() = default;
+    // Vereiste 23: 23. at least 2 copy constructors
+    // Bij World candidate = world in de LAN-code krijgt de kandidaat eigen eenheden.
+    // Kopieer ook de ID-grenzen zodat bestaande verwijzingen dezelfde eenheden vinden.
+    // De andere kopieconstructor staat in MapData (map_data.hpp).
+    Registry(const Registry&) = default;
+    Registry& operator=(const Registry&) = default;
+    Registry(Registry&&) noexcept = default;
+    Registry& operator=(Registry&&) noexcept = default;
+
     void clear() { entries.clear(); first=next; }
     void resetMatch() { entries.clear(); first=next=1; }
     EntityId add(Battlefield::CombatUnit value) {

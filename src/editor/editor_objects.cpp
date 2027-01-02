@@ -247,8 +247,18 @@ void Editor::objectInput(Rectangle area,float scale,Rectangle viewport){
         auto c=map.at(x,y);
         if(terrain&&c.terrainPrefabId&&c.terrainPrefabId!=editingPrefab){message="Select and edit the prefab instead";return;}
         remember();
-        if(terrain){c.terrain=c.terrainPrefabId?c.terrainUnderlay:Terrain::Grass;c.terrainRotation=c.terrainPrefabId?c.terrainUnderlayRotation:0;c.prefabTerrain=false;c.terrainPrefabId=0;c.terrainUnderlay=Terrain::Grass;c.terrainUnderlayRotation=0;}
-        else c.clearObject();map.setCell(x,y,c);
+        if (terrain) {
+            c.terrain = c.terrainPrefabId ? c.terrainUnderlay : Terrain::Grass;
+            c.terrainRotation = c.terrainPrefabId ? c.terrainUnderlayRotation : 0;
+            c.prefabTerrain = false;
+            c.terrainPrefabId = 0;
+            c.terrainUnderlay = Terrain::Grass;
+            c.terrainUnderlayRotation = 0;
+        } else {
+            c.clearObject();
+        }
+        // Zowel een herstelde tegel als een gewist object moet terug naar de kaart.
+        map.setCell(x,y,c);
         selectedPrefab=0;selection.clear();syncSelection();dirty=true;message=terrain?"Tile reset":"Object deleted";return;
     }
     if(mode==Mode::Terrain&&IsMouseButtonDown(MOUSE_BUTTON_LEFT)){

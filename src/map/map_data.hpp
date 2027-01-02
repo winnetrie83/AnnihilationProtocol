@@ -194,7 +194,7 @@ public:
     int playerCapacity() const;
     std::vector<std::uint8_t> spawnTeams() const;
     // Vereiste 23: 23. at least 2 copy constructors
-    // movePrefab kopieert de kaart inclusief de vectoren voor een veilige proefplaatsing. Dit is één expliciete kopieconstructor.
+    // movePrefab kopieert de kaart inclusief de vectoren voor een veilige proefplaatsing. Zie ook Registry in entity_registry.hpp.
     MapData(const MapData& other) = default;
     MapData& operator=(const MapData& other) = default;
     MapData(MapData&&) noexcept = default;

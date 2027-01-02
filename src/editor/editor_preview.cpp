@@ -37,7 +37,16 @@ void Editor::drawSelection(Rectangle area,float scale,const Rendering::GameAsset
     if(mode==Mode::Prefab){
         int x0,y0,x1,y1;if(!prefabBounds(x0,y0,x1,y1))return;
         int ox=snap?(int((mouse.x-area.x)/scale)%tile/gridStep)*gridStep:int((mouse.x-area.x)/scale)%tile,oy=snap?(int((mouse.y-area.y)/scale)%tile/gridStep)*gridStep:int((mouse.y-area.y)/scale)%tile;
-        for(int b=0;b<prefabBrush->height();++b)for(int a=0;a<prefabBrush->width();++a){const auto& c=prefabBrush->at(a,b);if(c.prefabTerrain||c.terrainPrefabId||c.terrain!=Terrain::Grass)ox=oy=0;}bool valid=stamp(x,y,false,ox,oy);Color tint=Fade(valid?WHITE:RED,.55f);
+        // Een prefab met terrein moet exact op het tegelraster blijven.
+        for (int b=0; b<prefabBrush->height(); ++b) {
+            for (int a=0; a<prefabBrush->width(); ++a) {
+                const auto& c = prefabBrush->at(a,b);
+                if (c.prefabTerrain || c.terrainPrefabId || c.terrain!=Terrain::Grass)
+                    ox = oy = 0;
+            }
+        }
+        const bool valid = stamp(x,y,false,ox,oy);
+        Color tint = Fade(valid ? WHITE : RED,.55f);
         Camera2D camera{};camera.offset={area.x,area.y};camera.zoom=scale;BeginMode2D(camera);
         struct PreviewPart{int x,y;Cell cell;};
         std::vector<PreviewPart> parts;

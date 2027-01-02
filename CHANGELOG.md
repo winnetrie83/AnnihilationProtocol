@@ -1,3 +1,10 @@
+## 0.5.2 - C++ ownership and background map selection
+- Hosts can browse maps while the lobby keeps processing frames and network events. The search reads and validates files off the main thread. The lobby commits the result and builds the preview.
+- Prevent overlapping searches and starting a match during loading. Discard pending results on exit and wait for the worker before reusing its cancellation flag.
+- Encapsulate the team palette and UI font handle. Restore preview colors automatically and document independent map and entity copies.
+- Clarify prefab moves and two ambiguous editor branches. Add ownership, cancellation and map-selection tests.
+- Apply over 0.5.1 with the requirements update. Protocol 71 and map format 20 are unchanged.
+
 ## 0.5.1 - Infantry, Teamplay & Match Reports
 - Faster infantry (+15% base), stamina-limited sprint, Phantom cloaks while moving and becomes visible for ten seconds after an actual shot.
 - Sustained flame creates bounded, temporary, non-stacking ground fire with cover-aware infantry damage. Assault frag and Engineer smoke grenades; anti-tank moving spread.

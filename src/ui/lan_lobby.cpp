@@ -24,13 +24,34 @@ LanLobby::LanLobby(const Rendering::GameAssets& source):assets(source){
 LanLobby::~LanLobby(){clearPreview();}
 void LanLobby::clearPreview(){if(preview.id)UnloadRenderTexture(preview);preview={};previewRevision=0;}
 void LanLobby::open(bool host,Network::Lan& lan,const std::string& commander){
+    search.cancel();
     name=commander;selectedHost.clear();hostOffset=0;
     clearPreview();hosting=host;mapIndex=0;settingsOpen=colorsOpen=false;focus=Address;chatOffset=0;chatText.clear();feedback.clear();lan.close();lan.setMapDirectory(mapsPath());
     if(host){lan.setName(name);maps=Battlefield::MapFile(mapsPath()).list();lan.host(Battlefield::MapData::teamScenario());}
 }
-void LanLobby::chooseMap(Network::Lan& lan,int direction){
-    int skipped=0;
-    auto choice=Battlefield::nextMatchMap(Battlefield::MapFile(mapsPath()),maps,mapIndex,direction,skipped);
+void LanLobby::chooseMap(int direction) {
+    try {
+        if (search.start(Battlefield::MapFile(mapsPath()), maps, mapIndex, direction))
+            feedback = "Checking map files...";
+    } catch (const std::exception& e) {
+        feedback = std::string("Cannot start map search: ") + e.what();
+    }
+}
+
+void LanLobby::finishMapSearch(Network::Lan& lan) {
+    // Vereiste 48: 48. useful exception handling
+    // future::get geeft fouten van de worker hier door. De vorige kaart blijft
+    // geselecteerd als het lezen faalt. Alleen de host publiceert een geldige kaart.
+    std::optional<Battlefield::MapSearchResult> result;
+    try {
+        result = search.poll();
+    } catch (const std::exception& e) {
+        feedback = std::string("Map search failed: ") + e.what();
+        return;
+    }
+    if (!result) return;
+    const auto& choice = result->choice;
+    const int skipped = result->skipped;
     if(!choice){
         feedback=skipped?"No other match maps (need 2+ team HQs or valid files)":"No other maps found";
         return;
@@ -48,7 +69,7 @@ void LanLobby::refreshPreview(const Network::Lan& lan){
     const int w=std::max(1,int(map->width()*Battlefield::tile*scale)),h=std::max(1,int(map->height()*Battlefield::tile*scale));
     preview=LoadRenderTexture(w,h);if(!preview.id)return;
     previewRevision=lan.mapVersion();previewColors=lan.colors();previewRandom=lan.settings().randomSpawn;
-    const auto saved=Vehicles::teamColors;Vehicles::assignTeamColors(lan.colors());
+    const Vehicles::PreviewPalette previewPalette(lan.colors());
     BeginTextureMode(preview);ClearBackground(ink);Camera2D camera{};camera.zoom=scale;BeginMode2D(camera);
     using namespace Battlefield;
     for(int y=0;y<map->height();++y)for(int x=0;x<map->width();++x){const auto& c=map->at(x,y);const auto t=assets.terrain[int(c.terrain)];DrawTexturePro(t,{0,0,float(t.width),float(t.height)},{float(x*tile),float(y*tile),float(tile),float(tile)},{0,0},0,WHITE);}
@@ -57,7 +78,7 @@ void LanLobby::refreshPreview(const Network::Lan& lan){
     EndMode2D();
     // HQ markers remain legible on large maps even when the sprites are tiny.
     for(int y=0;y<map->objectRows();++y)for(int x=0;x<map->width();++x){const auto& c=map->at(x,y);if(c.object==Object::MainBuilding&&c.team<neutralTeam){float px=(x*tile+c.offsetX)*scale,py=(map->physicalY(y)*tile+c.offsetY)*scale;Color color=previewRandom?Theme::muted:teamSwatches[lan.colors()[c.team]];DrawCircleLines(int(px),int(py),std::max(6.f,spawnRadius*scale),color);DrawCircle(int(px),int(py),4,color);UI::drawText(TextFormat("HQ %u",unsigned(c.team)+1),int(px+6),int(py-10),10,color);}}
-    EndTextureMode();Vehicles::assignTeamColors(saved);
+    EndTextureMode();
 }
 void LanLobby::section(const Skin& skin,Rectangle r,const char* title,Icon icon,int size)const{
     skin.header(r);
@@ -80,6 +101,8 @@ void LanLobby::input(const Skin& skin,Rectangle r,std::string& value,Focus field
 bool LanLobby::draw(Network::Lan& lan,Battlefield::World& world,const Skin& skin,int sw,int sh){
     using State=Network::Lan::State;
     const bool active=lan.state()==State::HostLobby||lan.state()==State::ClientLobby;
+    if (hosting && lan.state() == State::HostLobby) finishMapSearch(lan);
+    else search.cancel();
     if(active)refreshPreview(lan);else {clearPreview();settingsOpen=colorsOpen=false;}
     DrawRectangleRec({0,0,float(sw),float(sh)},Theme::background);
     const float w=float(sw),h=float(sh),m=12,g=10;
@@ -109,7 +132,7 @@ bool LanLobby::draw(Network::Lan& lan,Battlefield::World& world,const Skin& skin
         }else if(hosting&&lan.state()==State::Failed){if(button(skin,{r.x+20,r.y+115,r.width-40,40},"RETRY HOSTING",Play,Theme::download))open(true,lan,name);}
         else text("Connecting to LAN host...",{r.x+20,r.y+90,r.width-40,45},20,cyan,true);
         text(lan.message(),{details.x+10,details.y+details.height-44,details.width-20,34},15,lan.state()==State::Failed?RED:muted,true);
-        if(button(skin,{m,h-52,144,36},"BACK",Left,muted)||IsKeyPressed(KEY_ESCAPE)){lan.close();return true;}return false;
+        if(button(skin,{m,h-52,144,36},"BACK",Left,muted)||IsKeyPressed(KEY_ESCAPE)){search.cancel();lan.close();return true;}return false;
     }
     const bool free=!settingsOpen&&!colorsOpen;
     const float top=86,chatH=std::clamp(h*.27f,150.f,300.f),bottom=h-24-g-chatH,mainH=bottom-top,leftW=std::floor((w-2*m-2*g)*.28f),rightW=std::floor((w-2*m-2*g)*.24f),centerW=w-2*m-2*g-leftW-rightW;
@@ -120,10 +143,15 @@ bool LanLobby::draw(Network::Lan& lan,Battlefield::World& world,const Skin& skin
     if(lan.preview()&&preview.id){const float scale=std::min((area.width-8)/preview.texture.width,(area.height-8)/preview.texture.height);float pw=preview.texture.width*scale,ph=preview.texture.height*scale;DrawTexturePro(preview.texture,{0,0,float(preview.texture.width),-float(preview.texture.height)},{area.x+(area.width-pw)/2,area.y+(area.height-ph)/2,pw,ph},{0,0},0,WHITE);}
     else{Skin::icon(symbols[Lock],{area.x+area.width/2-20,area.y+area.height/2-44,40,40},muted);text(lan.downloadingMap()?"Receiving map...":"Preview locked",{area.x+5,area.y+area.height/2,area.width-10,22},17,muted,true);if(lan.downloadingMap())skin.bar({area.x+15,area.y+area.height/2+27,area.width-30,12},lan.downloadPercent()/100.f,false,true);}
     const float mapY=area.y+area.height+7;
-    if(hosting){if(button(skin,{left.x+10,mapY,30,30},"",Left,cyan,free))chooseMap(lan,-1);if(button(skin,{left.x+left.width-40,mapY,30,30},"",Right,cyan,free))chooseMap(lan,1);}
+    if (hosting) {
+        const bool selectable = free && !search.busy();
+        if (button(skin,{left.x+10,mapY,30,30},"",Left,cyan,selectable)) chooseMap(-1);
+        if (button(skin,{left.x+left.width-40,mapY,30,30},"",Right,cyan,selectable)) chooseMap(1);
+    }
     text(lan.mapTitle(),{left.x+(hosting?44:10),mapY,left.width-(hosting?88:20),30},21,RAYWHITE,true);
     text(TextFormat("%d x %d tiles   |   %d teams",lan.mapWidth(),lan.mapHeight(),int(lan.teams().size())),{left.x+10,mapY+32,left.width-20,24},15,muted,true);
-    if(lan.preview())text("MAP INSTALLED",{left.x+10,mapY+60,left.width-20,31},18,mint,true);
+    if(search.busy())text("LOADING MAP...",{left.x+10,mapY+60,left.width-20,31},18,cyan,true);
+    else if(lan.preview())text("MAP INSTALLED",{left.x+10,mapY+60,left.width-20,31},18,mint,true);
     else if(button(skin,{left.x+10,mapY+58,left.width-20,36},lan.downloadingMap()?TextFormat("DOWNLOADING %d%%",lan.downloadPercent()):"DOWNLOAD MAP",Download,Theme::download,free&&!lan.downloadingMap()))lan.downloadMap();
     const auto& roster=lan.roster();auto own=std::find_if(roster.begin(),roster.end(),[&](const auto& s){return s.id==lan.localId();});const bool ready=own!=roster.end()&&own->ready,verified=own!=roster.end()&&own->mapPercent==100&&lan.preview();
     const float rowH=std::min(45.f,(center.height-76)/Battlefield::maxPlayers),cw=center.width-20;
@@ -175,10 +203,10 @@ bool LanLobby::draw(Network::Lan& lan,Battlefield::World& world,const Skin& skin
     input(skin,{chat.x+10,inputY,chat.width-90,26},chatText,Chat,"Type a message...",free);if(button(skin,{chat.x+chat.width-75,inputY,65,26},"SEND",IconCount,cyan,free&&!chatText.empty())||(free&&focus==Chat&&!chatText.empty()&&IsKeyPressed(KEY_ENTER))){lan.sendChat(chatText);chatText.clear();chatOffset=0;}
     section(skin,actions,"MATCH CONTROL",Play,16);const float aw=(actions.width-28)/3,ay=actions.y+43;
     if(button(skin,{actions.x+8,ay,aw,49},ready?"NOT READY":"READY",Check,Theme::ready,free&&verified))lan.setReady(!ready);
-    if(button(skin,{actions.x+14+aw,ay,aw,49},hosting?"START MATCH":"HOST STARTS",Play,Theme::start,free&&hosting&&lan.canStart()))lan.start(world);
-    if(button(skin,{actions.x+20+aw*2,ay,aw,49},"BACK",Left,muted,free)||(free&&IsKeyPressed(KEY_ESCAPE))){lan.close();return true;}
+    if(button(skin,{actions.x+14+aw,ay,aw,49},hosting?"START MATCH":"HOST STARTS",Play,Theme::start,free&&hosting&&!search.busy()&&lan.canStart()))lan.start(world);
+    if(button(skin,{actions.x+20+aw*2,ay,aw,49},"BACK",Left,muted,free)||(free&&IsKeyPressed(KEY_ESCAPE))){search.cancel();lan.close();return true;}
     text(feedback.empty()?(hosting?"All teams need players; everyone must be ready":lan.message()):feedback,{actions.x+9,ay+55,actions.width-18,32},14,muted,true);
-    skin.field({0,h-24,w,24});text(std::string(hosting?(lan.singleplayer()?"SINGLEPLAYER  |  LOCAL MATCH":"HOST  |  TCP 27643  |  ipconfig for local IP"):"CONNECTED  |  "+address+":27643"),{m,h-24,w*.60f,24},13,muted);text(TextFormat("LAN PROTOCOL %d  /  v0.5.1",Network::lanProtocol),{w*.66f,h-24,w*.34f-m,24},13,cyan,true);
+    skin.field({0,h-24,w,24});text(std::string(hosting?(lan.singleplayer()?"SINGLEPLAYER  |  LOCAL MATCH":"HOST  |  TCP 27643  |  ipconfig for local IP"):"CONNECTED  |  "+address+":27643"),{m,h-24,w*.60f,24},13,muted);text(TextFormat("LAN PROTOCOL %d  /  v0.5.2",Network::lanProtocol),{w*.66f,h-24,w*.34f-m,24},13,cyan,true);
     if(!free){if(settingsOpen)drawSettings(lan,skin,sw,sh);else if(colorsOpen)drawColors(lan,skin,sw,sh);}
     return false;
 }

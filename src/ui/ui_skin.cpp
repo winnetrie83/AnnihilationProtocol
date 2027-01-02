@@ -4,8 +4,17 @@
 #include <string>
 namespace UI {
 namespace {
-Font sharedFont{};
-Font activeFont(){return sharedFont.texture.id?sharedFont:GetFontDefault();}
+// Vereiste 12: 12. no globals, but statics if needed
+// Skin bezit het lettertype. De tekenfuncties delen op de UI-thread alleen
+// deze lokale statische handle, die Skin vóór UnloadFont weer leegmaakt.
+Font& sharedFont() {
+    static Font handle{};
+    return handle;
+}
+Font activeFont() {
+    const auto& font = sharedFont();
+    return font.texture.id ? font : GetFontDefault();
+}
 float spacing(int size){return std::max(.5f,size/32.f);}
 }
 void drawText(const char* text,int x,int y,int size,Color color){
@@ -39,11 +48,11 @@ Skin::Skin(const std::filesystem::path& assets) {
         if(!std::filesystem::is_regular_file(path))continue;
         int glyphs[224];for(int i=0;i<224;++i)glyphs[i]=32+i;
         Font loaded=LoadFontEx(path.string().c_str(),64,glyphs,224);
-        if(loaded.texture.id&&loaded.texture.id!=GetFontDefault().texture.id){font=loaded;SetTextureFilter(font.texture,TEXTURE_FILTER_BILINEAR);sharedFont=font;break;}
+        if(loaded.texture.id&&loaded.texture.id!=GetFontDefault().texture.id){font=loaded;SetTextureFilter(font.texture,TEXTURE_FILTER_BILINEAR);sharedFont()=font;break;}
     }
     if(!font.texture.id)TraceLog(LOG_WARNING,"Kenney Future.ttf missing or invalid; extract UIPack.zip into assets/ or place the supplied font in assets/UITheme/");
 }
-Skin::~Skin(){sharedFont={};if(font.texture.id)UnloadFont(font);}
+Skin::~Skin(){sharedFont()={};if(font.texture.id)UnloadFont(font);}
 void Skin::stretch(Texture2D t,Rectangle r,Color tint) {
     if(r.width<=0||r.height<=0||!t.id)return;
     DrawTexturePro(t,{0,0,float(t.width),float(t.height)},r,{0,0},0,tint);

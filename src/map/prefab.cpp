@@ -135,19 +135,56 @@ void MapData::removePrefab(int id,bool ungroup){
 // Vereiste 60: 60. a nice extra that you think that should deserve grading (stuff you put time in and is not rewarded by an item above)
 // Een samengesteld gebouw verhuist als één geheel met terrein, objecten en botsingsgrenzen.
 // Een ongeldige bestemming laat de originele kaart intact. De editor hoeft geen halve verplaatsing terug te draaien.
-bool MapData::movePrefab(int id,int dx,int dy){
-    const auto parts=prefabParts(id);if(parts.empty()||(!dx&&!dy))return false;
-    if(!parts.terrain.empty()&&(dx%tile||dy%tile))return false;
+bool MapData::movePrefab(int id, int dx, int dy) {
+    const auto parts = prefabParts(id);
+    if (parts.empty() || (!dx && !dy)) return false;
+    if (!parts.terrain.empty() && (dx%tile || dy%tile)) return false;
+
     // Vereiste 28: 28. useful usage of "this" (if the code does not work without it)
-    // *this is de volledige huidige kaart. We verplaatsen de onderdelen op een kopie en vervangen *this pas als alle controles slagen.
-    MapData next=*this;next.removePrefab(id);
-    for(auto [x,y]:parts.terrain){int xx=x+dx/tile,yy=y+dy/tile;if(xx<0||yy<0||xx>=width()||yy>=height())return false;
-        auto dest=next.at(xx,yy);if(dest.terrainPrefabId)return false;const auto& src=at(x,y);dest.terrainUnderlay=dest.terrain;dest.terrainUnderlayRotation=dest.terrainRotation;dest.terrain=src.terrain;dest.terrainRotation=src.terrainRotation;dest.prefabTerrain=src.prefabTerrain;dest.terrainPrefabId=id;next.setCell(xx,yy,dest);}
-    for(auto [x,y]:parts.objects){auto c=at(x,y);int wx=x*tile+c.offsetX+dx,wy=physicalY(y)*tile+c.offsetY+dy;
-        if(wx<0||wy<0||wx>=width()*tile||wy>=height()*tile)return false;
-        c.offsetX=wx%tile;c.offsetY=wy%tile;if(next.placeObject(wx/tile,wy/tile,c)<0)return false;}
-    try{for(auto b:parts.barriers){b.x+=dx;b.y+=dy;next.addBarrier(b);}}catch(const std::exception&){return false;}
-    *this=std::move(next);return true;
+    // *this is de volledige huidige kaart. We verplaatsen de onderdelen op een
+    // kopie en vervangen *this pas als alle controles slagen.
+    MapData next = *this;
+    next.removePrefab(id);
+
+    // Lees de bron steeds uit de oorspronkelijke kaart, ook bij overlap.
+    for (auto [x,y] : parts.terrain) {
+        const int xx = x + dx/tile;
+        const int yy = y + dy/tile;
+        if (xx<0 || yy<0 || xx>=width() || yy>=height()) return false;
+        auto dest = next.at(xx,yy);
+        if (dest.terrainPrefabId) return false;
+        const auto& src = at(x,y);
+        dest.terrainUnderlay = dest.terrain;
+        dest.terrainUnderlayRotation = dest.terrainRotation;
+        dest.terrain = src.terrain;
+        dest.terrainRotation = src.terrainRotation;
+        dest.prefabTerrain = src.prefabTerrain;
+        dest.terrainPrefabId = id;
+        next.setCell(xx,yy,dest);
+    }
+
+    // Losse objecten behouden hun pixelpositie binnen de nieuwe tegel.
+    for (auto [x,y] : parts.objects) {
+        auto c = at(x,y);
+        const int wx = x*tile + c.offsetX + dx;
+        const int wy = physicalY(y)*tile + c.offsetY + dy;
+        if (wx<0 || wy<0 || wx>=width()*tile || wy>=height()*tile) return false;
+        c.offsetX = wx%tile;
+        c.offsetY = wy%tile;
+        if (next.placeObject(wx/tile,wy/tile,c)<0) return false;
+    }
+
+    try {
+        for (auto barrier : parts.barriers) {
+            barrier.x += dx;
+            barrier.y += dy;
+            next.addBarrier(barrier);
+        }
+    } catch (const std::exception&) {
+        return false;
+    }
+    *this = std::move(next);
+    return true;
 }
 bool MapData::transformPrefab(int id,int quarterTurns,float factor){
     const auto parts=prefabParts(id);

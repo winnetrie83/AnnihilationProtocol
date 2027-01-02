@@ -1,4 +1,5 @@
 #include "map_data.hpp"
+#include "team_color.hpp"
 #include "bundled_maps.hpp"
 #include "asset_categories.hpp"
 #include "map_file.hpp"
@@ -266,6 +267,98 @@ void checkExistingMaps(){
     }
     std::cout<<"Legacy map files tested: "<<count<<"\n";
 }
+// Vereiste 53: 53. test-driven development (= written test plan or unit tests)
+// Controleer dat een kandidaatwereld onafhankelijk is en dat tijdelijke kleuren
+// zelfs bij een uitzondering terugkeren naar de oorspronkelijke indeling.
+void checkCppOwnership() {
+    Entities::Registry original;
+    original.add(CombatUnit{Object::LightTank,{},0});
+    original.clear();
+    CombatUnit unit{Object::LightTank,{},0};
+    unit.health = 75;
+    const auto id = original.add(unit);
+    Entities::Registry copy(original);
+    copy.at(id).health = 5;
+    require(original.at(id).health == 75, "registry owns independent units");
+    require(copy.add(unit) == id+1 && original.all().size() == 1, "registry copies ID bounds");
+    MapData draft(12,12);
+    MapData candidate(draft);
+    Cell cell;
+    cell.terrain = Terrain::Sand;
+    candidate.setCell(2,2,cell);
+    require(draft.at(2,2).terrain != candidate.at(2,2).terrain, "independent map cells");
+    std::cout << "PASS independent Registry and MapData copies with preserved IDs\n";
+
+    using namespace Vehicles;
+    TeamColors base{};
+    for (unsigned i=0; i<base.size(); ++i) base[i] = colorForTeam(i);
+    auto swapped = base;
+    std::swap(swapped[0],swapped[1]);
+    try {
+        PreviewPalette outer(swapped);
+        require(colorForTeam(0)==base[1], "preview applies alternate colors");
+        {
+            PreviewPalette inner(base);
+            require(colorForTeam(0)==base[0], "nested preview");
+        }
+        auto bad = base;
+        bad[1] = bad[0];
+        require(!assignTeamColors(bad), "reject duplicate color");
+        bad[1] = 14;
+        require(!assignTeamColors(bad) && colorForTeam(0)==base[1], "reject out-of-range color");
+        throw std::logic_error("leave preview");
+    } catch (const std::logic_error&) {}
+    for (unsigned i=0; i<base.size(); ++i)
+        require(colorForTeam(i)==base[i], "restore palette on unwind");
+    require(colorForTeam(14)==14, "neutral color");
+    std::cout << "PASS nested, invalid and interrupted preview palettes\n";
+}
+
+MapSearchResult waitForMap(MatchMapSearch& search) {
+    const auto deadline = std::chrono::steady_clock::now()+std::chrono::seconds(10);
+    while (std::chrono::steady_clock::now()<deadline) {
+        if (auto result=search.poll()) return std::move(*result);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    throw std::runtime_error("map search timeout");
+}
+
+void checkBackgroundMaps(const MapFile& files,const std::vector<std::string>& names) {
+    MatchMapSearch search;
+    require(!search.busy() && !search.poll(), "initially idle");
+    require(!search.start(files,names,-1,1) && !search.start(files,names,5,1), "invalid index");
+    auto snapshot = names;
+    require(search.start(files,snapshot,0,1), "start background map load");
+    snapshot.clear();
+    require(search.busy() && !search.start(files,names,0,-1), "one pending result");
+    auto first = waitForMap(search);
+    require(first.choice && first.choice->index==3 && first.skipped==2, "snapshot and forward selection");
+    first.choice->map.validateMatch();
+    require(!search.busy() && !search.poll(), "consume result once");
+    require(search.start(files,names,0,-1), "reverse search");
+    auto reverse = waitForMap(search);
+    require(reverse.choice && reverse.choice->index==3 && reverse.skipped==1, "reverse selection");
+    require(search.start(files,names,3,1), "wrap search");
+    auto wrap = waitForMap(search);
+    require(wrap.choice && wrap.choice->index==0 && wrap.skipped==1, "template wrap");
+    require(search.start(files,{"missing","b_corrupt","a_draft"},0,1), "invalid files");
+    auto invalid = waitForMap(search);
+    require(!invalid.choice && invalid.skipped==3, "missing, corrupt and editor-only maps");
+    require(search.start(files,{},0,1) && !waitForMap(search).choice, "empty list");
+    std::cout << "PASS asynchronous map selection, snapshots, wrap and file errors\n";
+
+    const std::vector<std::string> many(512,"a_draft");
+    for (int i=0;i<32;++i) {
+        require(search.start(files,many,0,1), "restart after cancel");
+        search.cancel();
+        require(!search.busy() && !search.poll(), "discard old lobby result");
+        MatchMapSearch closing;
+        require(closing.start(files,many,0,-1), "destruction with pending job");
+    }
+    require(search.start(files,names,0,1) && waitForMap(search).choice.has_value(), "recover after cancel");
+    std::cout << "PASS background cancellation, destruction and restart\n";
+}
+
 void checkMatchMapSelection(const std::filesystem::path& root){
     const auto folder=root/"selection";
     MapFile files(folder);
@@ -288,6 +381,7 @@ void checkMatchMapSelection(const std::filesystem::path& root){
     require(back&&back->index==0&&skipped==2,"reverse wrap to template");
     require(!nextMatchMap(files,{"a_draft","b_corrupt","d_draft"},0,1,skipped)&&skipped==3,"all invalid keeps current template");
     require(!nextMatchMap(files,{},0,1,skipped)&&skipped==0,"empty directory keeps template");
+    checkBackgroundMaps(files,names);
     require(files.list()==names&&files.load("a_draft").spawnTeams().size()==1,"editor drafts untouched");
     std::ifstream corrupt(folder/"b_corrupt.json");std::string bytes;std::getline(corrupt,bytes);
     require(bytes=="invalid json","corrupt file unchanged");
@@ -1557,7 +1651,35 @@ int main(){
     const auto root=std::filesystem::temp_directory_path()/("ap_regression_"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     try{
         std::filesystem::create_directories(root);
-        checkBundledMapSeed(root);checkMaps(root);checkLayeredCreator(root);checkBarrierLayer(root);checkLayerFade();checkBuildingFogRollback();checkExistingMaps();checkMatchMapSelection(root);checkWorld();checkLoot(root);checkExplosiveLoot();checkInfantryHealth();checkWeaponFeedback();checkMicrowave();checkMovingBeams();checkCombatBalance();checkEconomicBalance();checkV051();checkWeaponOrigins();checkCombatEffects();checkEngineerRepair();checkEngineerCapture();checkHQElectronics();checkTacticalAI();checkPolish(root);checkDestruction();checkLan(root);checkBotLan();
+        checkCppOwnership();
+        checkBundledMapSeed(root);
+        checkMaps(root);
+        checkLayeredCreator(root);
+        checkBarrierLayer(root);
+        checkLayerFade();
+        checkBuildingFogRollback();
+        checkExistingMaps();
+        checkMatchMapSelection(root);
+        checkWorld();
+        checkLoot(root);
+        checkExplosiveLoot();
+        checkInfantryHealth();
+        checkWeaponFeedback();
+        checkMicrowave();
+        checkMovingBeams();
+        checkCombatBalance();
+        checkEconomicBalance();
+        checkV051();
+        checkWeaponOrigins();
+        checkCombatEffects();
+        checkEngineerRepair();
+        checkEngineerCapture();
+        checkHQElectronics();
+        checkTacticalAI();
+        checkPolish(root);
+        checkDestruction();
+        checkLan(root);
+        checkBotLan();
         std::filesystem::remove_all(root);std::cout<<"ALL HEADLESS REGRESSIONS PASSED\n";return 0;
     }catch(const std::exception& e){std::cerr<<"FAIL: "<<e.what()<<"\n";std::filesystem::remove_all(root);return 1;}
 }
