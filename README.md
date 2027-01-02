@@ -5,8 +5,8 @@
 Annihilation Protocol is een in ontwikkeling zijnde tank- en infanteriegame voor het vak C++ binnen de opleiding Elektronica-ICT aan Hogeschool PXL. Je bestuurt zelf een soldaat of voertuig, werkt samen met je team, verovert bouwplaatsen, beheert grondstoffen en probeert het vijandelijke team uit te schakelen. De ingebouwde map editor maakt het mogelijk om eigen speelvelden en herbruikbare objecten te ontwerpen.
 
 - **Auteur:** Timmy Verrept (Winnetrie)
-- **Huidige codeversie:** 0.4.2 (Microwave & ARGUS), boven op 0.4.1
-- **Mapformaat:** 20 | **LAN-protocol:** 64
+- **Huidige codeversie:** 0.4.4 (Combat Effects & Audio), toepasbaar op 0.4.2 en 0.4.3
+- **Mapformaat:** 20 | **LAN-protocol:** 66
 - **Repository:** [winnetrie83/AnnihilationProtocol](https://github.com/winnetrie83/AnnihilationProtocol)
 - **Ontwikkelstatus:** speelbaar prototype; verdere balans, tests en afwerking gepland.
 
@@ -36,18 +36,34 @@ Het speelveld wordt van bovenaf weergegeven. Infanterie beweegt vrij, terwijl ta
 | Medium | Algemeen inzetbaar | Balans tussen mobiliteit en vuurkracht |
 | Heavy | Zware aanval | Meer HP en een krachtig kanon |
 | Mammoth | Zwaarste voertuig | Dubbele hoofdloop, secundaire MAG-koepel, optionele tweede bemanning |
-| Flamethrower | Gevechten op korte afstand | Uitbreidende vlammenpulsen met 180 px bereik |
-| Microwave | Afstandsaanval | Onbeperkte straal met 520 px bereik, afnemende schade en een hittemeter |
+| Flamethrower | Gevechten op korte afstand | Uitwaaierende vlammenstraal met 180 px bereik |
+| Microwave | Afstandsaanval | Onbeperkte munitie, 520 px bereik, afnemende schade en een hittemeter |
 
-Alle zes tanktypes gebruiken dezelfde abstracte basisklasse `Vehicles::Tank`. De concrete klasse levert voertuigstatistieken; `CombatUnit` bewaart de actuele toestand van iedere eenheid. De vlammenwerper en microwavetank gebruiken pulsen die daadwerkelijk vooruit bewegen en door obstakels worden tegengehouden. De microwavepuls wordt zwakker naarmate ze verder reist.
+Alle zes tanktypes gebruiken dezelfde abstracte basisklasse `Vehicles::Tank`. De concrete klasse levert voertuigstatistieken en `CombatUnit` bewaart de actuele toestand van iedere eenheid.
+
+De Microwave Tank en de Flamethrower Tank richten tijdens het rijden één doorlopende straal vanuit de loop. Het voorste deel heeft tijd nodig om een doel te bereiken. Als je stopt met vuren, vliegt het laatste deel in de laatst gebruikte richting verder.
+
+De simulatie in `src/world/area_beams.cpp` controleert per stap negen banen op botsingen. Zo kan een deel van de straal door een deuropening terwijl de rest op de muur stopt. Interne pulsen bepalen wanneer een doel schade krijgt. Elke puls kan hetzelfde doel maar één keer raken, ook als meerdere banen het raken.
 
 **Microwave Tank**
 
-Je kunt onbeperkt vuren zolang je de straal laat afkoelen tussen salvo’s. De balk **Beam heat** en de boog rond het vizier tonen de hitte. Bij 75% worden beide oranje. Laat op dat moment de vuurknop los om af te koelen. Een al gestarte puls loopt nog even door.
+De straal heeft een dunne witblauwe kern met twee bewegende golven binnen de breedte van de loop. De schade neemt af met de afstand. Je kunt onbeperkt vuren zolang je de straal laat afkoelen tussen salvo’s. De balk **Beam heat** en de boog rond het vizier tonen de hitte. Bij 75% worden beide oranje. Laat op dat moment de vuurknop los om af te koelen.
 
 Na 6 seconden continu vuren vanuit koude toestand bereikt de tank 100% hitte. Een rood kruis in het vizier en een aftelling geven aan dat het wapen 4 seconden geblokkeerd is. Pas op 0% werkt de straal weer. Houd je de vuurknop ingedrukt, dan hervat de tank automatisch het vuren. De tank koelt ook af zonder bestuurder. Herladen, bevoorraden bij het HQ of van bestuurder wisselen kan de blokkering niet opheffen.
 
-De vlammenwerper heeft een bewegende kern, uitwaaierende vlammen, vonken en rook. Het bereik en de schade blijven gelijk. Daken bedekken projectielen, stralen en inslagen. Ook als een teamgenoot een dak laat vervagen, blijft het stuk van een straal onder de daktiles voor de speler buiten verborgen. Wie zelf onder het doorzichtige dak staat, ziet dat stuk wel.
+**Flamethrower Tank**
+
+De vlammen vormen een smalle hete kern aan de loop en waaieren naar de uiteinden uit. Vlamtongen aan de buitenkant bewegen trager dan de kern. Rook en vonken volgen de straal.
+
+**Dekking**
+
+Daken bedekken projectielen, stralen en inslagen. Ook als een teamgenoot een dak laat vervagen, blijft het stuk van een straal onder de daktiles voor de speler buiten verborgen. Wie zelf onder het doorzichtige dak staat, ziet dat stuk wel.
+
+**Wapens en inslagen**
+
+Schoten en vuurflitsen volgen de positie, richting en schaal van de afgebeelde loop. De dubbele Gatling- en raketkoepels wisselen van loop. De twee hoofdkanonnen van de Mammoth gebruiken de werkelijke opening van de gespiegelde lopen. Zit er een obstakel tussen de eenheid en de loopmond, dan stopt het schot bij dat obstakel en blijft de flits aan de andere kant weg.
+
+Metaal geeft korte vonken. Steen geeft stof en brokjes, hout geeft splinters. Raketten laten een uitwaaierend rookspoor achter en explosies hebben een korte drukgolf. Deeltjes en lichtflitsen zijn visueel en veroorzaken geen extra schade.
 
 De vijf infanterieklassen hebben sinds 0.4.1 dubbel zoveel HP.
 
@@ -63,7 +79,7 @@ De klassen, eenheden en wapens staan in `src/infantry/infantry_classes.hpp`, `sr
 
 **Repareren met de Engineer**
 
-Kies te voet de reparatiestraal met `2` en houd de vuurknop ingedrukt. Richt op een beschadigd gebouw, voertuig of een geschikte ondersteunende eenheid van je eigen team. De straal reikt 160 px en stopt bij het eerste obstakel. De energiebalk in de HUD en de ring rond het vizier tonen de persoonlijke voorraad.
+Kies te voet de reparatiestraal met `2` en houd de vuurknop ingedrukt. Richt op een beschadigd gebouw, voertuig of een geschikte ondersteunende eenheid van je eigen team. De straal vertrekt aan het uiteinde van het wapen en loopt door het vizier. Het bereik blijft 160 px vanaf het middelpunt van de Engineer. De straal stopt bij het eerste obstakel en kleurt groen bij actief herstel. De energiebalk in de HUD en de ring rond het vizier tonen de persoonlijke voorraad.
 
 Een volle lading van 100 energie herstelt in 20 seconden maximaal 1.000 HP. Elke 0,2 seconde herstelt de straal maximaal 10 HP voor 1 energie. Bij een blokkade, naast het doel of bij een volledig hersteld doel verbruik je niets. Je team behoudt zijn grondstoffen.
 
@@ -86,7 +102,7 @@ Er zijn maximaal **12 deelnemers** (mensen en AI samen), verdeeld over **2–4 t
 
 Numerieke gebouweffecten tellen maximaal vijf actieve exemplaren per soort mee. De actuele kosten, HP, bouwtijden en effecten staan in [structure_specs.hpp](src/world/structure_specs.hpp).
 
-Alleen een levende Engineer te voet kan een bouwplatform of neutrale vaste verdediging veroveren. Bij het naderen ziet hij een amberkleurige ring met een straal van 125 px. Zodra het middelpunt van zijn personage binnen de ring ligt, wordt deze mintgroen. Een boog toont de voortgang van het team.
+Alleen een levende Engineer te voet kan een bouwplatform of neutrale vaste verdediging veroveren. Bij het naderen ziet hij een amberkleurige ring met een straal van 125 px. Zodra het middelpunt van zijn personage binnen de ring ligt, wordt deze mintgroen. De rand is ononderbroken en blijft bij elke zoomstand twee schermpixels breed. De balk boven het gebouw of de koepel geeft de voortgang aan.
 
 | Doel | Tijd |
 |---|---:|
@@ -124,7 +140,9 @@ Open **Settings → Audio** en gebruik **Test voice** om het stemvolume van ARGU
 
 ARGUS meldt onder meer betwiste posities, de bouw van gebouwen, radarwijzigingen en aanvallen op het eigen HQ. Dringende berichten krijgen voorrang. Een waarschuwing voor hetzelfde aanhoudende gevaar wordt tijdelijk onderdrukt. Je hoort het afhaalsignaal voor grondstoffen alleen bij een werkelijke toename van de voorraad.
 
-Vijf persoonlijke meldingen geven informatie over je huidige wapen. In een Mammoth krijgt de schutter van het lege wapen de waarschuwing.
+Elk van de veertien wapengeluiden heeft drie varianten. De Mammoth geeft één knal per afgevuurde loop. Inslagen op staal en steen klinken verschillend. Het volume van een inslag volgt de regelaar **Impacts and explosions**. De geluiden van de speciale tankstralen gebruiken hun bestaande doorlopende audiokanalen.
+
+De volgende meldingen zijn persoonlijk. In een Mammoth krijgt de schutter van het lege wapen de waarschuwing.
 
 | ARGUS | Wanneer |
 |---|---|
@@ -133,8 +151,12 @@ Vijf persoonlijke meldingen geven informatie over je huidige wapen. In een Mammo
 | Overheated | De straal blokkeert bij 100% hitte. |
 | Weapon ready | De oververhitte straal is volledig afgekoeld. |
 | Energy depleted | De Engineer heeft de laatste energie voor de reparatiestraal verbruikt. |
+| Emergency ejection | Je wordt uit een vernietigd voertuig geslingerd. |
+| Ammunition replenished | Je hebt bij het HQ munitie aangekocht voor een leeg wapen. Gewoon herladen geeft geen melding. |
+| Mine armed | Je eigen mijn staat op scherp. |
+| Sentry recovered | Je hebt een bevriende sentry ontmanteld. |
 
-De waarschuwing voor een leeg wapen klinkt hoogstens eenmaal zolang je de vuurknop ingedrukt houdt. Snel opnieuw klikken herhaalt de melding niet meteen. Je bedient alle vijf de meldingen met de bestaande ARGUS-instellingen.
+De waarschuwing voor een leeg wapen klinkt hoogstens eenmaal zolang je de vuurknop ingedrukt houdt. Snel opnieuw klikken herhaalt de melding niet meteen. Je bedient deze meldingen met de bestaande ARGUS-instellingen.
 
 ### Soundtrack
 
@@ -158,7 +180,7 @@ De nummers staan lokaal in `assets/Annihilation Protocol Sounds/Music/` als ster
 
 ### Portable Windows-release (voor testers)
 
-Testers hebben **geen Qt Creator, compiler, CMake, raylib of internetverbinding** nodig voor singleplayer. Download de complete `AnnihilationProtocol_v0.4.2_Windows_x64_Portable.zip`, pak de volledige map uit en start `AnnihilationProtocol.exe`. De portable release is bedoeld voor 64-bit Windows 10/11. Voor LAN moet de speler zo nodig de Windows Firewall-toegang voor het vertrouwde privénetwerk toestaan; alle spelers gebruiken protocol 62. De executable is niet digitaal ondertekend.
+Testers hebben **geen Qt Creator, compiler, CMake, raylib of internetverbinding** nodig voor singleplayer. Download de complete `AnnihilationProtocol_v0.4.4_Windows_x64_Portable.zip`, pak de volledige map uit en start `AnnihilationProtocol.exe`. De portable release is bedoeld voor 64-bit Windows 10/11. Voor LAN moet de speler zo nodig de Windows Firewall-toegang voor het vertrouwde privénetwerk toestaan. Alle spelers gebruiken protocol 66. De executable is niet digitaal ondertekend.
 
 **Release maken (op de ontwikkel-pc, vanuit Windows CMD in de projecthoofdmap):**
 
@@ -217,7 +239,7 @@ Als de repository privé is, moet Git eerst toegang tot de repository hebben. Bi
 
 CMake kopieert `assets/` na het bouwen naar de uitvoermap. De ontwikkelbuild kent daarnaast de paden van de bronmap en kaarten. Kaarten worden in een ontwikkelomgeving opgeslagen in `maps/custom/`, herbruikbare objecten in `maps/objects/`; voor verpakte builds wordt zo nodig een schrijfbare app-data-map gebruikt.
 
-Pak de **bronupdate 0.4.2** uit in de hoofdmap van het volledige project 0.4.1, naast `CMakeLists.txt`. Overschrijf de meegeleverde bestanden, laat CMake opnieuw configureren en bouw de game. Voeg de vijf nieuwe WAV-bestanden toe aan de bestaande assets. De update laat je kaarten en instellingen ongemoeid. De bronupdate bevat geen uitvoerbaar bestand. Voor testers gebruik je de portable ZIP uit `dist/`. De host en alle clients moeten 0.4.2 met LAN-protocol 64 gebruiken. Kaartformaat 20 blijft behouden.
+Pak de **bronupdate 0.4.4** uit in de hoofdmap van het volledige project 0.4.2 of 0.4.3, naast `CMakeLists.txt`. Overschrijf de meegeleverde bestanden en voeg de inhoud van `assets/` samen met de bestaande map. De ZIP bevat ook de doorlopende stralen van 0.4.3. Laat CMake opnieuw configureren en bouw de game. Werk je nog met 0.4.0, pas dan eerst 0.4.1 en daarna 0.4.2 toe. De update laat je kaarten en instellingen ongemoeid. De bronupdate bevat geen uitvoerbaar bestand. Voor testers gebruik je de portable ZIP uit `dist/`. De host en alle clients moeten 0.4.4 met LAN-protocol 66 gebruiken. Kaartformaat 20 blijft behouden.
 
 **Problemen oplossen:** controleer bij ontbrekende textures of de volledige assetmap aanwezig is; bouw daarna opnieuw. Als FetchContent faalt, controleer internettoegang/GitHub of installeer raylib 5.5 lokaal. Bij linkerfouten controleer de compilerkit en de CMake-cache. Bij Windows LAN-problemen controleer de firewall en hetzelfde protocolnummer op alle computers.
 
@@ -494,9 +516,9 @@ Status: **Aanwezig** = implementatie zichtbaar; **Deels** = verdere verificatie,
 
 Deze release breidt de reproduceerbare C++17-tests uit in [tests/headless_regression.cpp](tests/headless_regression.cpp). Start de tests vanuit de repository met `bash tests/run_headless.sh` (Linux) of `tests\run_headless.cmd` (Windows CMD met MinGW). Raylib is niet vereist voor deze tests; het project behoudt één eigen CMake-target.
 
-De headless tests voor 0.4.2 zijn geslaagd onder Linux. Ze controleren de hitteopbouw, volledige afkoeling, uitstappen en opnieuw instappen, persoonlijke waarschuwingen voor lege wapens, de tien bestaande kaarten en prefabs, de HP van alle infanterieklassen, herstel van tanks en gebouwen, energieverbruik, laadtijden, verovering met een of twee Engineers, loot, AI en lokale TCP/UDP-synchronisatie. Alle 49 C++17-bronbestanden zijn afzonderlijk gecompileerd met de raylib 5.5-header. De editor geeft twee bestaande waarschuwingen voor inspringing.
+De headless tests voor 0.4.4 zijn geslaagd onder Linux. Ze controleren de looppositie, het richten met de Engineer, effecten per materiaal, rooksporen, bewegende en draaiende stralen, muurcontact, schade tijdens en na een salvo, de hitteopbouw, volledige afkoeling, uitstappen en opnieuw instappen, persoonlijke waarschuwingen voor lege wapens, de tien bestaande kaarten en prefabs, de HP van alle infanterieklassen, herstel van tanks en gebouwen, energieverbruik, laadtijden, verovering met een of twee Engineers, loot, AI en lokale TCP/UDP-synchronisatie. Alle 50 C++17-bronbestanden zijn afzonderlijk gecompileerd met de raylib 5.5-header. De editor geeft twee bestaande waarschuwingen voor inspringing.
 
-De vijf nieuwe stemmeldingen zijn via de raylib 5.5-audiocode afgespeeld op een virtuele audio-uitgang. Afzonderlijke ontwikkeltests controleerden de volgorde, ontvanger en prioriteit van radioberichten. Aanvullende tests met gesimuleerde raylib-tekenfuncties controleerden de hittebalk en het vizier op drie resoluties. Eerdere tests controleerden daken, gedeeltelijk zichtbare stralen, de veroveringsring en vlammen bij muren en openingen. Deze tijdelijke controles vallen buiten het headless script. Eerdere controles voor 0.3.6 en 0.4.0 omvatten het laden, ARGUS en het afspelen van alle vijf nummers via een virtuele audio-uitgang. De geluidsbalans op luidsprekers, native rendering, de Windows-release en LAN tussen fysieke machines vragen een test op de doelhardware.
+Aanvullende ontwikkeltests met gesimuleerde tekenfuncties controleerden 56 combinaties voor het veroveringsgebied op zeven zoomstanden en 180 situaties met daken. Een virtuele raylib 5.5-audiouitgang speelde de 50 nieuwe geluidsfragmenten en de vier nieuwe ARGUS-meldingen af. De radiotests controleerden onder meer de ontvanger, wachtrij, prioriteit en volume. Deze tijdelijke controles vallen buiten het headless script. Eerdere tests controleerden het laden, de hittebalk en het afspelen van alle vijf nummers via een virtuele audio-uitgang. De geluidsbalans op luidsprekers, native rendering, de Windows-release en LAN tussen fysieke machines vragen een test op de doelhardware.
 
 ### Praktische acceptatietest (nog uit te voeren op de doel-pc)
 
@@ -510,11 +532,14 @@ De vijf nieuwe stemmeldingen zijn via de raylib 5.5-audiocode afgespeeld op een 
 | Singleplayer met AI | Lobby start, juiste teams, deployment, gevecht en matchresultaat |
 | Twee pc's op LAN | Discovery of directe IP-join, chat, kaarttransfer, ready en gesynchroniseerde match |
 | Map editor | Terrain, overlap, prefab verplaatsen, undo/redo, save/load en playtest |
+| Rijdend schieten | Rijd dwars op de schietrichting en draai de koepel. Controleer bij beide tanks of de straal zonder verspringende stukken aansluit op de loop en aan de rand van een deur stopt. |
 | Microwave Tank | Na 6 seconden vuren blokkeert de straal 4 seconden. Controleer de hittebalk, het vizier en de meldingen bij 75%, 100% en 0%. |
 | Persoonlijke stemmeldingen | Probeer een leeg wapen af te vuren en gebruik de reparatiestraal tot de energie op is. Controleer in LAN dat alleen de juiste speler de melding hoort. |
 | Alle zes tanks | Beweging, koepel, munitie en schieten; specialiststralen hebben correcte vorm en schade |
 | Dekking | Van buitenaf blijft het deel onder het dak verborgen, ook bij een teamgenoot binnen. Controleer kogels, microwave, vlammen en reparatiestraal vanuit beide posities. |
-| Engineer | Controleer de ring en voortgang bij 125 px. Herstel een tank en het HQ zonder metaal, laat de voorraad leeglopen en controleer automatisch opladen. |
+| Engineer | Controleer de doorlopende ring bij 125 px en de voortgangsbalk boven het doel. Draai rond een tank en controleer de reparatiestraal vanaf de loop tot het vizier. Test energieverbruik, herstel en automatisch opladen. |
+| Gevechtseffecten | Schiet op hout, steen en metaal. Controleer het verschil in beeld en geluid en volg een raket van loop tot inslag. |
+| ARGUS | Test bevoorraden bij het HQ, een mijn plaatsen, een sentry ontmantelen en uit een vernietigde tank geslingerd worden. |
 | Gebouwen en economie | Eén of meer Engineers (36, 42 of 60 s), HQ-noodvoorraad bij nul EL, bouwkosten, passief effect, vernietiging, opnieuw veroveren |
 | Lootkisten | Explosieve kist: veilig openen geeft loot, vernietiging geeft geen loot; gewone kist laat salvage achter; respawn werkt |
 | Fog en botsingen | Verborgen vijanden niet live zichtbaar; muren/barrières blokkeren volgens regels |
@@ -538,7 +563,7 @@ Deze planning beschrijft doelen, geen reeds gerealiseerde klassen of beloofde fu
 
 De vijf instrumentale nummers voor 0.4.0 zijn met generatieve hulpmiddelen voor Annihilation Protocol gecomponeerd en vervolgens gemonteerd en op elkaar afgestemd.
 
-Voor 0.4.2 zijn vijf extra meldingen gemaakt met dezelfde synthetische ARGUS-stem en dezelfde nabewerking.
+De 42 schotvarianten en acht inslaggeluiden in `Effects/Combat/` zijn voor dit spel gemonteerd en gemixt met bestaand en gegenereerd geluidsmateriaal. De vier aanvullende radioberichten gebruiken dezelfde bewerkte synthetische ARGUS-stem als de vijf wapenmeldingen uit 0.4.2.
 
 Voor 0.3.6 zijn de illustratie, de synthetische stem van ARGUS en specifieke geluidsopnamen met generatieve hulpmiddelen gemaakt en voor het spel bewerkt. De aanvullende Foley-geluiden komen uit het meegeleverde Kenney-pakket. De oorspronkelijke licentie staat in `assets/Foley Sounds/License.txt`. De stappen op zand en metaal en de klank bij het vallen combineren bewerkte opnamen met Kenney-geluiden.
 

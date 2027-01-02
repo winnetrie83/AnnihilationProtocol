@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(AnnihilationProtocol VERSION 0.4.2 LANGUAGES C CXX)
+project(AnnihilationProtocol VERSION 0.4.4 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -144,9 +144,14 @@ add_executable(AnnihilationProtocol
     src/world/commander_ai.hpp
     src/world/vision.hpp
     src/world/combat_units.cpp
+    src/world/area_beams.cpp
     src/world/player_interaction.cpp
     src/rendering/combat_unit_renderer.cpp
     src/rendering/projectile_renderer.cpp
+    src/rendering/engineer_effects.hpp
+    src/rendering/combat_effects.hpp
+    src/rendering/flame_renderer.hpp
+    src/rendering/microwave_renderer.hpp
     src/rendering/projectile_renderer.hpp
     src/world/object_damage.cpp
     src/world/world.cpp

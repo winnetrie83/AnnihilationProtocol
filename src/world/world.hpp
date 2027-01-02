@@ -222,16 +222,20 @@ private:
     int blockingObject(const Physics::Collider& shape) const;
     bool unitBlocked(const Physics::Collider& shape,EntityId ignore=0,EntityId ignore2=0) const;
     bool unitPathClear(const CombatUnit& unit,Vec from,Vec to,float angle,EntityId ignore=0) const;
-    bool advanceShot(Shot& shot,Vec from,Vec to,std::vector<EntityId>* hitUnits=nullptr,std::vector<int>* hitObjects=nullptr);
-    void fireAreaBeam(Shot shot,Vec origin,float range,float width);
-    void launchShot(Shot shot,Vec origin);
+    struct ShotHit { float fraction; EntityId target; int object; };
+    ShotHit traceShot(const Shot& shot,Vec from,Vec to);
+    void damageHit(const Shot& shot,EntityId target,int object,float strength);
+    bool advanceShot(Shot& shot,Vec from,Vec to);
+    void fireAreaBeam(Shot shot,float range,float width);
+    void stepAreaBeam(Shot& shot,float dt);
+    bool launchShot(Shot& shot,Vec origin);
     void stepShots(float dt); void stepMines(float dt); void stepUnits(float dt);
     void checkEmptyTrigger(Players::PlayerState& player,bool fire);
     void stepMicrowaveHeat(float dt);
     void stepInfantry(Players::PlayerState& player,Input input,float dt);
     void stepMounted(Players::PlayerState& player,Input input,PassengerInput passenger,float dt);
     bool fireTankWeapon(CombatUnit& unit,Vehicles::TurretSlot slot,float interval,float speed,float range,int damage);
-    bool fireInfantry(CombatUnit& unit);
+    bool fireInfantry(CombatUnit& unit,const Vec* target=nullptr);
     void spawnUnits();
 };
 }

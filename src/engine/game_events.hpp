@@ -18,6 +18,7 @@ enum class EventType {
     StealthOn, StealthOff, InsufficientResources, HQResupplied,
     OutOfAmmo, HeatCritical, Overheated, WeaponReady, EnergyDepleted
 };
+// WeaponFired.variant is 1 when cover blocks the space inside the barrel.
 // ProjectileImpact.variant describes the surface hit. SalvageCollected.variant
 // is the resource type. Neither requires looking up a now destroyed object.
 enum class ImpactMaterial { Other, Metal, Wood, Stone, Flesh };

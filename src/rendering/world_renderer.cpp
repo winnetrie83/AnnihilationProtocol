@@ -6,7 +6,8 @@
 #include <algorithm>
 #include "render_queue.hpp"
 #include "effect_cover.hpp"
-#include "animation.hpp"
+#include "combat_effects.hpp"
+#include "engineer_effects.hpp"
 namespace Rendering {
 Color teamTint(unsigned team){
     const Color colors[]={{54,146,255,255},{232,71,71,255},{62,190,102,255},{88,98,110,255},{201,178,126,255},{245,140,58,255},{235,213,83,255},{166,100,218,255},{71,197,219,255},{232,125,194,255},{235,235,235,255},{126,151,65,255},{151,102,68,255},{48,52,58,255},GRAY};
@@ -79,26 +80,6 @@ void drawMap(const Battlefield::MapData& map,const GameAssets& assets,bool grid,
     if(grid)for(int y=firstY;y<lastY;++y)for(int x=firstX;x<lastX;++x)
         DrawRectangleLines(x*tile,y*tile,tile,tile,Fade(BLACK,.3f));
 }
-// The visible edge is the same radius used by World::stepStructures.
-// Only the local engineer sees it. The brighter arc shows team progress.
-static void drawCaptureZone(Battlefield::Vec pos,float zoom,bool within,float progress){
-    constexpr float radius=Battlefield::captureRange;
-    const Vector2 center{pos.x,pos.y};
-    const Color color=within?Color{89,235,191,255}:Color{255,192,87,255};
-    const float pixel=1.f/std::max(.25f,zoom);
-    DrawCircleV(center,radius,Fade(color,within?.075f:.035f));
-    for(int angle=-90;angle<270;angle+=15){
-        const bool marker=angle%90==0;
-        const float width=marker?2.4f:1.2f;
-        DrawRing(center,radius-width*pixel,radius,float(angle),angle+(marker?12.f:9.f),
-                 5,Fade(color,marker?.85f:.58f));
-    }
-    if(progress>0.f){
-        const float end=360.f*std::min(progress,1.f);
-        DrawRing(center,radius-5.f*pixel,radius-2.5f*pixel,-90.f,end-90.f,
-                 std::max(3,int(end/3.f)),Fade(color,.87f));
-    }
-}
 // Vereiste 56: 56. meaningful usage of a GUI
 // Vereiste 58: 58. useful (non trivial) usage of an external library (not Qt)
 RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,Camera2D camera,Rectangle viewport,bool grid,Vehicles::TeamColor teamColor,const DebugOptions& debug,const ParticleSystem* particles,const UI::TacticalIntel* intel,const FogOverlay* fog,int selectedStructure) {
@@ -127,12 +108,12 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
     const auto& viewer=world.controlled();
     const bool playing=viewer.alive()&&viewer.present()&&!world.localPlayer().awaitingDeployment;
     const bool engineer=playing&&!world.inTank()&&isEngineer(viewer.type)&&viewer.ejectionTime<=0.f;
-    auto offerZone=[&](Vec pos,float progress){
+    auto offerZone=[&](Vec pos){
         if(!engineer)return;
         const float d=std::hypot(viewer.pos.x-pos.x,viewer.pos.y-pos.y);
         if(d>captureRange+140.f||!seen(pos))return;
         queue.add(Layer::Capture,0,[=]{
-            drawCaptureZone(pos,camera.zoom,d<=captureRange,progress);
+            drawCaptureZone(pos,camera.zoom,d<=captureRange);
         });
     };
     EffectCover cover(camera,viewport);
@@ -165,8 +146,7 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
             else if(isTileObject(c.object))cover.add(c.prefabId,c.drawOrder,pos,h);
         }
         if(engineer&&isStructurePlatform(c.object)&&c.buildRemaining<=0.f&&c.team!=world.team()){
-            const auto& site=world.at(x,y);
-            offerZone(pos,site.capturingTeam==world.team()?site.captureProgress:0.f);
+            offerZone(pos);
         }
         queue.add(layer,c.drawOrder,[&,pos,x,y,tint]{drawObject(cellAt(x,y),assets,pos.x,pos.y,tint);});
         if(isStructure(c.object)&&seen(pos))queue.add(Layer::Interface,0,[&,pos,x,y,h]{
@@ -216,7 +196,7 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
         ++stats.visible;
         const bool enemyHidden=unit.alive()&&unit.camouflaged&&unit.team!=world.team()&&(!intel||!intel->detects(unit));
         if(!enemyHidden&&unit.alive()&&isDefenseTurret(unit.type)&&unit.team==neutralTeam)
-            offerZone(unit.pos,unit.capturingTeam==world.team()?unit.captureProgress:0.f);
+            offerZone(unit.pos);
         if(!enemyHidden&&unit.alive())queue.add(Layer::Shadows,0,[&unit] {
             DrawEllipse(int(unit.pos.x+3),int(unit.pos.y+4),unit.radius()*.95f,unit.radius()*.65f,Fade(BLACK,.16f));
         });
@@ -258,13 +238,14 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
         const bool beam=Weapons::areaBeam(shot.type);
         if(!(visible(shot.pos,24)&&seen(shot.pos))&&!(beam&&visible(shot.beamStart,24)&&seen(shot.beamStart)))continue;
         // The entire flame fan can widen beyond its centre ray.
-        const float margin=shot.type==Weapons::ProjectileType::Flame?shot.beamRange*.45f+24.f:shot.beamWidth*.5f+16.f;
+        const float margin=shot.type==Weapons::ProjectileType::Flame?shot.beamRange*.45f+24.f:
+                           isRocket(shot.type)?30.f:shot.beamWidth*.5f+16.f;
         effect(0,beam?shot.beamStart:shot.pos,shot.pos,margin,[&assets,&shot]{drawProjectile(shot,assets);});
     }
-    const SpriteAnimation explosion{assets.explosionFrames.size(),.07f};
-    for(const auto& impact:world.impacts())if(visible(impact.position,32)&&seen(impact.position))effect(1,impact.position,impact.position,36.f,[&assets,&impact,explosion] {
-        sprite(assets.explosionFrames[explosion.frame(impact.age)],impact.position.x,impact.position.y,48,48);
-    });
+    for(const auto& impact:world.impacts())if(visible(impact.position,43)&&seen(impact.position))
+        effect(1,impact.position,impact.position,48.f,[&assets,&impact]{
+            drawFireball({impact.position.x,impact.position.y},21.f,std::clamp(impact.age/.35f,0.f,1.f),0.f,assets);
+        });
     if(particles){
         for(const auto& mark:particles->tracks())if(visible(mark.pos,mark.radius)&&seen(mark.pos))queue.add(Layer::Decals,0,[&assets,&mark]{
             const auto texture=assets.trackTextures.at(mark.variant);
@@ -318,10 +299,9 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
                     if(t.id)DrawTexturePro(t,src,{center.x,center.y,w,h},{w*.5f,h*.5f},angle,tint);
                     return;
                 }
-                case ParticleKind::TankExplosion:{
-                    const auto frame=std::min(assets.explosionFrames.size()-1,std::size_t(fraction*assets.explosionFrames.size()));
-                    texture=assets.explosionFrames[frame];tint=Fade(WHITE,std::min(1.f,fade*3.f));break;
-                }
+                case ParticleKind::TankExplosion:
+                    drawFireball({particle.pos.x,particle.pos.y},radius,fraction,angle,assets);
+                    return;
                 case ParticleKind::BarrelFragment:{
                     using Battlefield::Object;
                     const auto type=Object(particle.variant>>2);
@@ -348,61 +328,38 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
                 }
                 case ParticleKind::Track:return;
                 case ParticleKind::Casing:texture=assets.casing;tint=Fade(GOLD,fade*.9f);break;
-                case ParticleKind::Flash:texture=particle.variant?assets.muzzleHeavy:assets.muzzleSmall;tint=Fade({255,225,134,255},fade);break;
+                case ParticleKind::Flash:drawMuzzle(particle,assets);return;
+                case ParticleKind::Shockwave:drawShockwave(particle,assets);return;
+                case ParticleKind::Exhaust:drawExhaust(particle,assets);return;
+                case ParticleKind::Chip:case ParticleKind::Ricochet:drawDebris(particle);return;
                 case ParticleKind::Spark:texture=assets.spark;tint=Fade(GOLD,fade);break;
                 case ParticleKind::Burst:texture=assets.burst;tint=Fade(ORANGE,fade);radius*=1.f+fraction;break;
                 case ParticleKind::Fire:texture=assets.flame;tint=Fade(ORANGE,fade*.95f);break;
                 case ParticleKind::Dust:texture=assets.dust;tint=Fade({165,137,100,255},fade*.55f);radius*=1.f+fraction;break;
                 case ParticleKind::Smoke:{
                     const auto frame=std::min(assets.smokeFrames.size()-1,std::size_t(fraction*assets.smokeFrames.size()));
-                    texture=assets.smokeFrames[frame];tint=Fade(WHITE,fade*.8f);radius*=1.f+fraction;angle+=fraction*30.f;break;
+                    texture=assets.smokeFrames[frame];tint=Fade(WHITE,fade*.68f*std::min(1.f,particle.age*8.f));radius*=1.f+fraction;angle+=fraction*30.f;break;
                 }
                 }
                 if(texture.id){
                     const float scale=radius*2.f/std::max(texture.width,texture.height);
                     const float w=texture.width*scale,h=texture.height*scale;
-                    if(particle.kind==ParticleKind::Flash){
-                        // The original muzzle sprites point upward with their base at the bottom.
-                        DrawTexturePro(texture,{0,0,float(texture.width),float(texture.height)},{particle.pos.x,particle.pos.y,w,h},{w*.5f,h*.90f},angle,tint);
-                    }else sprite(texture,particle.pos.x,particle.pos.y,w,h,angle,tint);
+                    sprite(texture,particle.pos.x,particle.pos.y,w,h,angle,tint);
                 }
             };
             if(decal||groundEffect)queue.add(decal?Layer::Decals:Layer::Weapons,2,drawParticle);
-            else effect(2,particle.pos,particle.pos,particle.radius*3.f+2.f,drawParticle);
+            else{
+                // Rockets pass in front of their own smoke. A pressure wave
+                // only needs its outer radius for roof clipping.
+                const bool trail=particle.kind==ParticleKind::Exhaust;
+                const float extent=particle.kind==ParticleKind::Shockwave?1.5f:trail?3.7f:3.f;
+                const int order=trail?-1:particle.kind==ParticleKind::Smoke?1:2;
+                effect(order,particle.pos,particle.pos,particle.radius*extent+2.f,drawParticle);
+            }
         }
     }
     for(const auto& beam:world.repairBeams())if(seen(beam.from))effect(3,beam.from,beam.to,16.f,[&beam]{
-        const Vector2 a{beam.from.x,beam.from.y},b{beam.to.x,beam.to.y};
-        const Color color=beam.repairing?LIME:Color{110,200,210,255};
-        const float time=float(GetTime());
-        const float dx=b.x-a.x,dy=b.y-a.y,len=std::hypot(dx,dy);
-        const float pulse=.5f+.5f*std::sin(time*23.f);
-        DrawLineEx(a,b,9.f+3.f*pulse,Fade(color,.13f));
-        DrawLineEx(a,b,4.f+2.f*pulse,Fade(color,.5f));
-        DrawLineEx(a,b,1.8f,Fade(WHITE,.85f));
-        if(len>1.f){
-            // Traveling light packets and a narrow oscillating filament; endpoints stay fixed.
-            Vector2 previous=a;
-            for(int i=1;i<=16;++i){
-                const float t=i/16.f;
-                const float wave=std::sin(t*25.f-time*28.f)*std::sin(t*AnnihilationProtocol::pi)*2.5f;
-                Vector2 next{a.x+dx*t-dy/len*wave,a.y+dy*t+dx/len*wave};
-                DrawLineEx(previous,next,1.4f,Fade(color,.9f));previous=next;
-            }
-            for(int i=0;i<8;++i){
-                const float t=std::fmod(time*2.7f+i/8.f,1.f);
-                Vector2 point{a.x+dx*t,a.y+dy*t};
-                DrawCircleV(point,2.4f,Fade(color,.8f));DrawCircleV(point,1.f,WHITE);
-            }
-        }
-        DrawCircleV(a,4.f+pulse,Fade(color,.4f));
-        DrawCircleV(b,5.f+2.f*pulse,Fade(color,.28f));
-        DrawCircleV(b,2.5f,WHITE);
-        if(beam.repairing)for(int i=0;i<7;++i){
-            const float t=std::fmod(time*3.f+i/7.f,1.f),angle=i*2.39996f+time*.8f;
-            Vector2 spark{b.x+std::cos(angle)*t*12.f,b.y+std::sin(angle)*t*12.f};
-            DrawCircleV(spark,1.5f*(1.f-t),Fade(color,1.f-t));
-        }
+        drawRepairBeam(beam);
     });
     queue.flush();
     if(grid)for(int y=y0;y<y1;++y)for(int x=x0;x<x1;++x)DrawRectangleLines(x*tile,y*tile,tile,tile,Fade(BLACK,.3f));

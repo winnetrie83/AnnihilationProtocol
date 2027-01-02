@@ -27,8 +27,16 @@ public:
         loadEffects(assets);
         const auto root=assets/"Annihilation Protocol Sounds";
         for(std::size_t i=0;i<weaponNames.size();++i){
-            for(std::size_t j=0;j<shots[i].size();++j)
-                shots[i][j]=custom(root/"Weapons"/weaponNames[i]/("fire_0"+std::to_string(j+1)+".wav"));
+            // Each recorded report is a single discharge, including the Mammoth.
+            // Older packs contain a double shot for that tank. In those packs
+            // use one Heavy sample per barrel to keep sound and recoil in sync.
+            const auto legacy=i==std::size_t(WeaponAudio::Mammoth)?std::size_t(WeaponAudio::Heavy):i;
+            for(std::size_t j=0;j<shots[i].size();++j){
+                auto& shot=shots[i][j];
+                shot=custom(root/"Effects"/"Combat"/(std::string(weaponNames[i])+"_"+std::to_string(j)+".wav"));
+                if(!shot.frameCount)
+                    shot=custom(root/"Weapons"/weaponNames[legacy]/("fire_0"+std::to_string(j+1)+".wav"));
+            }
             for(std::size_t j=0;j<reloads[i].size();++j)
                 reloads[i][j]=custom(root/"Reload"/weaponNames[i]/("reload_0"+std::to_string(j+1)+".wav"));
         }
@@ -269,7 +277,7 @@ private:
     bool enabled=false;
     AudioCache cache;
     std::mt19937 random{std::random_device{}()};
-    std::array<std::array<Sound,5>,weaponNames.size()> shots{};
+    std::array<std::array<Sound,3>,weaponNames.size()> shots{};
     std::array<std::array<Sound,2>,weaponNames.size()> reloads{};
     std::array<TurretSamples,turretNames.size()> turrets{};
     std::array<Sound,static_cast<std::size_t>(Weapons::ProjectileType::Count)> fallback{};

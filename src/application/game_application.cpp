@@ -36,8 +36,7 @@ Camera2D followCamera(Vec position,Vector2 center,float zoom){
     camera.offset={center.x+(std::round(x)-x),center.y+(std::round(y)-y)};
     return camera;
 }
-Vehicles::Input readInput(Camera2D camera, Vec position,bool inside,bool fire,float previousAim,const Settings::GameSettings& keys) {
-    Vector2 mouse=GetScreenToWorld2D(GetMousePosition(),camera);
+Vehicles::Input readInput(Vector2 mouse, Vec position,bool inside,bool fire,float previousAim,const Settings::GameSettings& keys) {
     return {float(keys.down(Settings::Action::Forward))-float(keys.down(Settings::Action::Backward)),
             float(keys.down(Settings::Action::Right))-float(keys.down(Settings::Action::Left)),
             inside?std::atan2(mouse.x-position.x,-(mouse.y-position.y))*180/pi:previousAim,
@@ -187,7 +186,8 @@ int GameApplication::run() {
                 }
                 const bool fire=fieldPointer.update(inside&&!overPanel&&!structureClick,IsMouseButtonPressed(MOUSE_BUTTON_LEFT),IsMouseButtonDown(MOUSE_BUTTON_LEFT));
                 const float aim=world.secondarySelected()?world.controlled().secondary.aim:world.controlled().aim;
-                auto input=readInput(camera,world.playerAimOrigin(),inside,fire,aim,settings);
+                const auto cursor=GetScreenToWorld2D(mouse,camera);
+                auto input=readInput(cursor,world.playerAimOrigin(),inside,fire,aim,settings);
                 input.aimChanged=inside&&(!lastSimInside||mouse.x!=lastSimMouse.x||mouse.y!=lastSimMouse.y);
                 // Local passenger seat test: arrows aim, right Ctrl fires, right Shift reloads.
                 Battlefield::PassengerInput passenger;
@@ -202,6 +202,18 @@ int GameApplication::run() {
                 if (settings.pressed(KeyAction::Reload)) { notice=commandLocal(Battlefield::Action::Reload); noticeTime=2.5f; }
                 if (inside&&settings.pressed(KeyAction::Sentry)) { notice=commandLocal(Battlefield::Action::Sentry,input.aim); noticeTime=2.5f; }
                 if (inside&&settings.pressed(KeyAction::Mine)) { notice=commandLocal(Battlefield::Action::Mine,input.aim); noticeTime=2.5f; }
+                // Mine and sentry placements above use the direction from the soldier.
+                // For firing, aim the offset barrel itself through the cursor.
+                if(inside&&!world.inTank()){
+                    const float heading=input.aim;
+                    input.aim=Battlefield::infantryAim(world.controlled(),{cursor.x,cursor.y});
+                    // WASD stays relative to the cursor, even when the gun is off centre.
+                    if(input.throttle!=0.f||input.turn!=0.f){
+                        const float move=std::atan2(input.turn,input.throttle)+(heading-input.aim)*pi/180.f;
+                        input.throttle=std::cos(move);
+                        input.turn=std::sin(move);
+                    }
+                }
                 frameInput=input;framePassenger=passenger;runLocalTick=true;
                 lastSimInside=inside;if(inside)lastSimMouse=mouse;
             }
@@ -224,9 +236,11 @@ int GameApplication::run() {
             if(screen==Screen::Game){
                 particles.update(ticks*Engine::FixedStep::interval);
                 particles.observe(world.units(),ticks*Engine::FixedStep::interval);
+                particles.observeRockets(world.projectiles(),ticks*Engine::FixedStep::interval);
                 intel.update(world.mapData(),world.units(),world.team(),world.controlled().id,ticks*Engine::FixedStep::interval);
                 for(const auto& event:world.events()){
-                    particles.onEvent(event);
+                    const auto source=(event.type==Engine::EventType::WeaponFired||event.type==Engine::EventType::WeaponReloaded)?world.entity(event.entity).type:Battlefield::Object::None;
+                    particles.onEvent(event,source);
                     if(!paused||world.matchFinished())radio.event(event,world.team(),world.localId(),settings);
                     if(paused||tactical||scoreboard||world.matchFinished()||
                        (deploymentActive()&&world.playerState(world.localId()).deathRemaining<=0))continue;
@@ -236,7 +250,6 @@ int GameApplication::run() {
                     if((event.type==E::SentryDeployed||event.type==E::SentryDismantled||event.type==E::UnitCaptured||
                         event.type==E::ConstructionStarted||event.type==E::ConstructionReady)&&
                        event.player!=world.localId()&&(!intel.sees(event.position)||world.concealed(event.position)))continue;
-                    const auto source=(event.type==Engine::EventType::WeaponFired||event.type==Engine::EventType::WeaponReloaded)?world.entity(event.entity).type:Battlefield::Object::None;
                     audio.event(event,world.playerPosition(),settings,source);
                 }
                 camera=followCamera(world.playerPosition(),layout.cameraCenter(),zoom);
@@ -426,7 +439,7 @@ int GameApplication::run() {
 // Een fout bij het laden van assets wordt gelogd; daarna sluiten audio en venster.
 int GameApplication::execute() {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE|FLAG_VSYNC_HINT);
-    InitWindow(1280,800,"Annihilation Protocol v0.4.2");
+    InitWindow(1280,800,"Annihilation Protocol v0.4.4");
     SetWindowMinSize(800,600);
     SetExitKey(KEY_NULL);
     SetTargetFPS(60);

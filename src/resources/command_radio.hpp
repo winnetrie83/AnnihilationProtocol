@@ -25,7 +25,8 @@ private:
     enum Cue { Online, HQAttack, HQLost, Capturing, Contested, Secured, Lost,
                Building, Ready, StructureLost, RadarOnline, RadarOffline,
                Insufficient, Sentry, Hacked, Respawn, Eliminated, Victory, Defeat,
-               OutOfAmmo, HeatCritical, Overheated, WeaponReady, EnergyDepleted, Count };
+               OutOfAmmo, HeatCritical, Overheated, WeaponReady, EnergyDepleted,
+               Ejection, Replenished, MineArmed, SentryRecovered, Count };
     struct Message {
         Sound sound{};
         float delay=0, remaining=0;
@@ -38,9 +39,11 @@ private:
     unsigned currentTeam=14;
     bool started=false,radarActive=false,finished=false,previewing=false;
     float feedbackDelay=0, gap=0;
-    void request(Cue cue,int priority=1,float cooldown=4.f);
+    AnnihilationProtocol::Vec armedAt{};
+    void request(Cue cue,int priority=1,float cooldown=4.f,float lifetime=0.f);
+    void cancel(Cue cue);
     void feedback(Sound sound,const Settings::GameSettings& settings);
-    void clearWeaponMessages();
+    void clearEquipmentMessages();
     void silence();
 };
 }

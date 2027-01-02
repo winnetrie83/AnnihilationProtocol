@@ -51,7 +51,7 @@ bool World::fireTankWeapon(CombatUnit& u,TurretSlot slot,float interval,float sp
     const int barrel=twin?u.nextBarrel:0;
     const auto center=turretPosition(u.pos,u.heading,u.size,type,slot);
     const auto origin=barrelPosition(center,aim,u.size,layout,barrel);
-    const auto muzzle=muzzlePosition(origin,aim,u.size,layout);
+    const auto muzzle=muzzlePosition(origin,aim,u.size,layout,barrel);
     ammo.consume();
     cooldown=interval;
     if(slot==TurretSlot::Secondary)u.secondary.recoil=.08f;
@@ -61,9 +61,11 @@ bool World::fireTankWeapon(CombatUnit& u,TurretSlot slot,float interval,float sp
     const auto projectile=slot==TurretSlot::Secondary?Weapons::ProjectileType::Mag:unitSpec(u.type).projectile;
     const auto shooter=slot==TurretSlot::Secondary&&u.crew.passenger()?u.crew.passenger():u.controller;
     Shot shot{muzzle,aim+Weapons::nextSpread(u.spreadSeed,Weapons::spreadDegrees(projectile,u.moving)),range/speed,speed,u.team,damage,u.controller!=0,projectile,u.id,shooter};
-    if(Weapons::areaBeam(projectile))fireAreaBeam(shot,origin,range,layout.barrelWidth*layout.barrelScale*u.size);else launchShot(shot,origin);
+    bool clipped=false;
+    if(Weapons::areaBeam(projectile))fireAreaBeam(shot,range,layout.barrelWidth*layout.barrelScale*u.size);
+    else clipped=!launchShot(shot,origin);
     if(u.controller)++fired;
-    emit(Engine::EventType::WeaponFired,muzzle,u.id,shooter,projectile,aim);
+    emit(Engine::EventType::WeaponFired,shot.pos,u.id,shooter,projectile,aim,clipped?1u:0u,u.size);
     if(ammo.reloading())emit(Engine::EventType::WeaponReloaded,origin,u.id,shooter,projectile);
     return true;
 }

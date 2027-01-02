@@ -6,7 +6,11 @@
 #include <algorithm>
 #include <unordered_map>
 namespace Rendering {
-enum class ParticleKind { Flash, Smoke, Dust, Fire, Casing, Track, Spark, Burst, CrateFragment, CrateLid, BloodDrop, BloodStain, GearFragment, BarrelFragment, TankFragment, TankExplosion };
+enum class ParticleKind {
+    Flash, Smoke, Dust, Fire, Casing, Track, Spark, Burst, CrateFragment, CrateLid,
+    BloodDrop, BloodStain, GearFragment, BarrelFragment, TankFragment, TankExplosion,
+    Shockwave, Ricochet, Chip, Exhaust
+};
 struct Particle {
     AnnihilationProtocol::Vec pos, velocity;
     float age, lifetime, radius;
@@ -17,6 +21,14 @@ struct Particle {
     std::uint8_t team=Battlefield::neutralTeam;
     float spriteScale=1.f;
 };
+inline bool isRocket(Weapons::ProjectileType type){
+    return type==Weapons::ProjectileType::BazookaRocket||type==Weapons::ProjectileType::TurretRocket;
+}
+inline float rocketTravel(const Weapons::Shot& shot){
+    const auto launcher=shot.type==Weapons::ProjectileType::BazookaRocket?
+        Battlefield::Object::BazookaSoldier:Battlefield::Object::RocketTurret;
+    return std::max(0.f,Battlefield::unitSpec(launcher).range-shot.life*shot.speed);
+}
 // Kenney paired tread textures have a 16-source-pixel vertical repeat.
 struct TrackStyle { unsigned texture; float sourceWidth,bodyWidth; };
 inline constexpr TrackStyle trackStyle(Battlefield::Object type){
@@ -55,7 +67,8 @@ public:
                 }
                 continue;
             }
-            if(p.kind==ParticleKind::CrateFragment||p.kind==ParticleKind::BarrelFragment||p.kind==ParticleKind::CrateLid||p.kind==ParticleKind::GearFragment||p.kind==ParticleKind::BloodDrop){
+            if(p.kind==ParticleKind::Ricochet||p.kind==ParticleKind::Chip||
+               p.kind==ParticleKind::CrateFragment||p.kind==ParticleKind::BarrelFragment||p.kind==ParticleKind::CrateLid||p.kind==ParticleKind::GearFragment||p.kind==ParticleKind::BloodDrop){
                 const float drag=std::exp(-dt*3.5f);
                 p.velocity.x*=drag;p.velocity.y*=drag;
                 if(p.kind!=ParticleKind::BloodDrop)p.heading+=dt*(p.variant&1u?180.f:-145.f);
@@ -66,16 +79,31 @@ public:
         for(auto& p:groundTracks)p.age+=dt;
         groundTracks.erase(std::remove_if(groundTracks.begin(),groundTracks.end(),[](const Particle& p){return p.age>=p.lifetime;}),groundTracks.end());
     }
-    void onEvent(const Engine::Event& e){
+    // Place puffs at fixed distances behind the rocket, including when a
+    // rendered frame spans several simulation ticks. Stop at the launch point.
+    void observeRockets(const std::vector<Weapons::Shot>& shots,float dt){
+        if(dt<=0)return;
+        for(const auto& shot:shots){
+            if(!isRocket(shot.type)||shot.speed<=0.f)continue;
+            const auto dir=AnnihilationProtocol::forward(shot.heading);
+            const float distance=rocketTravel(shot);
+            const float step=6.f;
+            const float span=std::min(dt*shot.speed,step*8);
+            for(float back=std::fmod(distance,step);back<span&&back+9.f<=distance;back+=step){
+                const float angle=std::fmod((distance-back)*22.91f,360.f);
+                const auto drift=AnnihilationProtocol::forward(angle);
+                auto p=shot.pos;
+                p.x-=dir.x*(back+9.f);p.y-=dir.y*(back+9.f);
+                add({p,{drift.x*9,drift.y*9-6},back/shot.speed,.47f,6.f,ParticleKind::Exhaust,angle});
+            }
+        }
+    }
+    void onEvent(const Engine::Event& e,Battlefield::Object source=Battlefield::Object::None){
         using Engine::EventType;
-        const bool heavy=Weapons::explosive(e.projectile);
         if(e.type==EventType::WeaponFired||e.type==EventType::MuzzleFlash){
-            add({e.position,{},0,heavy?.12f:.065f,heavy?14.f:7.f,ParticleKind::Flash,e.heading,heavy?1u:0u});
-            if(!heavy&&!Weapons::areaBeam(e.projectile)){auto side=AnnihilationProtocol::forward(e.heading+90.f);add({e.position,{side.x*22,side.y*22},0,.75f,2.5f,ParticleKind::Casing,e.heading+45.f});}
-            if(heavy)add({e.position,{4,-7},0,.55f,9,ParticleKind::Smoke,e.heading});
+            muzzle(e,source);
         }else if(e.type==EventType::ProjectileImpact){
-            add({e.position,{},0,.15f,heavy?12.f:5.f,ParticleKind::Spark});
-            if(heavy)add({e.position,{2,-7},0,.7f,9,ParticleKind::Smoke});
+            impact(e);
         }else if(e.type==EventType::CrateDestroyed){
             const float s=std::clamp(e.scale,.5f,2.f);
             const bool metal=(e.variant&1u)!=0,explosive=(e.variant&2u)!=0;
@@ -88,7 +116,10 @@ public:
                 if(metal&&i%2==0)add({e.position,{dir.x*speed,dir.y*speed},0,.22f,3.8f*s,ParticleKind::Spark,angle});
             }
             add({e.position,{},0,.42f,14.f*s,ParticleKind::Dust});
-            if(explosive)add({e.position,{},0,.26f,17.f*s,ParticleKind::Burst});
+            if(explosive){
+                add({e.position,{},0,.26f,17.f*s,ParticleKind::Burst});
+                wave(e.position,36.f*s);
+            }
         }else if(e.type==EventType::BarrelDestroyed){
             const float s=std::clamp(e.scale,.5f,3.f);
             const bool explosive=(e.variant&2u)!=0;
@@ -102,6 +133,7 @@ public:
             }
             add({e.position,{},0,.5f,15.f*s,ParticleKind::Dust});
             if(explosive){
+                wave(e.position,51.f*s);
                 add({e.position,{},0,.42f,27.f*s,ParticleKind::TankExplosion});
                 add({e.position,{3,-9},0,1.25f,13.f*s,ParticleKind::Smoke});
             }
@@ -115,6 +147,7 @@ public:
             // Original body, turret and barrel textures become separate pieces.
             // Six body panels + turret + barrel; Mammoth also ejects its MAG.
             const int count=type==Object::MammothTank?10:8;
+            wave(e.position,bodyRadius*2.7f+22.f);
             add({e.position,{},0,.50f,bodyRadius*1.65f+12.f,ParticleKind::TankExplosion,e.heading});
             add({e.position,{},0,.34f,bodyRadius*1.20f,ParticleKind::Burst,e.heading});
             add({e.position,{},0,.70f,bodyRadius*1.15f,ParticleKind::Dust,e.heading});
@@ -168,6 +201,7 @@ public:
             }
             add({e.position,{},0,.65f,10.f,ParticleKind::Smoke});
         }else if(e.type==EventType::MineExploded||e.type==EventType::UnitDestroyed||e.type==EventType::ObjectDestroyed){
+            wave(e.position,e.type==EventType::MineExploded?55.f:43.f);
             add({e.position,{},0,.25f,e.type==EventType::UnitDestroyed?23.f:16.f,ParticleKind::Burst});
             for(int i=0;i<8;++i){
                 auto dir=AnnihilationProtocol::forward(45.f*i);
@@ -200,6 +234,68 @@ public:
     const std::vector<Particle>& all() const{return particles;}
     const std::vector<Particle>& tracks() const{return groundTracks;}
 private:
+    void wave(AnnihilationProtocol::Vec pos,float radius){
+        add({pos,{},0,.21f+radius*.001f,radius,ParticleKind::Shockwave});
+    }
+    void muzzle(const Engine::Event& e,Battlefield::Object source){
+        using P=Weapons::ProjectileType;
+        using Battlefield::Object;
+        // Continuous weapons have their own emitter. If the barrel is blocked,
+        // render only the impact to avoid a flash on the far side of the wall.
+        if(Weapons::areaBeam(e.projectile)||(e.type==Engine::EventType::WeaponFired&&e.variant==1))return;
+        const bool cannon=e.projectile==P::CannonShell;
+        const bool rocket=isRocket(e.projectile);
+        const bool suppressed=source==Object::PhantomSoldier;
+        float size=8.f;
+        if(cannon){
+            size=source==Object::LightTank?16.f:source==Object::MammothTank?26.f:
+                 source==Object::HeavyTank?23.f:20.f;
+        }else if(rocket||e.projectile==P::ShotgunPellet)size=12.f;
+        else if(e.projectile==P::Mag||e.projectile==P::Gatling)size=10.f;
+        else if(e.projectile==P::Pistol)size=suppressed?2.3f:6.f;
+        size*=std::clamp(e.scale,.5f,2.f);
+        add({e.position,{},0,cannon?.125f:suppressed?.034f:.070f,size,
+             ParticleKind::Flash,e.heading,unsigned(e.projectile),source});
+        if(!cannon&&!rocket){
+            const auto side=AnnihilationProtocol::forward(e.heading+90.f);
+            add({e.position,{side.x*22,side.y*22},0,.75f,2.5f,ParticleKind::Casing,e.heading+45.f});
+        }else{
+            for(int side:{-1,1}){
+                const auto d=AnnihilationProtocol::forward(e.heading+side*54.f);
+                add({e.position,{d.x*36,d.y*36-7},0,.52f,size*.53f,ParticleKind::Smoke,e.heading+side*77});
+            }
+        }
+    }
+    void impact(const Engine::Event& e){
+        using M=Engine::ImpactMaterial;
+        const auto surface=M(e.variant);
+        const bool heavy=Weapons::explosive(e.projectile);
+        if(heavy){
+            const float blast=Weapons::splashRadius(e.projectile);
+            wave(e.position,blast*1.52f);
+            add({e.position,{},0,.32f,blast*.88f,ParticleKind::TankExplosion,e.heading});
+            add({e.position,{3,-14},0,.83f,blast*.52f,ParticleKind::Smoke,e.heading});
+        }
+        // InfantryHit already supplies its own effect. Only armour produces
+        // glowing streaks; masonry kicks up grit and timber sheds splinters.
+        if(surface==M::Flesh)return;
+        const bool steel=surface==M::Metal;
+        const bool wood=surface==M::Wood;
+        if(steel)add({e.position,{},0,.096f,heavy?14.f:7.f,ParticleKind::Spark,e.heading});
+        else add({e.position,{2,-6},0,.31f,heavy?11.f:6.f,ParticleKind::Dust,e.heading});
+        const int count=heavy?12:e.projectile==Weapons::ProjectileType::ShotgunPellet?2:steel?6:4;
+        // Scatter back into the incident half-plane. These never cause a hit.
+        const int seed=int(e.position.x*5.f+e.position.y*11.f+e.heading);
+        for(int i=0;i<count;++i){
+            const int variation=std::abs((seed+73*i)%101);
+            const float angle=e.heading+180.f+((i+.5f)/count-.5f)*146.f+(variation-50)*.29f;
+            const auto d=AnnihilationProtocol::forward(angle);
+            const float speed=(steel?91.f+variation*1.54f:43.f+variation*.58f)*(heavy?1.5f:1.f);
+            const float size=steel?4.3f+variation*.047f:wood?3.7f:2.f;
+            add({e.position,{d.x*speed,d.y*speed},0,.115f+.018f*(variation%8),size,
+                 steel?ParticleKind::Ricochet:ParticleKind::Chip,angle,e.variant});
+        }
+    }
     struct TrackOrigin {AnnihilationProtocol::Vec pos;float heading=0,carry=0;};
     void stampTracks(const Battlefield::CombatUnit& u){
         auto inserted=trackOrigins.emplace(u.id,TrackOrigin{u.pos,u.heading,0});

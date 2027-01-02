@@ -1,3 +1,17 @@
+## 0.4.4 - Combat Effects & Audio
+
+- Replace the segmented capture marker with a continuous two-pixel rim. Keep progress in the bar above the site or turret.
+- Align infantry fire, repair rays, robots and tower weapons with the actual barrel tips. Correct the mirrored Mammoth barrels, preserve the 160 px repair limit and test point-blank cover.
+- Add weapon-specific flashes, metal sparks, wood and stone debris, distance-based rocket exhaust and expanding blast waves.
+- Mix three reports per weapon family and eight impact sounds. Add four personal ARGUS cues for ejection, paid resupply, armed mines and recovered sentries.
+- Use protocol 66 on all peers. Map format 20 is unchanged. The source update includes 0.4.3 and can be merged into 0.4.2 or 0.4.3.
+
+## 0.4.3 - Continuous tank beams
+
+- Keep one continuous stream aligned with the moving muzzle of each Microwave Tank and Flamethrower Tank. Separate damage pulses retain their travel time, cadence and falloff. Recheck cover and moving targets as the final tail clears.
+- Draw a narrow blue-white core with travelling waves and a contact glow. Shape the flame jet with a hot centre, rolling tips, smoke and sparks. Clip both effects at obstacles and reuse existing assets.
+- Check steering, wall contact, damage and released tails in the regression suite. Synchronize active pulses on LAN protocol 65. Apply to source version 0.4.2. Map format 20 is unchanged.
+
 ## 0.4.2 - Microwave Tank and ARGUS weapon alerts
 
 - Replace the Microwave Tank magazine and reserve with an unlimited energy feed. Retain beam range, damage and pulse timing. Track heat per tank for drivers and autonomous units.

@@ -195,7 +195,8 @@ AIOrder CommanderAI::decide(const World& w,PlayerId id,int type,unsigned tick){
     if(moving){for(float offset:{0.f,35.f,-35.f,70.f,-70.f,110.f,-110.f,180.f}){auto dir=AnnihilationProtocol::forward(move+offset);Vec next{u.pos.x+dir.x*20,u.pos.y+dir.y*20};if(!w.blockedUnit(u,next,move+offset)){move+=offset;break;}}}
     // Predict from observed motion, not from a hidden unit's current state.
     Vec aimTarget=target;if(attack&&clear){float travel=std::min(.8f,d/std::max(1.f,unitSpec(u.type).shotSpeed));aimTarget.x+=velocity.x*travel;aimTarget.y+=velocity.y*travel;}
-    float aim=attack||repair?angle(u.pos,aimTarget):move;
+    float aim=move;
+    if(attack||repair)aim=p.vehicle?angle(u.pos,aimTarget):infantryAim(u,aimTarget);
     if(attack&&clear&&d<reach*.48f&&!aggressive&&!moving){move=angle(target,u.pos);moving=true;}
     else if(attack&&clear&&!p.vehicle&&!moving&&d<reach*.8f&&((tick/90+id)%3==0)){move=aim+((tick/180+id)%2?90.f:-90.f);moving=true;}
     if(p.vehicle){float turn=std::remainder(move-u.heading,360.f);order.input.turn=moving?std::clamp(turn/22.f,-1.f,1.f):0;order.input.throttle=moving&&std::abs(turn)<40?1.f:0.f;if(b.stuck>=2&&tick%120<22)order.input.throttle=-.65f;}

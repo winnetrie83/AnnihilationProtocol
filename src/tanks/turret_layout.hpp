@@ -7,6 +7,7 @@ enum class TurretSlot { Main, Secondary };
 struct TurretLayout {
     float offset, baseScale, barrelScale, barrelHeight, barrelWidth, spacing;
     int barrels;
+    float tipOffset=0; // Lateral offset from the sprite pivot in texture pixels.
 };
 // Offset is measured along the hull's forward axis, in world pixels at 100%.
 // The two Mammoth mounts sit on the two square panels of the original hull.
@@ -18,8 +19,10 @@ inline constexpr TurretLayout turretLayout(TankType type, TurretSlot slot=Turret
     case TankType::Flamethrower: return {0,52.f/76.f*.576f,52.f/76.f,60,24,0,1};
     case TankType::Microwave: return {0,52.f/76.f*.656f,52.f/76.f*1.08f,60,32,0,1};
     case TankType::Mammoth:
+        // SpecialBarrel4 points down. Its tip is centred on x=10 rather
+        // than the x=14 pivot. Drawing rotates it 180° and mirrors barrel 1.
         return slot==TurretSlot::Secondary ? TurretLayout{26,.62f*.48f,.62f*.90f,60,24,0,1}
-                                          : TurretLayout{-21,.62f*.736f,.62f,72,28,9,2};
+                                          : TurretLayout{-21,.62f*.736f,.62f,72,28,9,2,4};
     }
     return {};
 }
@@ -34,9 +37,10 @@ inline Vec barrelPosition(Vec center,float aim,float size,const TurretLayout& la
     const float offset=(index-(layout.barrels-1)*.5f)*2*layout.spacing;
     return AnnihilationProtocol::Transform2D{center,aim,size}.point({offset,0});
 }
-inline Vec muzzlePosition(Vec barrel,float aim,float size,const TurretLayout& layout) {
-    const float offset=layout.barrelHeight*layout.barrelScale*(1.f-specialBarrelMount);
-    return AnnihilationProtocol::Transform2D{barrel,aim,size}.point({0,offset});
+inline Vec muzzlePosition(Vec barrel,float aim,float size,const TurretLayout& layout,int index=0) {
+    const float forward=layout.barrelHeight*(1.f-specialBarrelMount);
+    const float side=index==0?layout.tipOffset:-layout.tipOffset;
+    return AnnihilationProtocol::Transform2D{barrel,aim,size*layout.barrelScale}.point({side,forward});
 }
 inline Weapons::Ammunition mainAmmo(TankType type) {
     switch(type) {

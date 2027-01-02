@@ -1,4 +1,4 @@
-# Headless regression tests – Annihilation Protocol 0.4.2
+# Headless regression tests – Annihilation Protocol 0.4.4
 
 Run from the root of the full project (including its original maps).
 
@@ -13,6 +13,9 @@ the game first. Firewall or sandbox restrictions can prevent socket tests.
 ## Verified in the development environment
 
 - Real infantry and tank magazines reach zero. The first attempted shot on an empty weapon produces one personal warning. Reloads and the final successful shot do not.
+- Check the muzzle on all five infantry classes, the mirrored barrels of the Mammoth, Engineer reticle alignment, the 160 px repair limit and a 2 px wall at point-blank range.
+- Check material-specific impact particles, pressure waves, suppressed flashes behind cover and distance-based smoke on both rocket types. Pausing must not add smoke.
+- Drive and turn both specialist tanks while firing. Verify a single stream at the current muzzle, propagation, clipping at a wall and recovery in open space. Compare pulse count and damage against a stationary heavy tank. Drive out of a released beam to check that old contacts do not keep causing damage.
 - The Microwave Tank fires for 360 ticks from cold and locks for 240 ticks. Test idle cooling, continuous trigger, exiting and entering a locked tank, HQ reload attempts and more than 160 pulses without resupply.
 - A depleted repair tool produces its own energy warning.
 - Team and personal events for capture, construction, rejected purchases, match results, and safe versus explosive crate handling. The headless tests inspect events before audio playback.
@@ -41,14 +44,28 @@ the game first. Firewall or sandbox restrictions can prevent socket tests.
 - Tank destruction, driver and registered passenger ejection, 75% HP loss, no death screen, collision-safe landing, knockback, scaled blast and expiring burning fragments.
 - 45 roof asset aliases, category assignment, interactive layer and independent collision, loot modes, random amounts, respawn, cover and salvage.
 - Local UDP discovery, genuine TCP client/host, map transfer, 810+ synchronized
-  simulation ticks and matching HQ health, repair energy, microwave heat and lock state.
+  simulation ticks and matching HQ health, repair energy, moving beam state, microwave heat and lock state.
 - The developer and portable map-path selection was separately checked with C++17 and mocked raylib path/settings functions. The full headless suite passed again for 0.3.4.
 - All C++ translation units pass a C++17 syntax check with the upstream raylib 5.5 header; two pre-existing misleading-indentation warnings remain in unmodified editor code. The native graphical build remains unverified.
 
 Native graphics/audio, Windows build and discovery between physical machines
 are not verified by these tests. The CMD script is provided for target-PC testing.
 
-Extract the 0.4.2 source update over the full 0.4.1 project. Keep the original assets and maps. All clients should run the same game version on protocol 64.
+Extract the 0.4.4 source update over the full 0.4.2 or 0.4.3 project. Merge the assets and keep the original maps. All clients should run the same game version on protocol 66.
+
+## Engineer and combat effects on the target PC
+
+1. Walk towards a neutral platform and then a neutral defence turret. Zoom between 45% and 180%. The unbroken amber ring should turn mint at 125 px. Only the bar above the target should advance. Exit the range, change class or enter a vehicle.
+2. Select the repair tool with 2. Aim at a damaged friendly tank, circle it and move the cursor closer. Check the muzzle and sight alignment. Try to repair through a thin wall. No health or energy should change behind cover.
+3. Shoot a wooden crate, concrete wall and armoured target. Compare flashes, splinters, stone chips, sparks and sounds. Fire rockets through a doorway and check smoke and blast visibility from both sides of the roof.
+4. Check the Mammoth's alternating main barrels and secondary gun. Confirm a single report per barrel. Compare volume controls for weapons, impacts and ARGUS. Test with audio muted.
+5. Resupply at HQ with no ammunition left, arm a mine, recover a sentry and survive a vehicle explosion. Only the affected player should hear the corresponding ARGUS lines. An ordinary magazine reload should not announce resupply.
+
+## Moving beams on the target PC
+
+1. Aim across the direction of travel. Hold fire, drive forward and reverse, then turn the turret. With each specialist tank, verify that the whole stream stays attached to the muzzle without gaps or sideways steps. Repeat with a LAN observer.
+2. Watch the narrow, two-wave microwave core extend from the barrel and fade near maximum range. Check that the flames fan out smoothly. Sweep both weapons across a doorway, then against a wall at close range. No hits should register through cover.
+3. Release fire and turn away. The last part of the stream should continue briefly along its old direction. Fire a fresh burst while moving and check that the old tail never snaps back to the turret.
 
 ## Microwave and voice checks on the target PC
 

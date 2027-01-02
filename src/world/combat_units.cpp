@@ -54,18 +54,26 @@ void World::stepMicrowaveHeat(float dt){
         }
     }
 }
-bool World::fireInfantry(CombatUnit& u){
+bool World::fireInfantry(CombatUnit& u,const Vec* target){
     const auto& spec=unitSpec(u.type);if(u.cooldown>0||!u.ammo.canFire())return false;
-    auto dir=AnnihilationProtocol::forward(u.aim);
-    float muzzle=std::max(spec.muzzle*u.size,u.radius()+4);
-    Vec pos{u.pos.x+dir.x*muzzle,u.pos.y+dir.y*muzzle};
+    const Vec pos=infantryMuzzle(u);
+    // Twin defenses keep the mount steadily aimed between the barrels.
+    // Converge their fire on the same target without rocking the turret.
+    float direction=u.aim;
+    if(target&&twinDefense(u.type)&&distance(u.pos,*target)>distance(u.pos,pos))
+        direction=bearing(pos,*target);
+    Vec flash=pos;
+    bool clipped=false;
     u.ammo.consume();u.cooldown=spec.interval/(isDefenseTurret(u.type)?energyMultiplier(u.team):1.f);u.camouflaged=false;u.stillness=0;
     for(int i=0;i<spec.pellets;++i) {
         float spread=(i-(spec.pellets-1)*.5f)*7.f+Weapons::nextSpread(u.spreadSeed,Weapons::spreadDegrees(spec.projectile,u.moving));
-        launchShot({pos,u.aim+spread,spec.range/spec.shotSpeed,spec.shotSpeed,u.team,spec.damage,u.controller!=0,spec.projectile,u.id,u.controller?u.controller:u.creditOwner},u.pos);
+        Shot shot{pos,direction+spread,spec.range/spec.shotSpeed,spec.shotSpeed,u.team,spec.damage,
+                  u.controller!=0,spec.projectile,u.id,u.controller?u.controller:u.creditOwner};
+        if(!launchShot(shot,u.pos)){flash=shot.pos;clipped=true;}
     }
     if(u.controller)++fired;
-    emit(Engine::EventType::WeaponFired,pos,u.id,u.controller,spec.projectile,u.aim);
+    if(twinDefense(u.type))u.nextBarrel=1-u.nextBarrel;
+    emit(Engine::EventType::WeaponFired,flash,u.id,u.controller,spec.projectile,direction,clipped?1u:0u,u.size);
     if(u.ammo.reloading())emit(Engine::EventType::WeaponReloaded,u.pos,u.id,u.controller,spec.projectile);
     return true;
 }
@@ -109,8 +117,7 @@ void World::stepUnits(float dt){
         }
         u.camouflaged=false;u.stillness=0;
         const float oldMain=u.aim-u.heading, oldSecondary=u.secondary.aim-u.heading;
-        float aim=bearing(u.pos,target);
-        if(!isTank(u.type)&&(spec.speed==0||!blockedUnit(u,u.pos,aim)))u.aim=aim;
+
         if(spec.speed>0&&closest>spec.range*.72f) {
             float angle=bearing(u.pos,target);
             auto dir=AnnihilationProtocol::forward(angle);
@@ -151,8 +158,10 @@ void World::stepUnits(float dt){
             }
             continue;
         }
+        const float aim=spec.speed==0?bearing(u.pos,target):infantryAim(u,target);
+        if(spec.speed==0||!blockedUnit(u,u.pos,aim))u.aim=aim;
         if(spec.speed==0)u.mainRotating=std::abs(std::remainder(u.aim-u.heading-oldMain,360.f))>.01f;
-        if(closest<=spec.range&&clearShot(u.pos,target,targetSite))fireInfantry(u);
+        if(closest<=spec.range&&clearShot(u.pos,target,targetSite))fireInfantry(u,&target);
     }
 }
 }

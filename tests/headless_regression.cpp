@@ -408,6 +408,7 @@ void checkMicrowave(){
     w.command(1,Action::Reload);
     require(w.resources(0)==credits&&beam.heat==1.f&&beam.overheated,"HQ reload cannot reset heat or charge credits");
     fire(239);
+    require(w.projectiles().empty(),"overheated emitter stops generating beams");
     require(eventCount(w,EventType::Overheated)==1,"no repeated overheat warning while holding fire");
     require(beam.overheated&&beam.heat>0&&beam.heat<.01f&&w.shotCount()==shots,"lock holds through the last cooling tick");
     fire(1);
@@ -430,6 +431,217 @@ void checkMicrowave(){
             !eventCount(w,EventType::WeaponReloaded)&&!eventCount(w,EventType::OutOfAmmo)&&
             !eventCount(w,EventType::HQResupplied),"microwave cycles without ammo, reload or HQ resupply");
     std::cout<<"PASS microwave heat, full cooldown, parked tank, driver alerts and unlimited firing\n";
+}
+void checkMovingBeams(){
+    constexpr float dt=1.f/60.f;
+    World w;MapData map(48,48);
+    Cell hq;hq.object=Object::MainBuilding;hq.team=0;map.setCell(24,24,hq);
+    for(auto type:{Object::MicrowaveTank,Object::FlamethrowerTank}){
+        auto deploy=[&](const MapData& field){
+            w.loadMap(field);w.setInitialResources(Economy::sandboxStock);
+            require(!w.deployPlayer(1,Object::PistolSoldier,type),"deploy beam tank");
+            for(int i=0;i<36;++i)w.step({0,0,90,false},dt);
+        };
+        deploy(map);
+        const auto start=w.playerPosition();
+        const auto layout=Vehicles::turretLayout(tankTypeFor(type));
+        const auto& spec=unitSpec(type);
+        const bool microwave=type==Object::MicrowaveTank;
+        const unsigned pulses=microwave?10:13; // 100 fixed steps at the existing fire rates
+        for(int i=0;i<100;++i){
+            // Drive across the line of fire while swivelling both hull and turret.
+            w.step({.6f,.17f,90.f-35.f*std::sin(i*.1f),true},dt);
+            require(w.projectiles().size()==1,"one connected stream per firing tank");
+            const auto& shot=w.projectiles().front();
+            const auto& tank=w.controlled();
+            const auto muzzle=Vehicles::muzzlePosition(w.playerAimOrigin(),tank.aim,tank.size,layout);
+            require(shot.source==tank.id&&shot.type==spec.projectile&&Weapons::beamTail(shot)==0,
+                    "beam starts at the emitter throughout continuous fire");
+            require(std::hypot(shot.beamStart.x-muzzle.x,shot.beamStart.y-muzzle.y)<.01f&&
+                    std::abs(std::remainder(shot.heading-tank.aim,360.f))<.01f,"beam follows the current muzzle and aim");
+            const float front=std::min(spec.range,(i+1)*dt*spec.shotSpeed);
+            for(const auto& ray:shot.rays)
+                require(std::abs(ray.length-front)<.05f,"moving stream advances continuously without range resets");
+        }
+        require(w.playerPosition().y<start.y-100&&w.shotCount()==pulses,"moving stream retains firing cadence");
+        if(!microwave)require(w.mainTankAmmo().loaded()==37,"flame spends one charge per pulse");
+        for(int i=0;i<60;++i)w.step({},dt);
+        require(w.projectiles().empty(),"released beam clears after the tail passes");
+
+        // Drive past a short wall. Previously clear rays must stop immediately
+        // on reaching cover, then extend again when the tank clears the wall.
+        auto covered=map;
+        const int wallX=int(start.x+140);
+        covered.addBarrier({wallX,int(start.y-190),4,116});
+        deploy(covered);
+        for(int i=1;i<=180;++i){
+            w.step({.6f,0,90,true},dt);
+            require(w.projectiles().size()==1,"continuous stream beside cover");
+            const auto& shot=w.projectiles().front();
+            const auto& mid=shot.rays[Weapons::beamRays/2];
+            const float tip=shot.beamStart.x+mid.length;
+            if(i==32||i==180)require(tip>wallX+30,"open lane before and after cover");
+            if(i>=70&&i<=90)require(mid.stopped&&std::abs(tip-wallX)<.05f,"moving stream stops at wall");
+        }
+
+        // All nine lanes overlap this stationary tank. Each original pulse
+        // must damage it only once, including pulses in flight at release.
+        auto target=map;Cell enemy;enemy.object=Object::HeavyTank;enemy.team=1;enemy.unmanned=true;
+        const int x=int(start.x+138),y=int(start.y);
+        enemy.offsetX=x%tile;enemy.offsetY=y%tile;target.setCell(x/tile,y/tile,enemy);
+        deploy(target);
+        for(int i=0;i<160;++i)w.step({0,0,90,i<100},dt);
+        const unsigned damage=microwave?16:3; // Original falloff and armour at this distance
+        require(w.shotCount()==pulses&&w.playerState(1).stats.damage==pulses*damage,"one damage tick per pulse");
+    }
+    // The released tail must not keep damaging a driver who has left the beam.
+    hq.team=1;map.setCell(30,24,hq);
+    w.startLanMatch(map,{0,1},1);w.setInitialResources(Economy::sandboxStock);
+    require(!w.deployPlayer(1,Object::PistolSoldier,Object::MicrowaveTank)&&
+            !w.deployPlayer(2,Object::PistolSoldier,Object::LightTank),"deploy shooter and moving target");
+    const auto& target=w.entity(w.playerState(2).vehicle);
+    for(int i=0;i<36;++i)w.stepPlayers({{1,{0,0,90,false}}},dt);
+    for(int i=0;i<40;++i)w.stepPlayers({{1,{0,0,90,true}}},dt);
+    for(int i=0;i<10;++i)w.stepPlayers({{2,{1,0,0,false}}},dt);
+    const int health=target.health;
+    require(health<unitSpec(target.type).health&&!w.projectiles().empty(),"released tail crossed the target");
+    for(int i=0;i<40;++i)w.stepPlayers({{2,{1,0,0,false}}},dt);
+    require(target.pos.y<w.playerPosition().y-90.f&&target.health==health,"detached tail does not hit a departed target");
+    std::cout<<"PASS moving microwave and flame streams, wall clipping, ammo and damage cadence\n";
+}
+void checkWeaponOrigins(){
+    constexpr float dt=1.f/60.f;
+    auto near=[](Vec a,Vec b){return std::hypot(a.x-b.x,a.y-b.y)<.01f;};
+    MapData field(32,32);Cell h;h.object=Object::MainBuilding;h.team=0;field.setCell(12,12,h);
+    World w;
+    auto deploy=[&](Object role){
+        w.loadMap(field);w.setInitialResources(Economy::sandboxStock);
+        require(!w.deployPlayer(1,role),"deploy for muzzle test");
+    };
+    // At 90 degrees the source texture faces right. Values measured from
+    // the opaque weapon tips, independent of the simulation's transform.
+    struct Tip { Object role; float forward,side; };
+    for(auto tip:{Tip{Object::PistolSoldier,17.17f,5.5f},Tip{Object::ShotgunSoldier,15.62f,4.75f},
+                  Tip{Object::RifleSoldier,15.62f,4.75f},Tip{Object::BazookaSoldier,15.f,6.25f},
+                  Tip{Object::PhantomSoldier,17.17f,4.75f}}){
+        deploy(tip.role);
+        w.step({0,0,90,true},dt);
+        const auto pos=w.playerPosition();
+        const Vec muzzle{pos.x+tip.forward,pos.y+tip.side};
+        require(std::any_of(w.events().begin(),w.events().end(),[&](const auto& e){
+            return e.type==EventType::WeaponFired&&!e.variant&&near(e.position,muzzle);
+        }),"muzzle flash at the weapon tip");
+        require(int(w.projectiles().size())==unitSpec(tip.role).pellets,"all pellets released");
+        for(const auto& shot:w.projectiles()){
+            const auto dir=AnnihilationProtocol::forward(shot.heading);
+            require(near({shot.pos.x-dir.x*dt*shot.speed,shot.pos.y-dir.y*dt*shot.speed},muzzle),
+                    "all pellets start at the flash");
+        }
+    }
+    // The Mammoth's mirrored barrel sprites are slightly asymmetric. From
+    // the turret centre each tip sits 9 - 4 * .62 px to the left or right.
+    w.loadMap(field);w.setInitialResources(Economy::sandboxStock);
+    require(!w.deployPlayer(1,Object::PistolSoldier,Object::MammothTank),"deploy twin barrels");
+    const auto center=w.playerAimOrigin();
+    for(int i=0;i<45;++i)w.step({0,0,0,true},dt);
+    int fired=0;
+    for(const auto& e:w.events())if(e.type==EventType::WeaponFired){
+        const Vec expected{center.x+(fired==0?-6.52f:6.52f),center.y-72.f*.8f*.62f};
+        require(!e.variant&&near(e.position,expected),"Mammoth flash at mirrored barrel tip");
+        ++fired;
+    }
+    require(fired==2,"both Mammoth barrels fired");
+
+    deploy(Object::ShotgunSoldier);
+    w.command(1,Action::SecondaryTurret);
+    const auto pos=w.playerPosition();
+    for(float a:{-80.f,0.f,37.f,90.f}){
+        const auto f=AnnihilationProtocol::forward(a);
+        const Vec cursor{pos.x+f.x*95.f,pos.y+f.y*95.f};
+        w.step({0,0,infantryAim(w.controlled(),cursor),true},dt);
+        require(w.repairBeams().size()==1,"repair beam present");
+        const auto& beam=w.repairBeams().front();
+        const auto dir=AnnihilationProtocol::forward(w.controlled().aim);
+        require(near(beam.from,{pos.x+dir.x*15.62f-dir.y*4.75f,pos.y+dir.y*15.62f+dir.x*4.75f}),
+                "rotated repair muzzle");
+        require(std::abs((cursor.x-beam.from.x)*dir.y-(cursor.y-beam.from.y)*dir.x)<.01f&&
+                std::abs(std::hypot(beam.to.x-pos.x,beam.to.y-pos.y)-Players::repairRange)<.01f,
+                "repair ray passes through reticle and retains original reach");
+    }
+    require(std::isfinite(infantryAim(w.controlled(),pos))&&
+            std::isfinite(infantryAim(w.controlled(),{pos.x+1,pos.y})),"safe aim inside weapon");
+
+    // Walk into a 2 px wall until its edge lies between the pivot and muzzle.
+    const int wall=int(pos.x)+32;
+    field.addBarrier({wall,int(pos.y)-32,2,64});
+    deploy(Object::ShotgunSoldier);
+    for(int i=0;i<12;++i)w.step({1,0,90,false},dt);
+    require(infantryMuzzle(w.controlled()).x>wall+1,"muzzle overlaps test wall");
+    w.step({0,0,90,true},dt);
+    require(w.projectiles().empty()&&std::any_of(w.events().begin(),w.events().end(),[&](const auto& e){
+        return e.type==EventType::WeaponFired&&e.variant==1&&std::abs(e.position.x-wall)<.01f;
+    }),"no bullet or muzzle flash through thin cover");
+    w.command(1,Action::SecondaryTurret);
+    w.step({0,0,90,true},dt);
+    require(w.repairBeams().size()==1&&w.repairBeams().front().from.x<=wall+.01f&&
+            w.repairBeams().front().to.x<=wall+.01f,"no repair beam beyond point-blank cover");
+    std::cout<<"PASS weapon tips, rotated repair ray, reticle alignment and point-blank cover\n";
+}
+void checkCombatEffects(){
+    using K=Rendering::ParticleKind;
+    using P=Weapons::ProjectileType;
+    using M=Engine::ImpactMaterial;
+    Rendering::ParticleSystem effects;
+    auto count=[&](K kind){
+        return std::count_if(effects.all().begin(),effects.all().end(),[&](const auto& p){return p.kind==kind;});
+    };
+    Engine::Event e{EventType::WeaponFired};
+    e.variant=1;
+    effects.onEvent(e);
+    require(effects.all().empty(),"no muzzle flash through cover");
+    e.variant=0;
+    for(P type:{P::Microwave,P::Flame}){
+        e.projectile=type;
+        effects.onEvent(e);
+        require(effects.all().empty(),"continuous beam has no extra flash");
+    }
+    e.type=EventType::ProjectileImpact;
+    for(P type:{P::Pistol,P::BazookaRocket,P::TurretRocket,P::CannonShell}){
+        for(M surface:{M::Metal,M::Wood,M::Stone,M::Flesh,M::Other}){
+            e.projectile=type;
+            e.variant=unsigned(surface);
+            effects.onEvent(e);
+            require((count(K::Shockwave)==1)==Weapons::explosive(type),"blast wave only on explosive impact");
+            require((count(K::Ricochet)>0)==(surface==M::Metal),"sparks only on metal");
+            require((count(K::Chip)>0)==(surface!=M::Metal&&surface!=M::Flesh),"surface debris");
+            effects.update(2.f);
+            require(effects.all().empty(),"impact effects expire");
+        }
+    }
+    for(P type:{P::TurretRocket,P::BazookaRocket}){
+        const auto launcher=type==P::TurretRocket?Object::RocketTurret:Object::BazookaSoldier;
+        const auto& spec=unitSpec(launcher);
+        std::vector<Shot> shots(1);
+        auto& shot=shots.front();
+        shot.type=type;
+        shot.speed=spec.shotSpeed;
+        shot.heading=90.f;
+        for(int hz:{20,60,144}){
+            const float dt=1.f/hz;
+            for(int frame=1;frame<=hz/2;++frame){
+                shot.pos.x=shot.speed*dt*frame;
+                shot.life=(spec.range-shot.pos.x)/shot.speed;
+                effects.observeRockets(shots,dt);
+            }
+            const auto puffs=count(K::Exhaust);
+            require(std::abs(puffs-int(shot.pos.x/6.f)+1)<=1,"consistent smoke spacing");
+            effects.observeRockets(shots,0);
+            require(count(K::Exhaust)==puffs,"pause does not add smoke");
+            effects.update(.6f);
+            require(effects.all().empty(),"rocket trail dissipates");
+        }
+    }
+    std::cout<<"PASS blocked flashes, impact materials, shockwaves and rocket trails\n";
 }
 void checkEngineerRepair(){
     MapData field(32,32);Cell h;h.object=Object::MainBuilding;h.team=0;field.setCell(12,12,h);
@@ -838,10 +1050,10 @@ void checkLan(const std::filesystem::path& root){
     require(a.at(7,16).structureHealth==3060&&a.at(7,16).structureHealth==b.at(7,16).structureHealth&&
             a.playerState(1).repairEnergy==94&&a.playerState(1).repairEnergy==b.playerState(1).repairEnergy,
             "LAN building repairs and engineer energy synchronized");
-    // Keep firing across the next checksums and compare the host's locked
-    // tank with the same entity simulated by the remote client.
+    // Move and turn across the line of fire. The host and client must agree
+    // on every beam checksum and the final overheat state.
     host.request({Request::Deploy,int(Object::PistolSoldier),int(Object::MicrowaveTank),0});
-    host.updateInput({0,0,0,true});
+    host.updateInput({.45f,.24f,90,true});
     for(int i=0;i<390;++i){host.advance(a,1.f/60.f);pump();client.advance(b,0.f);}
     for(int i=0;i<50&&a.metrics().ticks!=b.metrics().ticks;++i){pump();client.advance(b,0.f);}
     require(client.inMatch()&&a.metrics().ticks==b.metrics().ticks&&a.inTank(),"LAN heat checksums match");
@@ -856,7 +1068,7 @@ int main(){
     const auto root=std::filesystem::temp_directory_path()/("ap_regression_"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     try{
         std::filesystem::create_directories(root);
-        checkBundledMapSeed(root);checkMaps(root);checkLayeredCreator(root);checkBarrierLayer(root);checkLayerFade();checkExistingMaps();checkWorld();checkLoot(root);checkExplosiveLoot();checkInfantryHealth();checkWeaponFeedback();checkMicrowave();checkEngineerRepair();checkEngineerCapture();checkHQElectronics();checkPolish(root);checkDestruction();checkLan(root);
+        checkBundledMapSeed(root);checkMaps(root);checkLayeredCreator(root);checkBarrierLayer(root);checkLayerFade();checkExistingMaps();checkWorld();checkLoot(root);checkExplosiveLoot();checkInfantryHealth();checkWeaponFeedback();checkMicrowave();checkMovingBeams();checkWeaponOrigins();checkCombatEffects();checkEngineerRepair();checkEngineerCapture();checkHQElectronics();checkPolish(root);checkDestruction();checkLan(root);
         std::filesystem::remove_all(root);std::cout<<"ALL HEADLESS REGRESSIONS PASSED\n";return 0;
     }catch(const std::exception& e){std::cerr<<"FAIL: "<<e.what()<<"\n";std::filesystem::remove_all(root);return 1;}
 }

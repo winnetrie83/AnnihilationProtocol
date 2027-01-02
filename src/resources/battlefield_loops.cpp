@@ -177,16 +177,14 @@ struct BattlefieldLoops::Mixer {
         // One spatial contact per emitter, even when several rays overlap.
         for(const auto& shot:world.projectiles()){
             if(shot.source!=unit.id || !Weapons::areaBeam(shot.type))continue;
-            if(shot.hitUnits.empty() && shot.hitObjects.empty())continue;
-            // A pulse can touch several targets. Do not locate a camouflaged
-            // unit by playing its impact even when nearby terrain is visible.
-            if(std::any_of(shot.hitUnits.begin(),shot.hitUnits.end(),[&](EntityId id){
-                const auto& target=world.entity(id);
-                return target.alive() && (!intel.detects(target) || world.concealed(target.pos));
-            }))continue;
+            // Use this tick's visible contact, never a previous, hidden target.
             for(int i=0;i<Weapons::beamRays;++i){
                 const auto& lane=shot.rays[i];
-                if(!lane.stopped || lane.length>=shot.beamRange || lane.length<Weapons::beamTail(shot))continue;
+                if(lane.length<=Weapons::beamTail(shot)||lane.length>=shot.beamRange)continue;
+                if(lane.contact.unit){
+                    const auto& target=world.entity(lane.contact.unit);
+                    if(target.alive()&&(!intel.detects(target)||world.concealed(target.pos)))continue;
+                }else if(lane.contact.object<0)continue;
                 const Vec pos=Weapons::lanePoint(shot,i,lane.length);
                 if(!intel.sees(pos) || world.concealed(pos))continue;
                 play(fire?FlameHit:MicrowaveHit,unit.id,pos,weaponRange,.34f*settings.effects);

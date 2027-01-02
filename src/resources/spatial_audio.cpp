@@ -47,6 +47,7 @@ Surface atFeet(const Battlefield::MapData& map,AnnihilationProtocol::Vec pos){
 
 void SpatialAudio::loadEffects(const std::filesystem::path& assets){
     const auto effects=assets/"Annihilation Protocol Sounds"/"Effects";
+    const auto combat=effects/"Combat";
     const auto foley=assets/"Foley Sounds"/"Audio";
     const auto impactRoot=assets/"Impact Sounds"/"Audio";
     const auto sci=assets/"Sci-Fi Sounds"/"Audio";
@@ -61,9 +62,9 @@ void SpatialAudio::loadEffects(const std::filesystem::path& assets){
     variants(steps[Metal],effects,"step_metal_",0,".wav");
     using M=Engine::ImpactMaterial;
     variants(hits[unsigned(M::Other)],impactRoot,"impactGeneric_light_00",0,".ogg");
-    variants(hits[unsigned(M::Metal)],impactRoot,"impactMetal_medium_00",0,".ogg");
+    variants(hits[unsigned(M::Metal)],combat,"armor_",0,".wav");
     variants(hits[unsigned(M::Wood)],impactRoot,"impactPlank_medium_00",0,".ogg");
-    variants(hits[unsigned(M::Stone)],impactRoot,"impactMining_00",0,".ogg");
+    variants(hits[unsigned(M::Stone)],combat,"concrete_",0,".wav");
     variants(hits[unsigned(M::Flesh)],impactRoot,"impactPunch_medium_00",0,".ogg");
     variants(gear,foley/"Helmet","pickup",1,".ogg");
     variants(place,foley/"Helmet","setDown",1,".ogg");
@@ -75,8 +76,10 @@ void SpatialAudio::loadEffects(const std::filesystem::path& assets){
     hurt=custom(effects/"hurt.wav");fall=custom(effects/"fall.wav");
     eject=custom(effects/"ejection.wav");splinters=custom(effects/"splinters.wav");
     mine=custom(sci/"explosionCrunch_004.ogg");
-    rocket=custom(sci/"explosionCrunch_002.ogg");
-    shell=custom(sci/"lowFrequency_explosion_001.ogg");
+    rocket=custom(combat/"rocket_hit.wav");
+    shell=custom(combat/"shell_hit.wav");
+    if(!rocket.frameCount)rocket=custom(sci/"explosionCrunch_002.ogg");
+    if(!shell.frameCount)shell=custom(sci/"lowFrequency_explosion_001.ogg");
     metalBreak=custom(impactRoot/"impactMetal_heavy_001.ogg");
     woodOpen=custom(impactRoot/"impactWood_light_001.ogg");
     hack=custom(sci/"forceField_002.ogg");
@@ -97,9 +100,7 @@ void SpatialAudio::event(const Engine::Event& e,Vec listener,const Settings::Gam
     switch(e.type){
     case E::WeaponFired:{
         if(Weapons::areaBeam(e.projectile))return; // Continuous weapon channels own the entire burst.
-        // Each Mammoth barrel fires separately. Its legacy sample contains two reports.
-        const auto i=std::size_t(source==Battlefield::Object::MammothTank&&e.projectile==P::CannonShell?
-                                 WeaponAudio::Heavy:weaponAudio(source,e.projectile));
+        const auto i=std::size_t(weaponAudio(source,e.projectile));
         sound=choose(shots[i]);
         if(!sound.frameCount)sound=fallback.at(std::size_t(e.projectile));
         gain=settings.weapons*.65f;pitch=vary(.03f);

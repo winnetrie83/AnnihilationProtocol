@@ -7,13 +7,20 @@
 #include "turret_layout.hpp"
 #include <array>
 #include <algorithm>
+#include <cmath>
 #include "infantry_classes.hpp"
 #include "entity_id.hpp"
 namespace Battlefield {
-// Values in world pixels, seconds and hit points; provisional local gameplay balance.
+// These 43-pixel-tall sprites point right with one transparent column at
+// the tip. Use the same (.38, .50) pivot as drawCombatUnit and the collider.
+// Local x is to the shooter's right and local y is forward.
+inline constexpr AnnihilationProtocol::Vec spriteMuzzle(float width,float barrelY){
+    return {barrelY-43.f*.5f,width-1.f-width*.38f};
+}
 struct UnitSpec {
     const char* sprite; const char* weapon;
-    float speed, range, interval, shotSpeed, radius, muzzle;
+    float speed, range, interval, shotSpeed, radius;
+    AnnihilationProtocol::Vec muzzle; // Local texture pixels. Tanks use TurretLayout.
     int health, damage, pellets;
     float scale, weaponScale, weaponPivot;
     Weapons::ProjectileType projectile;
@@ -21,23 +28,23 @@ struct UnitSpec {
     Vehicles::TankStats driver{}; // Explicit driver-specific balance; all other values are shared.
 };
 inline constexpr std::array<UnitSpec,17> unitSpecs{{
-    {"medium_{color}_outline","specialBarrel2_outline", 245,420,.65f,530,18,25, 280,55,1, .48f,.40f,.80f, Weapons::ProjectileType::CannonShell,.5f,{245,185,.65f,420.f,"Light tank"}},
-    {"tankBody_darkLarge_outline","specialBarrel3_outline", 200,480,.85f,520,23,33, 460,85,1, 52.f/76.f,.50f,.80f, Weapons::ProjectileType::CannonShell,.5f,{200,150,.85f,480.f,"Medium tank"}},
-    {"heavy_{color}_outline","specialBarrel6_outline", 135,540,1.1f,460,32,36, 700,125,1, 52.f/76.f,.56f,.80f, Weapons::ProjectileType::CannonShell,.5f,{135,95,1.1f,540.f,"Heavy tank"}},
-    {"tankBody_huge_outline","specialBarrel4_outline", 95,580,.45f,440,36,39, 1000,180,1, .62f,.70f,.80f, Weapons::ProjectileType::CannonShell,.5f,{95,75,.45f,580.f,"Mammoth tank"}},
-    {"soldier1_shotgun","", 104,145,.65f,500,11,16, 200,12,5, .5f,0,0, Weapons::ProjectileType::ShotgunPellet},
-    {"soldier1_gun","", 92,220,.36f,580,11,15, 230,18,1, .5f,0,0, Weapons::ProjectileType::Pistol},
-    {"soldier1_machine","", 96,300,.20f,650,11,16, 240,15,1, .5f,0,0, Weapons::ProjectileType::Rifle},
-    {"soldier1_rpg","", 78,410,1.8f,380,12,17, 210,115,1, .5f,0,0, Weapons::ProjectileType::BazookaRocket},
-    {"soldier1_silencer","", 100,260,.30f,620,11,15, 180,16,1, .5f,0,0, Weapons::ProjectileType::Pistol},
-    {"robot2_machine","", 65,330,.22f,580,14,18, 230,17,1, .65f,0,0, Weapons::ProjectileType::Gatling},
-    {"towerDefense_tile181","towerDefense_tile250", 0,340,.18f,650,26,38, 300,12,1, .5f,.5f,84.f/128.f, Weapons::ProjectileType::Gatling},
-    {"towerDefense_tile180","towerDefense_tile249", 0,480,1.1f,500,26,39, 480,95,1, .5f,.5f,88.f/128.f, Weapons::ProjectileType::CannonShell},
-    {"towerDefense_tile181","towerDefense_tile205", 0,510,1.6f,380,26,30, 420,125,1, .5f,.5f,60.f/128.f, Weapons::ProjectileType::TurretRocket},
-    {"barricadeMetal","specialBarrel3_outline", 0,230,.22f,580,12,19, 120,10,1, .50f,.34f,Vehicles::specialBarrelMount, Weapons::ProjectileType::Gatling, .50f},
-    {"robot1_gun","", 90,270,.35f,560,12,16, 145,18,1, .6f,0,0, Weapons::ProjectileType::Rifle},
-    {"tankBody_darkLarge_outline","specialBarrel7_outline", 200,180,.12f,Weapons::flameSpeed,23,33, 460,14,1, 52.f/76.f,.50f,.80f, Weapons::ProjectileType::Flame,.5f,{200,150,.12f,180.f,"Flamethrower tank"}},
-    {"heavy_{color}_outline","specialBarrel5_outline", 135,Weapons::microwaveRange,.16f,Weapons::microwaveSpeed,32,36, 700,12,1, 52.f/76.f,.56f,.80f, Weapons::ProjectileType::Microwave,.5f,{135,95,.16f,Weapons::microwaveRange,"Microwave tank"}},
+    {"medium_{color}_outline","specialBarrel2_outline", 245,420,.65f,530,18,{}, 280,55,1, .48f,.40f,.80f, Weapons::ProjectileType::CannonShell,.5f,{245,185,.65f,420.f,"Light tank"}},
+    {"tankBody_darkLarge_outline","specialBarrel3_outline", 200,480,.85f,520,23,{}, 460,85,1, 52.f/76.f,.50f,.80f, Weapons::ProjectileType::CannonShell,.5f,{200,150,.85f,480.f,"Medium tank"}},
+    {"heavy_{color}_outline","specialBarrel6_outline", 135,540,1.1f,460,32,{}, 700,125,1, 52.f/76.f,.56f,.80f, Weapons::ProjectileType::CannonShell,.5f,{135,95,1.1f,540.f,"Heavy tank"}},
+    {"tankBody_huge_outline","specialBarrel4_outline", 95,580,.45f,440,36,{}, 1000,180,1, .62f,.70f,.80f, Weapons::ProjectileType::CannonShell,.5f,{95,75,.45f,580.f,"Mammoth tank"}},
+    {"soldier1_shotgun","", 104,145,.65f,500,11,spriteMuzzle(57,32.5f), 200,12,5, .5f,0,0, Weapons::ProjectileType::ShotgunPellet},
+    {"soldier1_gun","", 92,220,.36f,580,11,spriteMuzzle(52,31), 230,18,1, .5f,0,0, Weapons::ProjectileType::Pistol},
+    {"soldier1_machine","", 96,300,.20f,650,11,spriteMuzzle(52,31), 240,15,1, .5f,0,0, Weapons::ProjectileType::Rifle},
+    {"soldier1_rpg","", 78,410,1.8f,380,12,spriteMuzzle(50,34), 210,115,1, .5f,0,0, Weapons::ProjectileType::BazookaRocket},
+    {"soldier1_silencer","", 100,260,.30f,620,11,spriteMuzzle(57,31), 180,16,1, .5f,0,0, Weapons::ProjectileType::Pistol},
+    {"robot2_machine","", 65,330,.22f,580,14,spriteMuzzle(49,31), 230,17,1, .65f,0,0, Weapons::ProjectileType::Gatling},
+    {"towerDefense_tile181","towerDefense_tile250", 0,340,.18f,650,26,{12,76}, 300,12,1, .5f,.5f,84.f/128.f, Weapons::ProjectileType::Gatling},
+    {"towerDefense_tile180","towerDefense_tile249", 0,480,1.1f,500,26,{0,78}, 480,95,1, .5f,.5f,88.f/128.f, Weapons::ProjectileType::CannonShell},
+    {"towerDefense_tile181","towerDefense_tile205", 0,510,1.6f,380,26,{18,40}, 420,125,1, .5f,.5f,60.f/128.f, Weapons::ProjectileType::TurretRocket},
+    {"barricadeMetal","specialBarrel3_outline", 0,230,.22f,580,12,{0,64*(1.f-Vehicles::specialBarrelMount)}, 120,10,1, .50f,.34f,Vehicles::specialBarrelMount, Weapons::ProjectileType::Gatling, .50f},
+    {"robot1_gun","", 90,270,.35f,560,12,spriteMuzzle(49,31), 145,18,1, .6f,0,0, Weapons::ProjectileType::Rifle},
+    {"tankBody_darkLarge_outline","specialBarrel7_outline", 200,180,.12f,Weapons::flameSpeed,23,{}, 460,14,1, 52.f/76.f,.50f,.80f, Weapons::ProjectileType::Flame,.5f,{200,150,.12f,180.f,"Flamethrower tank"}},
+    {"heavy_{color}_outline","specialBarrel5_outline", 135,Weapons::microwaveRange,.16f,Weapons::microwaveSpeed,32,{}, 700,12,1, 52.f/76.f,.56f,.80f, Weapons::ProjectileType::Microwave,.5f,{135,95,.16f,Weapons::microwaveRange,"Microwave tank"}},
 }};
 inline const UnitSpec& unitSpec(Object type) { return unitSpecs.at(unitIndex(type)); }
 inline constexpr Vehicles::TankType tankTypeFor(Object object) {
@@ -124,6 +131,28 @@ struct CombatUnit {
     bool present() const { return aboard==0&&!deploymentPlaceholder; }
     float radius() const { return unitSpec(type).radius*size; }
 };
+inline bool twinDefense(Object type){
+    return type==Object::GatlingTurret||type==Object::RocketTurret;
+}
+inline AnnihilationProtocol::Vec muzzleOffset(const CombatUnit& u){
+    const auto& spec=unitSpec(u.type);
+    const float scale=u.size*(*spec.weapon?spec.weaponScale:spec.scale);
+    const float side=twinDefense(u.type)&&u.nextBarrel==0?-spec.muzzle.x:spec.muzzle.x;
+    return {side*scale,spec.muzzle.y*scale};
+}
+inline AnnihilationProtocol::Vec infantryMuzzle(const CombatUnit& u){
+    return AnnihilationProtocol::Transform2D{u.pos,u.aim,1.f}.point(muzzleOffset(u));
+}
+// Aim through the cursor from the actual barrel, which sits beside the body.
+// A cursor inside the gun is clamped to its tip to keep the angle well defined.
+inline float infantryAim(const CombatUnit& u,AnnihilationProtocol::Vec target){
+    const float dx=target.x-u.pos.x,dy=target.y-u.pos.y;
+    const float distance=std::hypot(dx,dy);
+    if(distance<.001f)return u.aim;
+    const auto tip=muzzleOffset(u);
+    const float reach=std::max(distance,std::hypot(tip.x,tip.y));
+    return (std::atan2(dx,-dy)-std::asin(tip.x/reach))*180.f/AnnihilationProtocol::pi;
+}
 inline void advanceTracks(CombatUnit& u,AnnihilationProtocol::Vec old,float oldHeading){
     if(!isTank(u.type))return;
     const auto f=AnnihilationProtocol::forward(u.heading);
