@@ -784,6 +784,101 @@ void checkEconomicBalance(){
     require(!w.deployPlayer(1,Object::RifleSoldier)&&!w.deployPlayer(1,Object::ShotgunSoldier)&&w.mineCount()==2,"redeployment does not replenish mine kit");
     std::cout<<"PASS economic balance, production rates, atomic oil resupply, independent Mammoth weapon banks and mine-kit preservation\n";
 }
+// Vereiste 53: 53. test-driven development (= written test plan or unit tests)
+// Controleer een echte treffer én de schadeformule voor alle infanterieklassen.
+// Zet de testspeler naast de gevel zodat de proef niet van de spawnvolgorde afhangt.
+void approachSite(World& w, int x, int y) {
+    const auto& cell=w.at(x,y);
+    auto pos=w.mapData().position(x,y,cell);
+    pos.x-=cell.objectHalfExtents().x+32.f;
+    const_cast<CombatUnit&>(w.entity(w.playerState(1).infantry)).pos=pos;
+}
+
+void checkPhantom() {
+    constexpr float dt=1.f/60.f;
+    using P=Weapons::ProjectileType;
+    for (auto target : {Object::PistolSoldier,Object::ShotgunSoldier,Object::RifleSoldier,
+                        Object::BazookaSoldier,Object::PhantomSoldier}) {
+        require(unitDamage(P::Pistol,target,16,true)==85,"Phantom heavy infantry hit");
+        require(unitDamage(P::Pistol,target,18)==18,"regular pistol unchanged");
+    }
+    for (auto target : {Object::LightTank,Object::HeavyTank,Object::CombatRobot,Object::HeavyRobot,Object::CannonTurret})
+        require(unitDamage(P::Pistol,target,16,true)==unitDamage(P::Pistol,target,16),"no anti-machine bonus");
+    World w;
+    auto start=[&](const MapData& field) {
+        w.startLanMatch(field,{0,1},1);
+        w.setInitialResources(Economy::sandboxStock);
+        require(!w.deployPlayer(1,Object::PhantomSoldier),"Phantom deployment");
+    };
+    auto field=MapData::teamScenario();
+    start(field);
+    auto pos=w.playerPosition();
+    const int tx=int(pos.x)+140,ty=int(pos.y);
+    Cell target;
+    target.object=Object::RifleSoldier;
+    target.team=1;
+    target.offsetX=tx%tile;
+    target.offsetY=ty%tile;
+    field.setCell(tx/tile,ty/tile,target);
+    start(field);
+    EntityId victim=0;
+    for (const auto& unit:w.units()) if(unit.type==Object::RifleSoldier && unit.team==1 && unit.present()) {
+        victim=unit.id;
+        const_cast<CombatUnit&>(unit).controller=maxPlayers+1;
+    }
+    require(victim!=0,"Phantom target");
+    auto run=[&](int n){for(int i=0;i<n;++i)w.step({0,0,90,false},dt);};
+    run(30);
+    w.step({0,0,90,true},dt);
+    run(18);
+    require(w.entity(victim).health==155 && w.localPlayer().stats.damage==85,"real Phantom projectile");
+    std::cout<<"PASS Phantom pistol real hit, infantry and armor balance\n";
+
+    field=MapData::teamScenario();
+    Cell radar;radar.object=Object::RadarStation;radar.team=1;
+    field.setCell(24,16,radar);
+    start(field);
+    auto plant=[&]{return std::string(w.command(1,Action::Grenade,90));};
+    plant();
+    approachSite(w,7,16);plant();
+    require(w.charges().empty() && w.localPlayer().c4==3,"range and friendly restrictions");
+    approachSite(w,24,16);
+    require(plant()=="C4 planted - 5 s" && w.controlled().camouflaged,"plant without reveal");
+    plant();
+    require(w.charges().size()==1 && w.localPlayer().c4==2,"no stacking");
+    run(299);
+    require(w.at(24,16).structureHealth==600 && w.charges().size()==1,"no early C4 damage");
+    run(1);
+    require(w.at(24,16).structureHealth==100 && w.charges().empty(),"detonate on tick 300");
+    plant();run(300);
+    require(w.at(24,16).object==Object::RadarPlatform && w.localPlayer().stats.damage==600 &&
+            w.localPlayer().stats.structuresDestroyed==1,"destruction, no overkill credit");
+    plant();
+    require(w.localPlayer().c4==1,"cannot bomb a platform");
+    approachSite(w,40,16);plant();run(300);plant();
+    require(w.at(40,16).structureHealth==4500 && w.localPlayer().c4==0 && w.charges().empty(),"HQ damage and stock limit");
+    std::cout<<"PASS C4 five-second fuse, stealth, friendly protection, stock and structure credit\n";
+
+    start(field);
+    approachSite(w,24,16);
+    const auto here=w.playerPosition();
+    auto blocked=field;
+    blocked.addBarrier({int(here.x)+20,int(here.y)-30,5,60});
+    start(blocked);approachSite(w,24,16);plant();
+    require(w.localPlayer().c4==3 && w.charges().empty(),"wall blocks placement");
+    start(field);approachSite(w,24,16);plant();
+    const_cast<Cell&>(w.at(24,16)).team=0;
+    run(300);
+    require(w.charges().empty() && w.at(24,16).structureHealth==600,"friendly takeover disarms charge");
+    start(field);approachSite(w,24,16);plant();
+    approachSite(w,7,16);
+    require(!w.deployPlayer(1,Object::RifleSoldier) && !w.deployPlayer(1,Object::PhantomSoldier) &&
+            w.localPlayer().c4==2 && w.charges().size()==1,"no free refill on class switch");
+    start(field);
+    require(w.localPlayer().c4==3 && w.charges().empty(),"clean match reset");
+    std::cout<<"PASS C4 cover, team change, class switch and match reset\n";
+}
+
 void checkV051(){
     constexpr float dt=1.f/60.f;
     World w;auto field=MapData::teamScenario();
@@ -1358,6 +1453,70 @@ void checkTacticalAI(){
     for(unsigned t=0;t<2;++t)for(unsigned r=0;r<4;++r)require(w.resources(t,Economy::ResourceType(r))>=0,"AI spends only actual team resources");
     std::cout<<"PASS tactical AI engineer allocation, 7 repair profiles, scarce economy, wall detour/capture, safe loot, salvage, sentry, flank, hacking, specialist combat and 1800 ticks with 12 bots\n";
 }
+void checkSoloSimulation() {
+    using namespace Network;
+    World world;
+    Lan host;
+    auto field=MapData::teamScenario();
+    field.ensureLayers(3);
+    require(host.host(field,28752) && host.setSingleplayer(true),"solo host");
+    auto settings=host.settings();
+    settings.randomSpawn=false;
+    settings.stock=Economy::sandboxStock;
+    host.setSettings(settings);
+    require(host.setSlot(2,1),"solo bot");
+    host.setReady(true);
+    if (!host.canStart()) {
+        require(host.cycleBotTeam(2),"opposing solo team");
+        host.setReady(true);
+    }
+    require(host.start(world) && host.singleplayer(),"start solo simulation");
+    host.request({Request::Deploy,int(Object::PhantomSoldier),int(Object::None),0});
+    for (int tick=0;tick<360;++tick)
+        require(host.advance(world,1.f/60.f)==1,"one solo step per tick");
+    require(world.metrics().ticks==360 && host.inMatch() && !world.needsDeployment(2),
+            "solo bot and clock continue beyond network history limit");
+    std::cout<<"PASS solo host with layered map, active bot and 360 simulation ticks\n";
+}
+
+void checkPhantomLan() {
+    using namespace Network;
+    World a,b;
+    Lan host,client;
+    require(host.host(MapData::teamScenario(),28751),"C4 LAN host");
+    auto settings=host.settings();
+    settings.randomSpawn=false;
+    settings.stock=Economy::sandboxStock;
+    host.setSettings(settings);
+    require(client.join("127.0.0.1",28751),"C4 LAN join");
+    auto pump=[&]{
+        host.poll(a,.01f);client.poll(b,.01f);
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    };
+    for(int i=0;i<400 && client.state()!=Lan::State::ClientLobby;++i)pump();
+    for(int i=0;i<20;++i)pump();
+    host.setReady(true);client.setReady(true);
+    for(int i=0;i<400 && !host.canStart();++i)pump();
+    require(host.canStart() && host.start(a),"C4 LAN start");
+    for(int i=0;i<400 && !client.inMatch();++i)pump();
+    host.request({Request::Deploy,int(Object::PhantomSoldier),int(Object::None),0});
+    auto run=[&](int n){
+        for(int i=0;i<n;++i){host.advance(a,1.f/60.f);pump();client.advance(b,0.f);}
+        for(int i=0;i<100 && a.metrics().ticks!=b.metrics().ticks;++i){pump();client.advance(b,0.f);}
+        require(client.inMatch() && a.metrics().ticks==b.metrics().ticks,"C4 LAN synchronization");
+    };
+    run(10);
+    require(a.controlled().type==Object::PhantomSoldier,"LAN Phantom deployed");
+    approachSite(a,40,16);approachSite(b,40,16);
+    host.request({Request::Action,int(Action::Grenade),0,90});
+    run(299);
+    require(a.charges().size()==1 && b.charges().size()==1 && b.playerState(1).c4==2,"LAN active charge");
+    run(60);
+    require(a.charges().empty() && b.charges().empty() && a.at(40,16).structureHealth==4500 &&
+            b.at(40,16).structureHealth==4500,"LAN detonation");
+    std::cout<<"PASS protocol 72 Phantom C4 placement, timer and damage on both peers\n";
+}
+
 void checkBotLan(){
     using namespace Network;
     World a,b;Lan host,client;
@@ -1384,7 +1543,7 @@ void checkBotLan(){
     const auto& u=a.entity(a.playerState(3).controlled());const auto& v=b.entity(b.playerState(3).controlled());
     require(u.alive()&&u.pos.x==v.pos.x&&u.pos.y==v.pos.y&&u.health==v.health,"AI exact client state");
     require(!host.aiDebug(a).empty()&&client.aiDebug(b).empty(),"AI debug visible on host only");
-    std::cout<<"PASS protocol 71 Expert bot lobby settings and 720 synchronized ticks\n";
+    std::cout<<"PASS protocol 72 Expert bot lobby settings and 720 synchronized ticks\n";
 }
 
 void checkPolish(const std::filesystem::path& root){
@@ -1651,6 +1810,7 @@ int main(){
     const auto root=std::filesystem::temp_directory_path()/("ap_regression_"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     try{
         std::filesystem::create_directories(root);
+        checkPhantom();
         checkCppOwnership();
         checkBundledMapSeed(root);
         checkMaps(root);
@@ -1679,6 +1839,8 @@ int main(){
         checkPolish(root);
         checkDestruction();
         checkLan(root);
+        checkSoloSimulation();
+        checkPhantomLan();
         checkBotLan();
         std::filesystem::remove_all(root);std::cout<<"ALL HEADLESS REGRESSIONS PASSED\n";return 0;
     }catch(const std::exception& e){std::cerr<<"FAIL: "<<e.what()<<"\n";std::filesystem::remove_all(root);return 1;}

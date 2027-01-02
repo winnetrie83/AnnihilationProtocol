@@ -9,18 +9,44 @@ Vec center(const Cell& c,int i,int w,int h){return {float(i%w*tile+c.offsetX),fl
 float range(const CombatUnit& u){return isTank(u.type)?unitSpec(u.type).driver.range:unitSpec(u.type).range;}
 enum Goal {Explore,Capture,Attack,Investigate,Defend,Return,Repair,CollectSalvage,Mount,OpenLoot,BreakLoot,Dismantle,Escort,Recover,Ambush};
 }
-bool CommanderAI::Intel::sees(Vec p,float limit)const{for(auto s:sensors)if(dist(s.first,p)<=std::min(s.second,limit))return true;return false;}
+bool CommanderAI::Intel::sees(Vec p,float limit)const {
+    for (const auto& sensor : sensors) {
+        const float radius = std::min(sensor.second,limit);
+        if (std::abs(sensor.first.x-p.x)>radius || std::abs(sensor.first.y-p.y)>radius) continue;
+        if (dist(sensor.first,p)<=radius) return true;
+    }
+    return false;
+}
 void CommanderAI::observe(const World& w,Intel& in,std::uint8_t team,unsigned tick){
     const auto& m=w.mapData();if(in.width==m.width()&&in.height==m.height()&&in.sites.size()==std::size_t(m.width()*m.objectRows())&&tick<in.tick+12&&in.tick)return;
     if(in.width!=m.width()||in.height!=m.height()||in.sites.size()!=std::size_t(m.width()*m.objectRows())){in={};in.width=m.width();in.height=m.height();in.sites.resize(m.width()*m.objectRows());in.explored.resize(m.width()*m.height());}
     in.tick=tick+1;in.sensors.clear();in.knownStructures.clear();in.knownLoot.clear();in.knownBlockers.clear();
     for(auto& u:w.units())if(u.team==team&&u.alive()&&u.present())in.sensors.emplace_back(u.pos,sightRange(u));
-    for(int y=0;y<m.objectRows();++y)for(int x=0;x<m.width();++x){const auto& c=m.at(x,y);if(isStructure(c.object)&&c.team==team)in.sensors.emplace_back(center(c,y*m.width()+x,m.width(),m.height()),structureSight);}
-    // Never refresh hidden cells with their live contents. Own structures are radio reports.
-    for(int i=0;i<int(in.sites.size());++i){auto& saved=in.sites[i];const auto& live=m.at(i%m.width(),i/m.width());Vec p=center(live,i,m.width(),m.height());
-        const int physical=i%int(in.explored.size());
-        if(i<int(in.explored.size())&&in.sees({float(i%m.width()*tile+32),float((i/m.width()%m.height())*tile+32)}))in.explored[physical]=tick+1;
-        saved.current=in.sees(p)||(isStructure(live.object)&&live.team==team);
+    for (int index : w.structureIndices()) {
+        const auto* cell = w.structureCell(index);
+        if (cell && cell->team==team)
+            in.sensors.emplace_back(center(*cell,index,m.width(),m.height()),structureSight);
+    }
+
+    // Vereiste 45: 45. useful container class
+    // Hergebruik één byte per fysieke tegel binnen deze observatie van dit team.
+    // Alle lagen delen hetzelfde middelpunt. Objecten met een verschuiving krijgen
+    // hun eigen afstandstest. Er wordt geen zicht uit een vorige observatie hergebruikt.
+    const int plane = int(in.explored.size());
+    in.centerVisible.resize(plane);
+    for (int i=0; i<int(in.sites.size()); ++i) {
+        auto& saved = in.sites[i];
+        const int physical = i%plane;
+        const int x = i%m.width();
+        const int y = i/m.width();
+        const auto& live = m.at(x,y);
+        if (i<plane) {
+            in.centerVisible[i] = in.sees({float(x*tile+32),float(y*tile+32)});
+            if (in.centerVisible[i]) in.explored[i] = tick+1;
+        }
+        const bool seen = live.offsetX==32 && live.offsetY==32
+            ? in.centerVisible[physical]!=0 : in.sees(m.position(x,y,live));
+        saved.current = seen || (isStructure(live.object) && live.team==team);
         if(saved.current){saved={live,tick,true,true};in.explored[physical]=tick+1;}
         else if(saved.known&&isStructure(saved.cell.object)&&saved.cell.team==team){ // ownership lost: no new enemy intel
             saved.cell.object=platformFor(saved.cell.object);saved.cell.team=neutralTeam;saved.cell.structureHealth=0;saved.cell.buildRemaining=0;

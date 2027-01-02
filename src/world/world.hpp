@@ -19,6 +19,13 @@ struct PlayerInput { PlayerId player=0; Input input; };
 struct Salvage { Vec pos; int amount; Economy::ResourceType type=Economy::ResourceType::Credits; };
 struct RepairBeam { Vec from,to; bool repairing=false; EntityId source=0; };
 struct CombatSignal { Vec pos; std::uint8_t team; float radius; unsigned tick; bool distress; bool headquarters=false; };
+struct PlantedCharge {
+    int site;
+    Vec pos;
+    std::uint8_t team;
+    PlayerId owner;
+    double remaining=5.0;
+};
 struct Grenade {Vec from,to; std::uint8_t team; PlayerId owner; bool smoke; float elapsed=0.f;};
 struct SmokeZone {Vec pos; float remaining=5.f;};
 struct ScorchMark {Vec pos;float remaining=6.f;};
@@ -129,6 +136,10 @@ public:
     int structureAt(Vec position) const;
     const char* startConstruction(PlayerId player,int index);
     const Cell* structureCell(int index) const;
+    // Vereiste 32: 32. useful getters and setters for member variables
+    // De AI kan de bestaande lijst lezen zonder de index van de simulatie te wijzigen.
+    const std::vector<int>& structureIndices() const { return structureCells; }
+    const std::vector<PlantedCharge>& charges() const { return plantedCharges; }
     int structureStacks(std::uint8_t team,Object type) const;
     float energyMultiplier(std::uint8_t team) const;
     bool radarOnline(std::uint8_t team) const;
@@ -202,6 +213,9 @@ private:
     std::vector<CombatSignal> signals;
     std::vector<FireZone> groundFires;
     std::vector<ScorchMark> scorches;
+    std::vector<PlantedCharge> plantedCharges;
+    const char* plantCharge(Players::PlayerState& player, float aim);
+    void stepCharges(float dt);
     std::vector<Grenade> thrownGrenades;
     std::vector<SmokeZone> smokeFields;
     const char* throwGrenade(Players::PlayerState& player,float aim);

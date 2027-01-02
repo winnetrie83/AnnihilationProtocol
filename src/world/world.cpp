@@ -97,7 +97,7 @@ void World::resetBattlefield(){
     shots.clear();
     activeImpacts.clear();
     minesPlaced.clear();
-    pendingEvents.clear();signals.clear();groundFires.clear();scorches.clear();thrownGrenades.clear();smokeFields.clear();orders.clear();fireDamageClock=0.f;
+    pendingEvents.clear();signals.clear();groundFires.clear();scorches.clear();thrownGrenades.clear();plantedCharges.clear();smokeFields.clear();orders.clear();fireDamageClock=0.f;
     hqAlertTick.fill(0);contestedSites.clear();
     counters={};
     lastMetrics={};
@@ -404,7 +404,7 @@ void World::damageHit(const Shot& shot,EntityId target,int object,float strength
     }
     else if(target) {
         auto& u=registry.at(target);
-        const int amount=int(std::lround(unitDamage(shot.type,u.type,shot.damage)*strength));
+        const int amount=int(std::lround(unitDamage(shot.type,u.type,shot.damage,shot.phantomPistol)*strength));
         if(amount>0){
             damageUnit(u,amount,shot.owner,shot.type,shot.heading);
             if(u.alive()){
@@ -529,7 +529,7 @@ void World::stepPlayers(const std::vector<PlayerInput>& inputs,float dt,Passenge
         advanceTracks(u,old,oldHeading);
         grid.move(u.id,old,u.pos);
     }
-    stepUnits(dt);stepMicrowaveHeat(dt);stepMines(dt);stepShots(dt);stepGroundFire(dt);stepGrenades(dt);ejectDestroyedCrews();stepStructures(dt);stepLoot(dt);stepResources(dt);checkMatchResult();
+    stepUnits(dt);stepMicrowaveHeat(dt);stepMines(dt);stepShots(dt);stepGroundFire(dt);stepGrenades(dt);stepCharges(dt);ejectDestroyedCrews();stepStructures(dt);stepLoot(dt);stepResources(dt);checkMatchResult();
     for(auto& impact:activeImpacts)impact.age+=dt;
     activeImpacts.erase(std::remove_if(activeImpacts.begin(),activeImpacts.end(),[](const Impact& i) {
         return i.age>=.35f;
@@ -559,7 +559,8 @@ const char* World::command(PlayerId id,Action action,float aim){
     case Action::Reload:return reloadWeapon(player);
     case Action::Sentry:return deploySentry(player,aim);
     case Action::Mine:return deployMine(player,aim);
-    case Action::Grenade:return throwGrenade(player,aim);
+    case Action::Grenade:
+        return isStealth(soldier(player).type) ? plantCharge(player,aim) : throwGrenade(player,aim);
     case Action::CycleClass:return "Choose a class at deployment";
     case Action::MainTurret:return selectTurret(player,Vehicles::TurretSlot::Main);
     case Action::SecondaryTurret:return selectTurret(player,Vehicles::TurretSlot::Secondary);

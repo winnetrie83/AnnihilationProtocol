@@ -1,3 +1,9 @@
+## 0.5.3 - Phantom and simulation performance
+- Heavy suppressed pistol deals 85 damage to infantry. Other targets retain their previous pistol damage.
+- Phantom gets three C4 charges per life. Aim at an adjacent enemy structure and use the grenade binding (H). One charge per building at a time, five seconds to detonation and 500 structure damage. Placing a charge preserves stealth.
+- Reuse AI sensor tests between map layers and skip multiplayer history and checksums for offline solo matches.
+- Protocol 72 includes the pistol variant, inventory and active charges. Keep host and clients on the same release. Map format 20 is unchanged.
+
 ## 0.5.2 - C++ ownership and background map selection
 - Hosts can browse maps while the lobby keeps processing frames and network events. The search reads and validates files off the main thread. The lobby commits the result and builds the preview.
 - Prevent overlapping searches and starting a match during loading. Discard pending results on exit and wait for the worker before reusing its cancellation flag.

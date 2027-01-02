@@ -1,5 +1,6 @@
 #pragma once
 #include "map_data.hpp"
+#include "infantry_classes.hpp"
 #include "projectile.hpp"
 #include <algorithm>
 
@@ -13,8 +14,14 @@ inline bool armoredTarget(Object target){
 inline bool heavyArmor(Object target){
     return target==Object::HeavyTank||target==Object::MicrowaveTank||target==Object::MammothTank;
 }
-inline int unitDamage(Weapons::ProjectileType type,Object target,int damage){
+inline constexpr int phantomInfantryDamage = 85;
+inline constexpr int chargeDamage = 500;
+// Vereiste 30: 30. default values in function definition
+// Alleen het gedempte Phantom-pistool krijgt extra schade tegen speelbare infanterie.
+// De standaardwaarde houdt gewone pistolen en alle andere wapens ongewijzigd.
+inline int unitDamage(Weapons::ProjectileType type,Object target,int damage,bool phantomPistol=false){
     using P=Weapons::ProjectileType;
+    if (phantomPistol && type==P::Pistol && isPlayableClass(target)) return phantomInfantryDamage;
     const bool armored=armoredTarget(target);
     const bool machine=armored||target==Object::CombatRobot;
     if(type==P::Flame)return machine?std::max(1,damage*4/flameDamage):damage;

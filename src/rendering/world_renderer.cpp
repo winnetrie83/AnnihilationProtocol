@@ -248,6 +248,17 @@ RenderStats drawWorld(const Battlefield::World& world,const GameAssets& assets,C
                 DrawCircleV({cloud.pos.x+std::cos(q)*37.f,cloud.pos.y+std::sin(q)*37.f},30.f,Fade(GRAY,.30f*a));
             }
         });
+    // Alleen op zichtbare posities en via dezelfde daklaag als granaten.
+    for (const auto& charge : world.charges()) {
+        const auto p = charge.pos;
+        if (!visible(p,18) || !seen(p)) continue;
+        effect(0,p,p,18.f,[p,remaining=charge.remaining] {
+            DrawRectangle(int(p.x)-8,int(p.y)-6,16,12,BLACK);
+            DrawRectangleLines(int(p.x)-8,int(p.y)-6,16,12,ORANGE);
+            DrawCircleV({p.x-4,p.y},2.f,std::fmod(remaining,.5)<.25 ? RED : MAROON);
+            DrawText(TextFormat("%d",int(std::ceil(remaining))),int(p.x),int(p.y)-5,10,WHITE);
+        });
+    }
     for(const auto& g:world.grenades()){
         const float k=std::clamp(g.elapsed/.65f,0.f,1.f);
         const Vec p{g.from.x+(g.to.x-g.from.x)*k,g.from.y+(g.to.y-g.from.y)*k};

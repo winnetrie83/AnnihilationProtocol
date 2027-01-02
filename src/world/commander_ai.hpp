@@ -28,6 +28,7 @@ private:
         unsigned nextBuild=0;
         std::vector<Contact> contacts;
         std::vector<unsigned> explored;
+        std::vector<unsigned char> centerVisible;
         std::vector<std::pair<Vec,float>> sensors;
         bool sees(Vec p,float limit=10000.f)const;
     };

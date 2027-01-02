@@ -5,8 +5,8 @@
 Annihilation Protocol is een in ontwikkeling zijnde tank- en infanteriegame voor het vak C++ binnen de opleiding Elektronica-ICT aan Hogeschool PXL. Je bestuurt zelf een soldaat of voertuig, werkt samen met je team, verovert bouwplaatsen, beheert grondstoffen en probeert het vijandelijke team uit te schakelen. De ingebouwde map editor maakt het mogelijk om eigen speelvelden en herbruikbare objecten te ontwerpen.
 
 - **Auteur:** Timmy Verrept (Winnetrie)
-- **Huidige codeversie:** 0.5.2 (C++ en achtergrondladen), toepasbaar op 0.5.1 met de vereistenupdate
-- **Mapformaat:** 20 | **LAN-protocol:** 71
+- **Huidige codeversie:** 0.5.3 (Phantom en simulatieprestaties), toepasbaar op 0.5.2
+- **Mapformaat:** 20 | **LAN-protocol:** 72
 - **Repository:** [winnetrie83/AnnihilationProtocol](https://github.com/winnetrie83/AnnihilationProtocol)
 - **Ontwikkelstatus:** speelbaar prototype; verdere balans, tests en afwerking gepland.
 
@@ -75,7 +75,7 @@ De vijf infanterieklassen hebben sinds 0.4.1 dubbel zoveel HP.
 | Engineer | 230 | Veroveren, herstellen, hacken, mijnen leggen en sentry guns ontmantelen |
 | Assault | 240 | Automatisch geweer en een plaatsbare sentry gun |
 | Anti-tank | 210 | Voertuigen beschieten met de bazooka |
-| Phantom | 180 | Camouflage en een pistool met geluiddemper |
+| Phantom | 180 | Camouflage, zwaar gedempt pistool en drie C4-ladingen |
 
 De klassen, eenheden en wapens staan in `src/infantry/infantry_classes.hpp`, `src/players/deployment.hpp`, `src/world/combat_units.hpp` en `src/weapons/`.
 
@@ -134,6 +134,19 @@ De Microwave behoudt aan het einde van zijn bereik 40% van de pulssterkte. De be
 - Startvoorraad per team: 130 Credits, 30 Metal, 25 Electronics, 25 Oil. De HUD toont ook productie per seconde. Flamethrower kost 95 Credits, Mammoth 220, naast hun overige grondstoffen. HQ-bevoorrading kost 20 Credits + 5 Oil voor de Flamethrower, 20 Credits + 2 Metal per lege gangbare tankmunitiebank, 15 Credits + 2 Metal voor de Mammoth MAG en 10 Credits voor infanterie. Vanaf 0.5.1 kan elke geselecteerde, gedeeltelijk lege bank worden aangevuld; de kosten worden per ontbrekende fractie naar boven afgerond. Een volle bank kost niets. Elke betaalde bank wordt afzonderlijk gevuld; de Microwave blijft munitievrij. Het opnieuw selecteren van een klasse vult de mijnen niet gratis aan.
 - Specialistische bots wegen het type bekende vijand hoger mee, proberen hun passende afstand te houden, prioriteren kritiek beschadigde voertuigen bij reparatie en wegen eigen voorraden en bestaande eenheden mee bij aankopen. Ze krijgen geen extra zicht of middelen.
 
+### Phantom en simulatieprestaties (0.5.3)
+
+Het gedempte pistool doet 85 schade per directe treffer op de vijf infanterieklassen. Tegen robots, voertuigen en gebouwen gelden de bestaande waarden. De Phantom behoudt 180 HP. Een schot verbreekt stealth tot tien seconden na het laatste schot.
+
+Ga te voet tot vlak bij een vijandelijk gebouw, richt de cursor op de gevel en druk op **H** (of de ingestelde granaattoets). Het bereik is 56 wereldeenheden vanaf het midden van de soldaat tot het botsingsvlak. Een muur blokkeert de actie. De HUD toont de voorraad. Plaatsen verbreekt stealth niet. De markering en de aftelling verschijnen waar de lading zichtbaar is.
+
+- Drie ladingen per leven. Een klassewissel of munitiebeurt vult ze niet aan.
+- Na vijf seconden simulatietijd krijgt alleen het doelgebouw 500 schade. Eén lading per gebouw tegelijk. Een nieuw leven wist een eerder geplaatste lading niet.
+- Functionele vijandelijke gebouwen inclusief HQ zijn geldige doelen. Decoratie, platformen en neutrale, bevriende of onverwoestbare gebouwen vallen af. Als het doel verdwijnt of bevriend wordt vervalt de lading.
+- Het spel schrijft effectieve schade en een eventuele vernietiging bij de plaatser bij. Alle LAN-spelers hebben versie 0.5.3 nodig.
+
+De AI hergebruikt de zichtcontrole van een tegelmiddelpunt binnen één teamobservatie voor alle kaartlagen. Afwijkende objectposities behouden hun eigen controle. Singleplayer slaat de LAN-historiek en de periodieke netwerkcontrolesom over. De simulatie blijft op 60 stappen per seconde draaien.
+
 ### Kaartselectie op de achtergrond (0.5.2)
 
 De host kiest met de pijlen een andere kaart. Tijdens het lezen blijft de vorige preview zichtbaar en verschijnt LOADING MAP. De lobby blokkeert de startknop en beide pijlen zolang het resultaat onderweg is. Teruggaan annuleert de zoekopdracht tussen twee bestanden. Het lopende bestand kan nog even tijd vragen.
@@ -150,7 +163,7 @@ Het inlezen en valideren van de kandidaten gebeurt op één achtergrondthread vi
 - C wisselt tussen zeven teambevelen, V verzendt het gekozen bevel op de cursorpositie in het speelveld. De markering blijft 15 seconden zichtbaar voor het eigen team op het veld en (indien radar actief) de tactische kaart. Eén actief bevel per speler, 1,5 s tussen bevelen. Bots volgen bevelen passend bij hun rol, met normale prioriteiten voor direct gevaar en herstel. Er wordt geen vijandelijk zicht onthuld.
 - Scoreboard F3 en het eindrapport tonen kills/deaths, schade, ontvangen schade op gecontroleerde eenheden, vernietigde/gehackte tanks, vernielde gebouwen, captures, werkelijk gerepareerde HP, actieve resourceverzameling, directe hits per afgevuurd projectiel/pellet/puls en nauwkeurigheid. Extra teamtotalen worden onderaan getoond. Teamproductie en area-of-effect-schade tellen niet als afzonderlijke directe treffers.
 - Combat Training Arena is bereikbaar vanuit het hoofdmenu en gebruikt een afzonderlijke in-memory kaart met alle zes vriendelijke voertuigen, testdoelen, dekking en een grote sandbox-voorraad. F2 herstart de arena. Geen gebruikersbestand wordt aangemaakt.
-- LAN-protocol 71 synchroniseert nieuwe acties, stamina, stealth, statistieken, brand/rook en teambevelen. LAN-browser herleest actieve broadcastinterfaces; ping wordt ook tijdens de wedstrijd weergegeven. Beperkte TCP-herverbinding bewaart dezelfde match bij korte netwerkonderbrekingen; het herstarten van de applicatie wordt niet ondersteund.
+- Sinds 0.5.1 synchroniseert de LAN-code nieuwe acties, stamina, stealth, statistieken, brand/rook en teambevelen. LAN-browser herleest actieve broadcastinterfaces; ping wordt ook tijdens de wedstrijd weergegeven. Beperkte TCP-herverbinding bewaart dezelfde match bij korte netwerkonderbrekingen; het herstarten van de applicatie wordt niet ondersteund.
 - AI herplant bij nieuwe teambevelen, gebruikt sprint, ontwijkt waargenomen grondvuur, gebruikt fraggranaten, steunt nabije tankbots en waardeert vijandelijke productielocaties. De navigatiecache gebruikt een lijst van bekende obstakels in plaats van telkens alle kaartcellen te doorlopen. Geen nieuwe zichtvoordelen.
 
 ### Fog of war en AI
@@ -233,7 +246,7 @@ De nummers staan lokaal in `assets/Annihilation Protocol Sounds/Music/` als ster
 
 ### Portable Windows-release (voor testers)
 
-Testers hebben **geen Qt Creator, compiler, CMake, raylib of internetverbinding** nodig voor singleplayer. Als een volledige portable release beschikbaar is, pak de volledige map uit en start `AnnihilationProtocol.exe`. De portable release is bedoeld voor 64-bit Windows 10/11. Voor LAN moet de speler zo nodig de Windows Firewall-toegang voor het vertrouwde privénetwerk toestaan. Alle spelers gebruiken protocol 71. De executable is niet digitaal ondertekend.
+Testers hebben **geen Qt Creator, compiler, CMake, raylib of internetverbinding** nodig voor singleplayer. Als een volledige portable release beschikbaar is, pak de volledige map uit en start `AnnihilationProtocol.exe`. De portable release is bedoeld voor 64-bit Windows 10/11. Voor LAN moet de speler zo nodig de Windows Firewall-toegang voor het vertrouwde privénetwerk toestaan. Alle spelers gebruiken protocol 72. De executable is niet digitaal ondertekend.
 
 **Release maken (op de ontwikkel-pc, vanuit Windows CMD in de projecthoofdmap):**
 
@@ -292,7 +305,7 @@ Als de repository privé is, moet Git eerst toegang tot de repository hebben. Bi
 
 CMake kopieert `assets/` na het bouwen naar de uitvoermap. De ontwikkelbuild kent daarnaast de paden van de bronmap en kaarten. Kaarten worden in een ontwikkelomgeving opgeslagen in `maps/custom/`, herbruikbare objecten in `maps/objects/`; voor verpakte builds wordt zo nodig een schrijfbare app-data-map gebruikt.
 
-Pak de **bronupdate 0.5.2** uit over **0.5.1 met de vereistenupdate**, naast `CMakeLists.txt`. Overschrijf uitsluitend de meegeleverde bestanden, laat CMake opnieuw configureren en bouw de game. Alle assets, eigen kaarten, prefabs en instellingen blijven ongemoeid. De bronupdate bevat geen executable. Gebruik 0.5.2 op de host en alle clients. LAN-protocol 71 blijft behouden. Kaartformaat 20 blijft behouden.
+Pak de **bronupdate 0.5.3** uit over **0.5.2**, naast `CMakeLists.txt`. Overschrijf uitsluitend de meegeleverde bestanden, laat CMake opnieuw configureren en bouw de game. Alle assets, eigen kaarten, prefabs en instellingen blijven ongemoeid. De bronupdate bevat geen executable. Gebruik 0.5.3 op de host en alle clients. LAN-protocol 72 is vereist. Kaartformaat 20 blijft behouden.
 
 **Kaartselectie:** de lobby slaat in beide richtingen kaarten over die niet geschikt zijn voor een wedstrijd (onder meer minder dan twee teams met elk een HQ, of een onleesbaar bestand). De editor blijft deze kaarten bewaren en kan geldige trainingskaarten openen. De ingebouwde Team template blijft altijd beschikbaar.
 
@@ -334,7 +347,7 @@ Standaardbindingen uit [`src/settings/game_settings.hpp`](src/settings/game_sett
 | Q / B | Sentry gun / mijn plaatsen indien beschikbaar |
 | 1 / 2 | Hoofdwapen of secundaire koepel / repairmodus |
 | Left Shift | Sprinten te voet |
-| H | Fragmentatie- of rookgranaat |
+| H | Fragmentatiegranaat (Assault), rookgranaat (Engineer) of C4 plaatsen (Phantom) |
 | C / V | Teambevel kiezen / verzenden op cursorpositie |
 | M | Tactische kaart (radar vereist in competitieve match) |
 | P | Testpassagier (waar toegestaan) |
@@ -453,7 +466,7 @@ Het overkoepelende UML-klassendiagram uit een eerdere versie behandelt de projec
 - [UML Studio JSON — bewerkbaar klassendiagram](uml/AnnihilationProtocol.json)
 - [UML-afbeelding op volledige grootte](uml/AnnihilationProtocol.png)
 
-**Controle voor v0.5.2** — Vergelijk het bestaande diagram met de huidige code voor AI, netwerk, kaartlagen en wedstrijdrapporten. Werk de JSON bij in [UML Studio](https://winnetrie.be/techlab/uml_studio.php) en exporteer daarna de bijbehorende PNG. De volledigheid is nog niet bevestigd.
+**Controle voor v0.5.3** — Vergelijk het bestaande diagram met de huidige code voor AI, netwerk, kaartlagen en wedstrijdrapporten. Werk de JSON bij in [UML Studio](https://winnetrie.be/techlab/uml_studio.php) en exporteer daarna de bijbehorende PNG. De volledigheid is nog niet bevestigd.
 
 **UML-notatie:** `+` is public, `-` is private. Een lege driehoek wijst naar de basisklasse; de gevulde ruit staat bij het bezittende geheel; een lege ruit stelt gedeeld bezit voor; een gewone lijn is een structurele associatie; een gestippelde pijl stelt afhankelijkheid voor. Multipliciteiten tonen hoeveel onderdelen bij een relatie horen. `GameApplication` gebruikt voornamelijk lokale objecten in `run()`; daarom zijn deze als dependencies weergegeven, niet als fictieve membervariabelen. De C++ structs verschijnen als UML-klassen met publieke attributen. Namespaces maken de concrete typen makkelijk vindbaar. Lange types kunnen in de editor visueel worden afgekapt; de volledige tekst blijft in de JSON beschikbaar. `RenderQueue` is een lokale helper van de vrije renderfunctie `drawWorld()`; zijn eigen onderdeel staat los van de directe klasse-relaties.
 
@@ -498,7 +511,7 @@ AnnihilationProtocol/
 
 De officiële Engelse beschrijvingen worden behouden zodat de docent de vereisten makkelijk kan terugvinden. Gebruik **Ctrl+Shift+F** in Qt Creator om het volledige project te doorzoeken; zoek bijvoorbeeld letterlijk op `Vereiste 5:`. Gebruik Ctrl+F voor het huidige bestand of deze README. De groen gemarkeerde vereisten 1, 20, 54 en 55 horen in de README; voor de rode vereisten 10–12 en 14–19 is geen broncodemarker vereist. De overige punten moeten bij de relevante implementatie aangetoond worden.
 
-### Controle van v0.5.2 op 2 januari 2027
+### Controle van v0.5.3 op 2 januari 2027
 
 **42 aanwezig, 12 deels en 6 open.** Aanwezig betekent dat een concreet voorbeeld is gevonden. Deels vraagt bijkomend bewijs, een correctie of interpretatie door de docent. Open betekent dat het gevraagde bewijs ontbreekt. De aantallen vormen geen cijfer. De opgave kent verschillende gewichten toe.
 
@@ -535,7 +548,7 @@ Werk eerst de UML bij. Controleer daarna de build op een schone pc en test met t
 | Vereiste 18: | 18. sufficient git commits (+/- weekly) | Deels | De [historiek](https://github.com/winnetrie83/AnnihilationProtocol/commits/main/) bevat 48 gevonden commits met een onderbreking van 9 tot 31 december 2026. Wekelijkse regelmaat blijft onzeker. |
 | Vereiste 19: | 19. correct files on git | Deels | Controleer de inhoud van een verse clone, inclusief vereiste assets, testbestanden en uitsluiting van buildbestanden. De gecontroleerde main vermeldde nog 0.5.0. |
 | Vereiste 20: | 20. working build manual as readme on GitHub (project must be possible to build from scratch on a clean PC) | Deels | Volg de buildhandleiding hierboven op een schone pc en noteer compiler, CMake-versie en resultaat. |
-| Vereiste 21: | 21. at least 2 default constructors | Aanwezig | World() maakt de trainingswereld aan en MapData() gebruikt standaardafmetingen. [map_data.hpp](src/map/map_data.hpp#L146) · [world.hpp](src/world/world.hpp#L50) |
+| Vereiste 21: | 21. at least 2 default constructors | Aanwezig | World() maakt de trainingswereld aan en MapData() gebruikt standaardafmetingen. [map_data.hpp](src/map/map_data.hpp#L146) · [world.hpp](src/world/world.hpp#L57) |
 | Vereiste 22: | 22. at least 2 parameterized constructors | Aanwezig | `map_data.hpp`, `map_file.hpp` [map_data.hpp](src/map/map_data.hpp#L149) · [map_file.hpp](src/map/map_file.hpp#L10) |
 | Vereiste 23: | 23. at least 2 copy constructors | Aanwezig | MapData en Registry declareren elk een kopieconstructor met = default. Hun vectoren worden onafhankelijk gekopieerd. checkCppOwnership controleert beide kopieën en de ID-grenzen. [entity_registry.hpp](src/entities/entity_registry.hpp#L14) · [map_data.hpp](src/map/map_data.hpp#L196) |
 | Vereiste 24: | 24. at least 2 destructors | Aanwezig | `texture_cache.hpp`, `audio_cache.hpp` [audio_cache.hpp](src/resources/audio_cache.hpp#L11) · [texture_cache.hpp](src/resources/texture_cache.hpp#L12) |
@@ -543,14 +556,14 @@ Werk eerst de UML bij. Controleer daarna de build op een schone pc en test met t
 | Vereiste 26: | 26. constructor forwarding | Deels | MapData() delegeert aan MapData(int, int). Laat bevestigen of deze vorm van delegatie volstaat voor forwarding. [map_data.cpp](src/map/map_data.cpp#L22) |
 | Vereiste 27: | 27. useful proven (dynamic) polymorphism | Aanwezig | `tank.cpp` – model() / stats() [tank.cpp](src/tanks/tank.cpp#L16) |
 | Vereiste 28: | 28. useful usage of "this" (if the code does not work without it) | Aanwezig | movePrefab gebruikt *this voor de volledige kaart en neemt de kopie pas over na alle controles. [prefab.cpp](src/map/prefab.cpp#L143) |
-| Vereiste 29: | 29. useful member function | Aanwezig | `game_application.cpp`, `spatial_audio.hpp` [game_application.cpp](src/application/game_application.cpp#L466) · [spatial_audio.hpp](src/resources/spatial_audio.hpp#L93) · [object_damage.cpp](src/world/object_damage.cpp#L18) · [repair.cpp](src/world/repair.cpp#L6) |
-| Vereiste 30: | 30. default values in function definition | Aanwezig | sprite gebruikt standaard hoek 0 en tint WHITE. [world_renderer.cpp](src/rendering/world_renderer.cpp#L16) |
+| Vereiste 29: | 29. useful member function | Aanwezig | `game_application.cpp`, `spatial_audio.hpp` [game_application.cpp](src/application/game_application.cpp#L466) · [spatial_audio.hpp](src/resources/spatial_audio.hpp#L93) · [combat_units.cpp](src/world/combat_units.cpp#L88) · [object_damage.cpp](src/world/object_damage.cpp#L18) · [repair.cpp](src/world/repair.cpp#L6) |
+| Vereiste 30: | 30. default values in function definition | Aanwezig | sprite gebruikt standaard hoek 0 en tint WHITE. [world_renderer.cpp](src/rendering/world_renderer.cpp#L16) · [combat_balance.hpp](src/world/combat_balance.hpp#L19) |
 | Vereiste 31: | 31. useful member variabel | Aanwezig | `entity_registry.hpp` – next [entity_registry.hpp](src/entities/entity_registry.hpp#L7) |
-| Vereiste 32: | 32. useful getters and setters for member variables | Aanwezig | `map_data.hpp` [map_data.hpp](src/map/map_data.hpp#L203) |
+| Vereiste 32: | 32. useful getters and setters for member variables | Aanwezig | `map_data.hpp` [map_data.hpp](src/map/map_data.hpp#L203) · [world.hpp](src/world/world.hpp#L139) |
 | Vereiste 33: | 33. correct usage of inline function | Aanwezig | `common/math.hpp` [math.hpp](src/common/math.hpp#L9) |
 | Vereiste 34: | 34. useful template function or class | Aanwezig | `fixed_step.hpp`, `spatial_grid.hpp` [fixed_step.hpp](src/engine/fixed_step.hpp#L8) |
 | Vereiste 35: | 35. useful friend function or class | Aanwezig | PreviewPalette heeft toegang tot de private kleurentabel voor het bewaren en herstellen van de vorige indeling, ook bij een uitzondering. [team_color.hpp](src/tanks/team_color.hpp#L31) |
-| Vereiste 36: | 36. everything in one or more self-made useful namespace(s) | Aanwezig | `world.hpp` en andere eigen namespaces [world.hpp](src/world/world.hpp#L46) |
+| Vereiste 36: | 36. everything in one or more self-made useful namespace(s) | Aanwezig | `world.hpp` en andere eigen namespaces [world.hpp](src/world/world.hpp#L53) |
 | Vereiste 37: | 37. 2 useful unsigned chars or other better usage of memory efficient type | Aanwezig | `map_data.hpp` – compacte enumtypes; `team_color.hpp` [map_data.hpp](src/map/map_data.hpp#L14) · [team_color.hpp](src/tanks/team_color.hpp#L7) |
 | Vereiste 38: | 38. at least 4 useful const references for variables | Aanwezig | s in Tank::step en cell, viewer, c in drawWorld. [world_renderer.cpp](src/rendering/world_renderer.cpp#L110) · [tank.cpp](src/tanks/tank.cpp#L39) |
 | Vereiste 39: | 39. at least 4 useful const references for functions | Aanwezig | world in Tank::step en world, assets, debug in drawWorld. [world_renderer.cpp](src/rendering/world_renderer.cpp#L87) · [tank.cpp](src/tanks/tank.cpp#L36) |
@@ -559,15 +572,15 @@ Werk eerst de UML bij. Controleer daarna de build op een schone pc en test met t
 | Vereiste 42: | 42. dynamic memory removing (delete or kill children) | Deels | De destructor van BattlefieldLoops ruimt de Mixer automatisch op. Expliciete delete ontbreekt. Vraag of RAII volstaat. [battlefield_loops.cpp](src/resources/battlefield_loops.cpp#L313) |
 | Vereiste 43: | 43. 2 useful (modern) call-by-references | Aanwezig | settingsMenu wijzigt zowel settings als state via referenties. [menus.cpp](src/ui/menus.cpp#L27) |
 | Vereiste 44: | 44. useful string class usage (c++ functionality) | Aanwezig | `game_assets.cpp` [game_assets.cpp](src/rendering/game_assets.cpp#L25) |
-| Vereiste 45: | 45. useful container class | Aanwezig | `entity_registry.hpp`, `editor_history.cpp` [editor_history.cpp](src/editor/editor_history.cpp#L3) · [entity_registry.hpp](src/entities/entity_registry.hpp#L9) |
+| Vereiste 45: | 45. useful container class | Aanwezig | `entity_registry.hpp`, `editor_history.cpp` [editor_history.cpp](src/editor/editor_history.cpp#L3) · [entity_registry.hpp](src/entities/entity_registry.hpp#L9) · [commander_ai.cpp](src/world/commander_ai.cpp#L31) |
 | Vereiste 46: | 46. useful usage of nullptr | Aanwezig | `player_interaction.cpp` [player_interaction.cpp](src/world/player_interaction.cpp#L11) |
 | Vereiste 47: | 47. useful usage of (modern) file-I/O | Aanwezig | `map_file.cpp` [map_file.cpp](src/map/map_file.cpp#L23) |
 | Vereiste 48: | 48. useful exception handling | Aanwezig | Fouten bij het laden van assets worden gelogd. Fouten van de kaartzoeker worden via future::get doorgegeven aan de lobby. [game_application.cpp](src/application/game_application.cpp#L468) · [lan_lobby.cpp](src/ui/lan_lobby.cpp#L42) |
-| Vereiste 49: | 49. useful usage of a lambda function | Aanwezig | `world.cpp`, `game_application.cpp` [world.cpp](src/world/world.cpp#L489) |
+| Vereiste 49: | 49. useful usage of a lambda function | Aanwezig | `world.cpp`, `game_application.cpp` [combat_units.cpp](src/world/combat_units.cpp#L122) · [world.cpp](src/world/world.cpp#L489) |
 | Vereiste 50: | 50. useful usage of threads | Aanwezig | MatchMapSearch gebruikt std::launch::async voor het lezen en valideren van kaarten. De hoofdthread controleert zonder wachten of het resultaat klaar is. Annuleren wacht op het laatste bestand voor de stopvlag wordt hergebruikt. [match_map_selection.hpp](src/map/match_map_selection.hpp#L45) |
 | Vereiste 51: | 51. useful Qt class (self made) | Open | raylib-game; Qt Creator is alleen IDE |
 | Vereiste 52: | 52. useful usage of signals/slots | Open | Niet aangetoond; engine-events zijn geen Qt-signals/slots |
-| Vereiste 53: | 53. test-driven development (= written test plan or unit tests) | Aanwezig | Voer bash tests/run_headless.sh of tests/run_headless.cmd uit. De tests controleren ook kopieën, kleuren en het sluiten van de kaartzoeker. [headless_regression.cpp](tests/headless_regression.cpp#L270) · [headless_regression.cpp](tests/headless_regression.cpp#L1648) |
+| Vereiste 53: | 53. test-driven development (= written test plan or unit tests) | Aanwezig | Voer bash tests/run_headless.sh of tests/run_headless.cmd uit. De tests controleren ook kopieën, kleuren en het sluiten van de kaartzoeker. [headless_regression.cpp](tests/headless_regression.cpp#L270) · [headless_regression.cpp](tests/headless_regression.cpp#L787) · [headless_regression.cpp](tests/headless_regression.cpp#L1807) |
 | Vereiste 54: | 54. solve bug ticket (with pull request or commit message issue link and issue branch) | Open | Zie de bewijsstukken hieronder. |
 | Vereiste 55: | 55. report a bug ticket on another project | Open | Zie de bewijsstukken hieronder. |
 | Vereiste 56: | 56. meaningful usage of a GUI (not just a screen that shows some text and a textfield) | Aanwezig | Het hoofdmenu verwerkt tekstinvoer en muisklikken en geeft de gekozen actie door. [menus.cpp](src/ui/menus.cpp#L9) |
@@ -585,6 +598,8 @@ Nog geen gekoppelde issue met bijbehorende branch en commit of pull request. Doc
 Voeg hier een link toe naar een eigen reproduceerbare bugmelding bij een ander project.
 
 ## Tests en beperkingen
+
+Voor 0.5.3 zijn 53 headless controles uitgevoerd onder Linux. Het [testplan](tests/README.md) beschrijft de regressies voor de Phantom, lokaal netwerk, singleplayer en de prestatiemeting. Grafische controles op Windows en tests met twee fysieke computers blijven nodig.
 
 Onder Linux zijn voor 0.5.2 alle 48 headless controles geslaagd. De nieuwe gevallen controleren onder meer de levensduur van een zoekopdracht, kopieën en het herstel van teamkleuren. Zie [het testplan](tests/README.md) voor de aanvullende Windows- en LAN-controles op twee pc’s.
 

@@ -55,7 +55,7 @@ std::uint64_t stateDigest(const World& world){
     mix(world.matchFinished());mix(world.winningTeam());mix(world.metrics().ticks);
     for(int t=0;t<neutralTeam;++t){mix(world.teamEliminated(t));for(std::size_t i=0;i<Economy::resourceCount;++i)mix(world.resources(t,Economy::ResourceType(i)));}
     for(PlayerId id=1;id<=Players::Roster::capacity;++id)if(world.hasPlayer(id)){
-        const auto& p=world.playerState(id);mix(id);mix(p.team);mix(p.infantry);mix(p.vehicle);mix(p.passenger);mix(p.awaitingDeployment);real(p.respawnRemaining);real(p.deathRemaining);mix(p.sentry);mix(p.mines);mix(p.grenades);
+        const auto& p=world.playerState(id);mix(id);mix(p.team);mix(p.infantry);mix(p.vehicle);mix(p.passenger);mix(p.awaitingDeployment);real(p.respawnRemaining);real(p.deathRemaining);mix(p.sentry);mix(p.mines);mix(p.grenades);mix(p.c4);
         mix(p.emptyTrigger);mix(p.repairSelected);real(p.repairEnergy);real(p.repairRechargeDelay);mix(p.repairDepleted);
         real(p.repairProgress);mix(p.repairTarget);mix(p.repairSite);
         mix(p.stats.kills);mix(p.stats.deaths);mix(p.stats.damage);mix(p.stats.vehiclesDestroyed);mix(p.stats.vehiclesCaptured);mix(p.stats.damageReceived);mix(p.stats.structuresDestroyed);mix(p.stats.sitesCaptured);mix(p.stats.repairHP);mix(p.stats.shots);mix(p.stats.hits);
@@ -68,7 +68,7 @@ std::uint64_t stateDigest(const World& world){
     }
     const auto& map=world.mapData();mix(map.width());mix(map.height());
     for(int y=0;y<map.objectRows();++y)for(int x=0;x<map.width();++x){const auto& c=map.at(x,y);mix(int(c.object));mix(c.linkGroup);mix(c.team);mix(c.structureHealth);real(c.buildRemaining);real(c.captureProgress);mix(c.capturingTeam);real(c.lootRemaining);mix(c.lootCycle);}
-    for(const auto& shot:world.projectiles()){vec(shot.pos);real(shot.heading);real(shot.life);mix(shot.team);mix(shot.source);mix(shot.owner);mix(shot.damage);mix(int(shot.type));vec(shot.beamStart);real(shot.speed);real(shot.beamRange);real(shot.beamWidth);real(shot.beamAge);real(shot.beamDuration);
+    for(const auto& shot:world.projectiles()){vec(shot.pos);real(shot.heading);real(shot.life);mix(shot.team);mix(shot.source);mix(shot.owner);mix(shot.damage);mix(shot.phantomPistol);mix(int(shot.type));vec(shot.beamStart);real(shot.speed);real(shot.beamRange);real(shot.beamWidth);real(shot.beamAge);real(shot.beamDuration);
         if(Weapons::areaBeam(shot.type)){
             for(const auto& ray:shot.rays){
                 real(ray.length);mix(ray.stopped);mix(ray.contact.unit);mix(ray.contact.object);
@@ -81,6 +81,7 @@ std::uint64_t stateDigest(const World& world){
         }
     }
     for(const auto& mine:world.mines()){vec(mine.pos);real(mine.armTime);mix(mine.team);mix(mine.active);mix(mine.owner);}
+    for(const auto& c:world.charges()){mix(c.site);vec(c.pos);mix(c.team);mix(c.owner);real(float(c.remaining));}
     for(const auto& g:world.grenades()){vec(g.from);vec(g.to);mix(g.team);mix(g.owner);mix(g.smoke);real(g.elapsed);}
     for(const auto& s:world.smokeZones()){vec(s.pos);real(s.remaining);}
     for(const auto& mark:world.scorchMarks()){vec(mark.pos);real(mark.remaining);}
@@ -301,9 +302,9 @@ std::string Lan::frame(World& world){auto o=writer();unsigned n=1;for(auto& p:pe
         for(auto action:order.actions)requests.push_back({Request::Action,int(action.first),0,action.second});
         add(bot.id,order.input,requests);
     }return o.str();}
-bool Lan::apply(World& world,const std::string& line){auto i=reader(line);char tag;unsigned sequence,n;if(!(i>>tag>>sequence>>n)||tag!='F'||sequence!=tick+1||n!=world.playerCount())return false;struct Batch{PlayerId id;Vehicles::Input input;std::vector<Request> requests;};std::vector<Batch> batches;std::array<bool,maxPlayers+1> used{};
+bool Lan::apply(World& world,const std::string& line){auto i=reader(line);char tag;unsigned sequence,n;if(!(i>>tag>>sequence>>n)||tag!='F'||sequence!=tick+1||n!=world.playerCount())return false;struct Batch{PlayerId id;Vehicles::Input input;std::vector<Request> requests;};std::vector<Batch> batches;batches.reserve(n);std::array<bool,maxPlayers+1> used{};
     for(unsigned j=0;j<n;++j){Batch b{};unsigned count;if(!(i>>b.id)||b.id<1||b.id>maxPlayers||used[b.id]||!world.hasPlayer(b.id)||!getInput(i,b.input)||!(i>>count)||count>32)return false;used[b.id]=true;for(unsigned k=0;k<count;++k){Request r;if(!getRequest(i,r))return false;b.requests.push_back(r);}batches.push_back(std::move(b));}if(!end(i))return false;
-    std::vector<PlayerInput> inputs;for(auto& b:batches){for(auto r:b.requests){const char* result=nullptr;switch(r.kind){case Request::Action:result=world.command(b.id,Action(r.a),r.aim);break;case Request::Build:result=world.startConstruction(b.id,r.a);break;case Request::Deploy:result=world.deployPlayer(b.id,Object(r.a),Object(r.b));break;case Request::Order:result=world.issueTeamOrder(b.id,TeamOrderType(int(r.aim)),{float(r.a),float(r.b)});break;}if(b.id==local){
+    std::vector<PlayerInput> inputs;inputs.reserve(n);for(auto& b:batches){for(auto r:b.requests){const char* result=nullptr;switch(r.kind){case Request::Action:result=world.command(b.id,Action(r.a),r.aim);break;case Request::Build:result=world.startConstruction(b.id,r.a);break;case Request::Deploy:result=world.deployPlayer(b.id,Object(r.a),Object(r.b));break;case Request::Order:result=world.issueTeamOrder(b.id,TeamOrderType(int(r.aim)),{float(r.a),float(r.b)});break;}if(b.id==local){
             if(r.kind==Request::Deploy){deploymentResolved=true;deployed=!result;deploymentNotice=result?result:"Deployment complete";}
             else notice=result?result:"Construction started";
         }}inputs.push_back({b.id,b.input});}world.stepPlayers(inputs,Engine::FixedStep::interval);++tick;return true;
@@ -315,9 +316,15 @@ unsigned Lan::advance(World& world,float dt){
         accumulated+=std::clamp(dt,0.f,.1f);
         while(accumulated>=Engine::FixedStep::interval&&!world.matchFinished()){
             auto line=frame(world);if(!apply(world,line)){fail("Host frame validation failed");return count;}
-            history.push_back({tick,line});if(history.size()>240)history.pop_front();
-            broadcast(line);
-            if(tick%60==0||world.matchFinished())broadcast("D "+std::to_string(tick)+" "+std::to_string(stateDigest(world)));
+            // Een lokale partij heeft geen netwerkclient die kan hervatten.
+            // Vermijd de volledige kaartcontrole elke seconde en de replaykopieën.
+            if (!solo) {
+                history.push_back({tick,line});
+                if (history.size()>240) history.pop_front();
+                broadcast(line);
+                if (tick%60==0 || world.matchFinished())
+                    broadcast("D "+std::to_string(tick)+" "+std::to_string(stateDigest(world)));
+            }
             accumulated-=Engine::FixedStep::interval;++count;
         }
     }else if(mode==State::ClientMatch){

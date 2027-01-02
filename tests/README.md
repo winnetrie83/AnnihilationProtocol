@@ -1,4 +1,4 @@
-# Headless regression tests – Annihilation Protocol 0.5.2
+# Headless regression tests – Annihilation Protocol 0.5.3
 
 Run from the root of the full project (including its original maps).
 
@@ -7,7 +7,7 @@ Run from the root of the full project (including its original maps).
 
 Tests compile only the map, simulation and networking code and require C++17,
 not raylib. Temporary builds and map files are removed. The local networking
-test uses UDP discovery port 27644 and TCP ports 28749 and 28750; close other copies of
+test uses UDP discovery port 27644 and TCP ports 28749 to 28752; close other copies of
 the game first. Firewall or sandbox restrictions can prevent socket tests.
 
 ## Verified in the development environment
@@ -53,7 +53,24 @@ the game first. Firewall or sandbox restrictions can prevent socket tests.
 Native graphics/audio, Windows build and discovery between physical machines
 are not verified by these tests. The CMD script is provided for target-PC testing.
 
-Extract the 0.5.2 update over 0.5.1 with the requirements update. Keep the original assets and maps. All clients should run the same game version on protocol 71.
+Extract the 0.5.3 update over 0.5.2. Keep the original assets and maps. All clients should run the same game version on protocol 72.
+
+## 0.5.3 checks
+
+The headless suite checks actual Phantom pistol impact, class-specific damage, stock, stealth during placement, tick 299 versus 300, blocked placement, friendly targets, platform conversion, damage credit, class change, match reset, a solo game with a bot and C4 replication between host and client on loopback.
+
+For the graphical test, check H and a remapped grenade key near several building edges, the timer under roofs, the explosion sound and the appearance of an enemy charge at the edge of vision. Verify on two physical computers with protocol 72.
+
+### CPU simulation sample
+
+Linux GCC C++17 -O2 without raylib. Five alternating runs per version. Use teamScenario resized to 96 by 96, three layers, two alternating teams and 12 bots with profile i%7+1 and difficulty i%4, starting resources (1500,500,200,500). Call runAIFrame for 650 ticks starting at 1. Clear events after each tick. Exclude the first 50 ticks. Median of the five runs for each statistic in milliseconds.
+
+| Version | Mean per tick | 95th percentile | 99th percentile |
+|---|---:|---:|---:|
+| 0.5.2 | 0.346 | 2.837 | 3.040 |
+| 0.5.3 | 0.169 | 0.599 | 0.642 |
+
+Reported end positions and health agreed across runs. This benchmark excludes graphics, audio and network processing. It measures the AI and simulation changes only. Frame pacing on the target PC still needs an interactive check.
 
 ## 0.5.2 checks
 

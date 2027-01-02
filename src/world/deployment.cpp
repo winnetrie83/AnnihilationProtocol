@@ -56,7 +56,7 @@ const char* World::deployPlayer(PlayerId id,Object type,Object vehicle){
     // A free voluntary class change must not create another salvageable sentry.
     if(newLife){
         p.sentry=true;
-        p.mines=3;p.grenades=2;
+        p.mines=3;p.grenades=2;p.c4=3;
         p.repairEnergy=Players::repairEnergyMax;
         p.repairRechargeDelay=0;
         p.repairDepleted=false;

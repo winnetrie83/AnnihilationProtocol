@@ -8,7 +8,7 @@ inline constexpr std::array<ClassOption,5> classes{{
     {Battlefield::Object::PistolSoldier,"Shotgun",{0,0,0,0}},
     {Battlefield::Object::RifleSoldier,"Machine rifle",{0,0,0,0}},
     {Battlefield::Object::ShotgunSoldier,"Pistol",{50,0,10,0}},
-    {Battlefield::Object::PhantomSoldier,"Silenced pistol",{75,0,25,0}},
+    {Battlefield::Object::PhantomSoldier,"Heavy silenced pistol",{75,0,25,0}},
     {Battlefield::Object::BazookaSoldier,"Rocket launcher",{100,20,0,0}}
 }};
 inline constexpr Economy::ResourceCost classCost(Battlefield::Object type){

@@ -85,6 +85,58 @@ void World::stepCombatStatus(float dt){
 bool World::inSmoke(Vec pos) const{
     return std::any_of(smokeFields.begin(),smokeFields.end(),[&](const SmokeZone& smoke){return distance(smoke.pos,pos)<65.f;});
 }
+// Vereiste 29: 29. useful member function
+// World controleert bereik, team en obstakels op de simulatiethread. Een mislukte
+// plaatsing kost geen lading. Het plaatsen zelf is geen schot en verbreekt stealth niet.
+const char* World::plantCharge(Players::PlayerState& player,float aim) {
+    const auto& unit = soldier(player);
+    if (player.vehicle || !unit.alive() || !isStealth(unit.type) || !std::isfinite(aim))
+        return "C4 unavailable";
+    if (player.c4<=0) return "No C4 left";
+    const auto dir = AnnihilationProtocol::forward(aim);
+    constexpr float reach = 56.f;
+    const Vec end{unit.pos.x+dir.x*reach, unit.pos.y+dir.y*reach};
+    int target = -1;
+    float nearest = 2.f;
+    for (int site : structureCells) {
+        const auto* cell = structureCell(site);
+        if (!cell || !isFunctionalStructure(cell->object) || cell->structureHealth<=0 ||
+            cell->team==player.team || cell->team>=neutralTeam || cell->indestructible) continue;
+        const auto shape = objectCollider(*cell,site%map.width(),site/map.width());
+        const float hit = Physics::raycast(unit.pos,end,shape);
+        if (hit>=0.f && hit<=1.f && hit<nearest) {
+            nearest = hit;
+            target = site;
+        }
+    }
+    if (target<0) return "Aim at a nearby enemy building";
+    const Vec pos{unit.pos.x+dir.x*reach*nearest, unit.pos.y+dir.y*reach*nearest};
+    if (!clearShot(unit.pos,pos,target)) return "C4 placement blocked";
+    for (const auto& charge : plantedCharges)
+        if (charge.site==target) return "Building already armed";
+    plantedCharges.push_back({target,pos,player.team,player.id});
+    --player.c4;
+    return "C4 planted - 5 s";
+}
+
+// Vereiste 49: 49. useful usage of a lambda function
+// De lambda verwerkt elke lading eenmaal per simulatiestap. De timer overleeft
+// de dood van de speler. Een verdwenen doel kan geen vervangend gebouw beschadigen.
+void World::stepCharges(float dt) {
+    const auto expired = [&](PlantedCharge& charge) {
+        const auto* cell = structureCell(charge.site);
+        if (!cell || !isFunctionalStructure(cell->object) || cell->structureHealth<=0 ||
+            cell->team==charge.team || cell->team>=neutralTeam || cell->indestructible) return true;
+        charge.remaining -= dt;
+        if (charge.remaining>0.000001) return false;
+        emit(Engine::EventType::MineExploded,charge.pos);
+        damageObject(charge.site,chargeDamage,charge.team,charge.owner);
+        return true;
+    };
+    plantedCharges.erase(std::remove_if(plantedCharges.begin(),plantedCharges.end(),expired),
+                         plantedCharges.end());
+}
+
 const char* World::throwGrenade(Players::PlayerState& p,float aim){
     const auto& u=soldier(p);
     if(p.vehicle||!u.alive()||(!isAssault(u.type)&&!isEngineer(u.type)))return "Assault or Engineer grenade only";
@@ -171,6 +223,7 @@ bool World::fireInfantry(CombatUnit& u,const Vec* target){
         float spread=(i-(spec.pellets-1)*.5f)*7.f+Weapons::nextSpread(u.spreadSeed,Weapons::spreadDegrees(spec.projectile,u.moving)*u.spreadMultiplier());
         Shot shot{pos,direction+spread,spec.range/spec.shotSpeed,spec.shotSpeed,u.team,spec.damage,
                   u.controller!=0,spec.projectile,u.id,u.controller?u.controller:u.creditOwner};
+        shot.phantomPistol=isStealth(u.type);
         if(!launchShot(shot,u.pos)){flash=shot.pos;clipped=true;}
     }
     if(u.controller)++fired;

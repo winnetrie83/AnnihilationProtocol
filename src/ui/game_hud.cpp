@@ -17,7 +17,7 @@ const char* weaponName(const Battlefield::World& world) {
     case Battlefield::Object::ShotgunSoldier:return "Pistol";
     case Battlefield::Object::RifleSoldier:return "Machine rifle";
     case Battlefield::Object::BazookaSoldier:return "Rocket launcher";
-    case Battlefield::Object::PhantomSoldier:return "Silenced pistol";
+    case Battlefield::Object::PhantomSoldier:return "Heavy silenced pistol";
     default:return "Support weapon";
     }
 }
@@ -150,7 +150,7 @@ HudActions drawGameHud(const Battlefield::World& world,const Rendering::GameAsse
             if(!world.repairSelected())row(TextFormat("Repair energy: %d%%",int(world.localPlayer().repairEnergy*100/Players::repairEnergyMax)),13,accent);
         }else if(isStealth(type)){
             row(world.infantry().camouflaged?"STEALTH ACTIVE":TextFormat("Stealth in %.1f s",std::max(0.f,10.f-world.infantry().stillness)),14,world.infantry().camouflaged?accent:muted);
-            row("Silenced weapon",14,muted);
+            row(TextFormat("%s: Plant C4 (%d) | 5 s",key(A::Grenade).c_str(),world.localPlayer().c4),14,muted);
         }else if(canDriveVehicles(type))row((key(A::Interact)+": drive friendly vehicles").c_str());
         else row("Anti-vehicle fire support");
         if(isEngineer(type)||isAssault(type))row(TextFormat("%s: %s (%d)",key(A::Grenade).c_str(),isEngineer(type)?"Smoke":"Frag",world.localPlayer().grenades),13);

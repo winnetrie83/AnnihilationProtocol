@@ -44,5 +44,7 @@ struct Shot {
     float beamRange=0, beamWidth=0, beamAge=0, beamDuration=0;
     std::array<BeamRay,beamRays> rays{};
     std::vector<BeamPulse> pulses{};
+    // Bewaar het wapen bij het afvuren. Een klassewissel onderweg verandert de treffer niet.
+    bool phantomPistol=false;
 };
 }

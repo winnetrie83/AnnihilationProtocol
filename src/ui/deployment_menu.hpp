@@ -98,7 +98,7 @@ struct DeploymentMenu {
             Skin::label(TextFormat("HP %d | Speed %.0f | Armor %s",s.health,isTank(type)?s.driver.speed:s.speed*1.15f,armorLabel(type)),{tx,details,tw,20},14);
             Skin::label(TextFormat("Range %.0f | %.2f s / hit",range,cadence),{tx,details+20,tw,20},14);
             Skin::label(TextFormat("Dmg: INF %d | ARM %d | BLD %d",
-                unitDamage(s.projectile,Object::RifleSoldier,damage),
+                unitDamage(s.projectile,Object::RifleSoldier,damage,isStealth(type)),
                 unitDamage(s.projectile,Object::HeavyTank,damage),
                 buildingDamage(s.projectile,damage,type)),{left,details+43,half,20},14);
             Skin::label(twin?"Per main shell; MAG separate":s.pellets>1?TextFormat("Per pellet (%d pellets / shot)",s.pellets):Weapons::areaBeam(s.projectile)?"Per pulse at close range":"Per projectile",{left,details+63,half,17},13,LIGHTGRAY);

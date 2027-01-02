@@ -15,7 +15,7 @@ inline constexpr std::array<Binding,count> bindings{{
     {"Passenger aim up",KEY_UP},{"Passenger aim down",KEY_DOWN},{"Passenger aim left",KEY_LEFT},{"Passenger aim right",KEY_RIGHT},
     {"Passenger fire",KEY_RIGHT_CONTROL},{"Passenger reload",KEY_RIGHT_SHIFT},
     {"Reset training",KEY_F2},{"Scoreboard",KEY_F3},{"Change team (test)",KEY_F4},{"Grid",KEY_G},
-    {"Colliders",KEY_F6},{"Entity IDs",KEY_F7},{"Spatial grid",KEY_F8},{"Debug overlay",KEY_F10},{"Fog of War (test)",KEY_F12},{"Deployment menu",KEY_F5},{"Sprint",KEY_LEFT_SHIFT},{"Cycle team order",KEY_C},{"Send team order",KEY_V},{"Throw grenade",KEY_H}
+    {"Colliders",KEY_F6},{"Entity IDs",KEY_F7},{"Spatial grid",KEY_F8},{"Debug overlay",KEY_F10},{"Fog of War (test)",KEY_F12},{"Deployment menu",KEY_F5},{"Sprint",KEY_LEFT_SHIFT},{"Cycle team order",KEY_C},{"Send team order",KEY_V},{"Grenade / plant C4",KEY_H}
 }};
 class GameSettings {
 public:

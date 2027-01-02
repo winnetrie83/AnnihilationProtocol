@@ -34,7 +34,7 @@ inline constexpr const char* roleAbilitySummary(Object type) {
     case Object::ShotgunSoldier: return "Captures on foot, repairs vehicles and buildings, hacks, lays mines and dismantles sentries.";
     case Object::RifleSoldier: return "General-purpose rifleman. Can deploy a sentry and throw frag grenades.";
     case Object::BazookaSoldier: return "Destroys armor. Slow reload, high burst damage.";
-    case Object::PhantomSoldier: return "Silenced operative. Stealth while moving; revealed for 10 seconds after firing.";
+    case Object::PhantomSoldier: return "Heavy silenced pistol vs infantry. 3 C4 charges. Stealth returns 10 s after firing.";
     case Object::HeavyRobot: return "Support android with sustained fire.";
     default: return "";
     }
